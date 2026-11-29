@@ -988,10 +988,14 @@ void() BM_AddDowntownIndoorWaypoints =
 	BM_LinkOneWayPair ('-10740 -3096 194', '-10884 -3096 32', 48);
 	BM_LinkBiPair ('-10884 -3096 32', '-10774 -2814 32', 48);
 
-	// 5. Jerry's Pizza interior -> Chester Ave
+	// 5. Jerry's Pizza interior -> Chester Ave & Guthrie's Alley Cat basement <-> ground
 	BM_LinkBiPair ('-1140 -4032 32', '-876 -4092 32', 48);
 	BM_LinkBiPair ('-876 -4092 32', '-636 -4140 32', 48);
 	BM_LinkBiPair ('-636 -4140 32', '-444 -4140 26', 48);
+	BM_LinkBiPair ('-1236 -6024 32', '-876 -6024 32', 48);
+	BM_LinkBiPair ('-876 -6024 32', '-444 -6024 26', 48);
+	BM_LinkBiPair ('-1692 -4092 -118', '-1500 -4080 -118', 48);
+	BM_LinkBiPair ('-1500 -4080 -118', '-1200 -4020 32', 64);
 
 	// 6. Dagny's Coffee interior -> Eye & 20th St
 	BM_LinkBiPair ('-5616 2760 37', '-5820 2496 33', 48);
@@ -1080,7 +1084,11 @@ void() BM_BuildDowntownWaypoints =
 	// 3b. Explicit indoor stair, lobby, balcony & suite exit chains (seeded before class merges)
 	BM_AddDowntownIndoorWaypoints ();
 
-	// 4. Jetpacks, armor, ammo/health street pickups, and all street + rooftop DM spawns (guns removed from maps)
+	// 4. Jetpacks, powerups, armor, ammo/health pickups, and all street + rooftop DM spawns (guns removed from maps)
+	BM_AddClassWaypoints ("item_artifact_super_damage", 180);
+	BM_AddClassWaypoints ("item_artifact_invulnerability", 180);
+	BM_AddClassWaypoints ("item_artifact_timerune", 180);
+	BM_AddClassWaypoints ("item_powerup_triple_wheeled", 180);
 	BM_AddClassWaypoints ("item_jetpack", 180);
 	BM_AddClassWaypoints ("item_armorInv", 180);
 	BM_AddClassWaypoints ("item_armor2", 220);

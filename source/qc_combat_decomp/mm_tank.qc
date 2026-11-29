@@ -2891,8 +2891,8 @@ void(vector org, float yaw) MMT_PlaceMapTank =
 
 void() MMT_DowntownThink =
 {
-	MMT_PlaceMapTank ('-8100 1800 2', 0);		// 20th St
-	MMT_PlaceMapTank ('-4464 -300 2', 90);		// Eye St
+	MMT_PlaceMapTank ('-11460 1716 2', 0);		// 20th St S-curb (E of G St, clear of intersections)
+	MMT_PlaceMapTank ('108 3300 2', 90);		// Chester Ave E-curb (N of 20th St, clear of lanes)
 	dprint ("mmtank: 2 tanks parked on Downtown\n");
 	remove (self);
 };

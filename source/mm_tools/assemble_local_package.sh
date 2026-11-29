@@ -146,6 +146,8 @@ if [ -f "$G/maps/bakersfielddowntown.bsp" ]; then
     "${PYTHON:-python3}" -I "$M/patch_dagnys_lan_bsp.py" "$G/maps/bakersfielddowntown.bsp"
     echo "  strip removed ForeLoco entities from maps/bakersfielddowntown.bsp"
     "${PYTHON:-python3}" -I "$M/foreloco/patch_foreloco_maps.py" "$G/maps/bakersfielddowntown.bsp"
+    echo "  apply item, vehicle, cannon, and indoor powerup audit to maps/bakersfielddowntown.bsp"
+    "${PYTHON:-python3}" -I "$M/patch_bakersfielddowntown_audit.py" "$G/maps/bakersfielddowntown.bsp"
 fi
 
 step "fteqcc ${FTEQW_REF:0:7}${QC_HOST:+ on $QC_HOST}"

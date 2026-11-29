@@ -1154,47 +1154,39 @@ void() TW_MapSpawn =
 
 	if (mapname == "bakersfielddowntown" || world.model == "maps/bakersfielddowntown.bsp")
 	{
-		// Sandrini's Public House (ground + basement rooms)
-		TW_SpawnAt ('-3990 428 48');
-		TW_SpawnAt ('-3640 460 48');
-		TW_SpawnAt ('-3640 180 48');
-		TW_SpawnAt ('-3880 180 -80');
+		// Sandrini's Public House (ground bar + deep basement rooms)
+		TW_SpawnAt ('-3600 492 48');
 		TW_SpawnAt ('-3851 545 -80');
-		TW_SpawnAt ('-3525 308 -80');
 		TW_SpawnAt ('-3240 270 -80');
-		TW_SpawnAt ('-3240 500 -80');
 
 		// Dagny's Coffee + Upstairs LAN Loft + Room 13
-		TW_SpawnAt ('-5900 2576 48');
+		TW_SpawnAt ('-5832 2316 48');
 		TW_SpawnAt ('-5500 2660 210');
-		TW_SpawnAt ('-6050 2760 210');
+		TW_SpawnAt ('-6360 2460 210');
 
 		// Historic Fox Theater (auditorium, stage, mezzanine)
 		TW_SpawnAt ('-9980 3390 88');
 		TW_SpawnAt ('-10092 3996 88');
-		TW_SpawnAt ('-10152 2724 290');
+		TW_SpawnAt ('-9816 2736 290');
 
-		// Padre Hotel (lobby, mid suite, rooftop)
-		TW_SpawnAt ('-9528 -5424 48');
-		TW_SpawnAt ('-9800 -5504 550');
+		// Padre Hotel (ground lobby, Floor 2 lounge, Floor 4/6 suites, rooftop)
+		TW_SpawnAt ('-9390 -5366 48');
+		TW_SpawnAt ('-9672 -5700 240');
+		TW_SpawnAt ('-9700 -5504 550');
+		TW_SpawnAt ('-9980 -5650 840');
 		TW_SpawnAt ('-9492 -5160 1270');
 
-		// Nile Theater, Jerry's Pizza, Guthrie's Alley Cat, Parking Garage
-		TW_SpawnAt ('-11078 -2572 48');
-		TW_SpawnAt ('-10994 -3024 200');
-		TW_SpawnAt ('-1080 -4032 48');
-		TW_SpawnAt ('-3224 -4756 48');
-		TW_SpawnAt ('-7172 -5551 430');
+		// Padre 6-Level Parking Garage (covered indoor decks L2, L3, L4)
+		TW_SpawnAt ('-7008 -5720 170');
+		TW_SpawnAt ('-7172 -5470 300');
+		TW_SpawnAt ('-7220 -5680 430');
 
-		// Far edges & outer corners of the map
-		TW_SpawnAt ('-12740 5936 48');
-		TW_SpawnAt ('-12982 -6634 48');
-		TW_SpawnAt ('84 5910 48');
-		TW_SpawnAt ('672 -6348 48');
-		TW_SpawnAt ('-13220 -1500 48');
-		TW_SpawnAt ('600 1960 48');
-		TW_SpawnAt ('-8300 6200 48');
-		TW_SpawnAt ('-5424 -6700 48');
+		// Nile Theater, Jerry's Pizza, Guthrie's Alley Cat (ground + deep basement)
+		TW_SpawnAt ('-10680 -3300 48');
+		TW_SpawnAt ('-10994 -3024 200');
+		TW_SpawnAt ('-1080 -6024 48');
+		TW_SpawnAt ('-900 -3912 48');
+		TW_SpawnAt ('-1500 -4080 -100');
 		return;
 	}
 	if (mapname == "bakersfieldish" || world.model == "maps/bakersfieldish.bsp")
