@@ -146,6 +146,8 @@ float(entity p) BM_SlotOf =
 			return BM_FG8;
 		if (p.fg_sel == FG_CYRAX)
 			return 0;		// Cyrax Net has no magazine / reload bar (cyrax.qc)
+		if (p.fg_sel == FG_JOHNBOMB)
+			return 0;		// the John Bomb: a one-shot pickup (johnbomb.qc)
 		return BM_FG3;
 	}
 	return 0;
@@ -586,7 +588,7 @@ void() BM_Frame =
 	{
 		self.bm_st_reload = 0;
 		self.bm_st_magmax = 0;
-		self.bm_st_slot = (self.weapon == IT_FUNGUN && self.fg_sel == FG_CYRAX) ? BM_FG10 : BM_SlotOf (self);
+		self.bm_st_slot = (self.weapon == IT_FUNGUN && self.fg_sel == FG_CYRAX) ? BM_FG10 : ((self.weapon == IT_FUNGUN && self.fg_sel == FG_JOHNBOMB) ? 18 : BM_SlotOf (self));
 		return;
 	}
 	dt = time - self.bm_lastframe;
@@ -748,7 +750,7 @@ void() BM_Frame =
 	// HUD
 	if (self.ishuman == 1)
 	{
-		self.bm_st_slot = (self.weapon == IT_FUNGUN && self.fg_sel == FG_CYRAX) ? BM_FG10 : s;
+		self.bm_st_slot = (self.weapon == IT_FUNGUN && self.fg_sel == FG_CYRAX) ? BM_FG10 : ((self.weapon == IT_FUNGUN && self.fg_sel == FG_JOHNBOMB) ? 18 : s);
 		if (s)
 		{
 			rate = BM_PerShot (s);

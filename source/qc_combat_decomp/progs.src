@@ -33,6 +33,8 @@ vehicles_defs.qc
 triple_wheeled_defs.qc
 john_bird_defs.qc
 cyrax_defs.qc
+johnbomb_vm.qc
+johnbomb_defs.qc
 rocket_rider_defs.qc
 lan_props_defs.qc
 babes_folder_defs.qc
@@ -154,6 +156,7 @@ bm_reload.qc
 bm_gunwheel.qc
 bm_match.qc
 triple_wheeled.qc
+johnbomb.qc
 bm_minimap.qc
 bm_killcam.qc
 bm_fun.qc

@@ -545,7 +545,7 @@ void() JohnBird_DebuffFrame =
 	if (self.jb_vehicle != world)
 		return;
 
-	if (self.health > 0 && time < self.jb_slow_t)
+	if (self.health > 0 && time < self.jb_slow_t && time >= self.jbm_knock_t)		// not while bounced (johnbomb.qc)
 	{
 		v = self.velocity;
 		z = v_z;

@@ -583,6 +583,7 @@ void(entity vm, float is_quad) Pickle_ViewFrame =
 	RobHead_ViewFrame (vm, is_quad);
 	NS_DiskViewFrame (vm, is_quad);		// the NetSend gun's THE DISK (netsend.qc)
 	Kyle_ViewFrame (vm, is_quad);
+	JBM_ViewFrame (vm, is_quad);		// the John Bomb (johnbomb.qc)
 
 	p = vm.owner;
 	if (p.weapon != IT_FUNGUN || p.fg_sel != FG_PICKLE)

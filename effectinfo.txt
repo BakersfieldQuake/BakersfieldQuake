@@ -22829,3 +22829,328 @@ velocityjitter 22 22 18
 gravity 1.1
 bounce 0.5
 airfriction 0.25
+
+// ---- John Bomb begin (source/mm_tools/johnbomb/johnbomb_effectinfo.txt, appended by build_jbm_pk3.py --effects)
+// the burning wick: a little flame and sparks
+effect jbm_wick
+notunderwater
+count 2
+type spark
+tex 40 40
+color 0xffe070 0xff7a10
+size 0.8 1.6
+alpha 255 255 900
+originjitter 1 1 1
+velocityjitter 60 60 50
+velocityoffset 0 0 40
+gravity 0.4
+airfriction 1
+
+effect jbm_wick
+notunderwater
+count 1
+type smoke
+tex 0 7
+color 0x606060 0xa0a0a0
+size 2 4
+sizeincrease 10
+alpha 80 120 140
+originjitter 1 1 1
+velocityjitter 6 6 6
+velocityoffset 0 0 30
+
+effect jbm_wick
+countabsolute 1
+type static
+alpha 0 0 0
+lightradius 90
+lightradiusfade 900
+lightcolor 2 1.3 0.4
+lightshadow 0
+
+// rising and spinning: a ring of sparkles under the head
+effect jbm_levitate
+count 6
+type spark
+tex 40 40
+color 0x90e8ff 0xffffff
+size 1 2
+alpha 200 255 500
+originjitter 14 14 2
+velocityjitter 30 30 10
+velocityoffset 0 0 60
+airfriction 2
+
+// the mini earthquake: clods and grit jumping off the floor, a low puff of dust
+effect jbm_quake
+notunderwater
+count 9
+type spark
+tex 40 40
+color 0x4a3a28 0x8a7458
+size 1.5 3.5
+alpha 255 255 260
+originjitter 20 20 2
+velocityjitter 70 70 60
+velocityoffset 0 0 130
+gravity 1
+bounce 0.3
+
+effect jbm_quake
+notunderwater
+count 2
+type alphastatic
+tex 0 7
+color 0x6a5a46 0x9a8a70
+size 8 16
+sizeincrease 30
+alpha 70 110 140
+time 0.6 1.1
+originjitter 24 24 3
+velocityjitter 50 50 14
+velocityoffset 0 0 26
+airfriction 1.8
+
+// the fire eating down the wick: a spitting spray of sparks and a hot glow
+effect jbm_fuse_sparks
+notunderwater
+count 3
+type spark
+tex 40 40
+color 0xfff0a0 0xff6a10
+size 0.9 1.8
+alpha 255 255 1100
+originjitter 0.6 0.6 0.6
+velocityjitter 95 95 95
+velocityoffset 0 0 30
+gravity 0.7
+airfriction 0.6
+
+effect jbm_fuse_sparks
+notunderwater
+count 1
+type alphastatic
+blend add
+tex 0 7
+color 0xff8a20 0xffd060
+size 3 4.5
+sizeincrease -6
+alpha 220 255 1400
+time 0.1 0.16
+originjitter 0.5 0.5 0.5
+
+// the blast: modelled on bako_big_boom (additive fire with lifetimes, alpha smoke), plus sparks and a flash
+effect jbm_boom
+countabsolute 1
+type static
+alpha 0 0 0
+lightradius 420
+lightradiusfade 900
+lightcolor 3.2 1.8 0.6
+lightshadow 0
+
+effect jbm_boom
+notunderwater
+count 10
+type alphastatic
+blend add
+tex 0 7
+color 0xff6210 0xffd258
+size 34 60
+sizeincrease 50
+alpha 170 220 420
+time 0.34 0.55
+originjitter 24 24 16
+velocitymultiplier 0.65
+velocityoffset 0 0 60
+velocityjitter 170 170 120
+airfriction 2.1
+
+effect jbm_boom
+notunderwater
+count 8
+type alphastatic
+blend alpha
+tex 0 7
+color 0x2a2422 0x50463e
+size 30 52
+sizeincrease 30
+alpha 120 170 90
+time 1.2 1.9
+originjitter 22 22 12
+velocityoffset 0 0 70
+velocityjitter 90 90 60
+airfriction 1.4
+
+effect jbm_boom
+notunderwater
+count 36
+type spark
+tex 40 40
+color 0xff8418 0xffe872
+size 2 4
+stretchfactor 2.4
+alpha 225 256 175
+time 0.8 1.5
+originjitter 20 20 14
+velocityoffset 0 0 150
+velocityjitter 320 320 220
+gravity 0.86
+bounce 0.46
+airfriction 0.30
+
+// a can's hairspray trail and the puff when it banks off a wall
+effect jbm_spray
+notunderwater
+count 1
+type alphastatic
+tex 0 7
+color 0xe0f4ff 0xffffff
+size 3 5
+sizeincrease 12
+alpha 70 110 300
+time 0.3 0.5
+originjitter 2 2 2
+velocityjitter 30 30 30
+airfriction 2.5
+
+// a can bursts: a pressurised puff and a few sparks
+effect jbm_can_burst
+count 8
+type alphastatic
+tex 0 7
+color 0xeaf6ff 0xffffff
+size 6 10
+sizeincrease 26
+alpha 110 160 380
+time 0.35 0.6
+velocityjitter 160 160 160
+airfriction 3
+
+effect jbm_can_burst
+count 14
+type spark
+tex 40 40
+color 0xffffc0 0xffa040
+size 1 2
+alpha 255 255 600
+velocityjitter 300 300 300
+gravity 0.8
+
+// sucked in by a rider: a magnetic blue-violet streak
+effect jbm_magnet
+count 6
+type spark
+tex 40 40
+color 0x80a0ff 0xe080ff
+size 1.5 3
+alpha 255 255 700
+originjitter 10 10 18
+velocitymultiplier 0.6
+velocityjitter 40 40 40
+airfriction 1
+
+effect jbm_magnet
+countabsolute 1
+type static
+alpha 0 0 0
+lightradius 120
+lightradiusfade 900
+lightcolor 0.8 0.8 2.4
+lightshadow 0
+
+effect jbm_tornado_deep
+notunderwater
+count 7
+type alphastatic
+tex 0 7
+color 0x0a2a9a 0x60b8ff
+size 12 24
+sizeincrease 34
+alpha 100 150 170
+time 0.8 1.3
+originjitter 100 100 10
+velocityjitter 170 170 60
+velocityoffset 0 0 240
+gravity -0.1
+airfriction 0.8
+
+effect jbm_tornado_deep
+notunderwater
+count 30
+type spark
+tex 40 40
+color 0x4080ff 0xd0f0ff
+size 1.5 3
+alpha 220 255 500
+originjitter 110 110 8
+velocityjitter 200 200 260
+velocityoffset 0 0 180
+gravity 0.9
+
+// riders splash away and the tornado lands: a water burst
+effect jbm_splash
+notunderwater
+count 60
+type spark
+tex 40 40
+color 0x2a6cff 0xa8e4ff
+size 1.5 3
+alpha 256 256 380
+originjitter 10 10 6
+velocityjitter 300 300 260
+velocityoffset 0 0 200
+gravity 1
+bounce 0.3
+
+effect jbm_splash
+notunderwater
+count 8
+type alphastatic
+tex 0 7
+color 0x3c8cff 0xbfe8ff
+size 10 16
+sizeincrease 30
+alpha 80 130 220
+time 0.5 0.9
+originjitter 16 16 6
+velocityjitter 140 140 80
+velocityoffset 0 0 60
+airfriction 2.5
+
+// the money explosion: a green-gold flash and glitter
+effect jbm_money
+count 90
+type spark
+tex 40 40
+color 0xfff080 0x60ff80
+size 1.5 3.5
+alpha 255 255 300
+velocityjitter 500 500 500
+velocityoffset 0 0 260
+gravity 0.7
+bounce 0.5
+airfriction 0.6
+
+effect jbm_money
+count 8
+type alphastatic
+blend add
+tex 0 7
+color 0x60c050 0xfff0a0
+size 22 40
+sizeincrease 50
+alpha 120 170 400
+time 0.35 0.6
+velocityjitter 200 200 200
+airfriction 3
+
+effect jbm_money
+countabsolute 1
+type static
+alpha 0 0 0
+lightradius 600
+lightradiusfade 900
+lightcolor 2.2 3.5 1
+lightshadow 0
+// ---- John Bomb end

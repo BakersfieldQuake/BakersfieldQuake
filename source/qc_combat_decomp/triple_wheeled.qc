@@ -323,7 +323,7 @@ void(entity p) TW_TopUpHeldWeapon =
 	else if (p.weapon == IT_FUNGUN)
 	{
 		g = p.fg_sel;
-		if (FunGun_Ammo (p, g) < 1)
+		if (g != FG_JOHNBOMB && FunGun_Ammo (p, g) < 1)		// the John Bomb is a one-shot pickup
 			FunGun_SetAmmo (p, g, FunGun_Max (g));
 		p.fg_lock_t = 0;
 	}
