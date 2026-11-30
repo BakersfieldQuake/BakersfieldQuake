@@ -115,10 +115,13 @@ float	BM_RELOAD_IMPULSE	= 41;		// R (30 is the flashlight)
 .float	bm_rl_slot;			// slot being reloaded (0 = none)
 .float	bm_rl_start;		// reload started
 .float	bm_rl_end;			// reload finishes
+.float	bm_rl_loud;			// when the reload stopped being a quiet top-up (its start, unless R was pressed during one)
 .float	bm_rl_quiet;		// 1 = background idle top-up (keep viewmodel visible & silent)
 .float	bm_full_refill;		// 1 = backpack/supply-pack touch refills fun-gun superweapons too
 .float	bm_vm_hidden;		// the gun is out of sight while it reloads: the slot being reloaded (0 = in view)
 .string	bm_vm_str;			// the held gun's model, put back when the reload is over (a strzone'd copy)
+float(entity p) BM_LowersToReload;	// this gun stays in view and is lowered while it reloads (bm_reload.qc)
+float(entity p) BM_ReloadDrop;		// how far below its usual place it is right now
 .float	bm_lastshot;		// last time the held magazine went down
 .float	bm_holster_dt;		// time gathered for the holstered-gun refill, which runs 10 times a second (BM_Frame)
 .float	bm_lastframe;		// last BM_Frame time (holster refill dt)

@@ -445,6 +445,7 @@ void(float s) BM_StartReload =
 	}
 	self.bm_rl_slot = s;
 	self.bm_rl_start = time;
+	self.bm_rl_loud = time;
 	self.bm_rl_end = time + max (0.4, BM_ReloadTime (s) * (size - mag) / size);
 	if (BM_IsFirearmSlot (s))
 	{
@@ -509,7 +510,49 @@ void() BM_Spawn =
 		self.grenade_ammo = 2;		// prox grenades used to pile up one per spawn, forever
 };
 
-// the gun is put away while it reloads, and comes back when the magazine is full (or the reload is dropped)
+// ---------------------------------------------------------------- lowering the gun
+// Guns with no reload animation of their own sink out of the way and come back up, timed like the Chaingun Cannon:
+// down over the first fifth of the reload, up over the last fifth. The Pump Shotgun, Chaingun and M4 animate their
+// own, and handheld things (Mega Man, Milky Gun, the throwables) still just leave the hand.
+float	BM_DIP_PART		= 0.2;		// share of the reload spent going down, and again coming up
+
+float(entity p) BM_LowersToReload =
+{
+	local float s;
+
+	s = p.bm_rl_slot;
+	if (!s || p.health <= 0 || s != BM_SlotOf (p))
+		return FALSE;
+	return (s == BM_SG || s == BM_GL || s == BM_RL || s == BM_LG || s == BM_LASER || s == BM_FG5 || s == BM_FG6);
+};
+
+// view model units from the usual place down to the bottom of the dip. The models sit at very different distances from
+// the eye, so each has its own figure (picked from screenshots: the gun stays just peeking over the bottom edge).
+float(float s) BM_DipDepth =
+{
+	if (s == BM_RL)		return 4;
+	if (s == BM_LG)		return 3.5;
+	if (s == BM_FG5)	return 27;		// Dookie Bazooka
+	if (s == BM_FG6)	return 24;		// Wheelman Cannon
+	return 6;							// shotgun, Grenade Launcher, CCC Laser Cannon
+};
+
+float(entity p) BM_ReloadDrop =
+{
+	local float ramp, k;
+
+	if (!BM_LowersToReload (p) || p.bm_rl_quiet)
+		return 0;
+	ramp = (p.bm_rl_end - p.bm_rl_start) * BM_DIP_PART;
+	if (ramp <= 0)
+		return 0;
+	k = min (1, (time - p.bm_rl_loud) / ramp);
+	k = min (k, (p.bm_rl_end - time) / ramp);
+	return BM_DipDepth (p.bm_rl_slot) * max (0, k);
+};
+
+// the engine view model (and the weapons that aren't lowered above) is put away while it reloads, and comes back
+// when the magazine is full or the reload is dropped
 void() BM_ViewModel =
 {
 	local string old;
@@ -573,6 +616,8 @@ void() BM_Frame =
 	if (self.impulse == BM_RELOAD_IMPULSE && s)
 	{
 		self.impulse = 0;
+		if (self.bm_rl_slot == s && self.bm_rl_quiet)
+			self.bm_rl_loud = time;		// a quiet top-up turns into a real one: lower the gun from where it is
 		self.bm_rl_quiet = FALSE;
 		BM_StartReload (s);
 	}
