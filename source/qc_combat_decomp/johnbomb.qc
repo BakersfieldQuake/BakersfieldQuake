@@ -416,8 +416,8 @@ void() JBM_ShakeThink =
 		amp = 2.2;		// the sooty head on the ground
 	else if (b.classname == "jbm_float")
 	{
-		amp = 2.8;		// up in the air, spinning itself to bits
-		self.jbm_spin = b.jbm_spin;
+		amp = 2.8;		// up in the air, head-only without cans, shuddering into the finale
+		self.frame = 1;
 	}
 	else
 	{
@@ -1652,7 +1652,7 @@ void() JBM_FloatThink =
 	if (h > self.jbm_top)
 		h = self.jbm_top;
 	setorigin (self, self.jbm_center + '0 0 1' * h);
-	self.scale = 0.24 + 0.22 * u + 0.75 * cr * cr;
+	self.scale = 0.24 + 0.20 * u + 0.62 * cr * cr;
 	if (jbm_fx_levitate > 0)
 		pointparticles (jbm_fx_levitate, self.origin - '0 0 14', '0 0 20', 1);
 };
@@ -1674,9 +1674,10 @@ void(entity seq, entity head) JBM_StartFloat =
 	head.scale = 0.24;
 	head.think = JBM_FloatThink;
 	head.nextthink = time;
-	setmodel (head.jbm_vis, "progs/jbm_bomb.spr32");		// the 360 head again, so it can spin
-	head.jbm_vis.jbm_burn = 0;
-	head.jbm_vis.customizeentityforclient = JBM_BombCustomize;
+	// keep the head-only sprite (no hairspray cans strapped back on after phase 1 blasted them off)
+	setmodel (head.jbm_vis, "progs/jbm_head.spr32");
+	head.jbm_vis.frame = 1;
+	head.jbm_vis.customizeentityforclient = JBM_ShowAll;
 	head.jbm_vis.effects = EF_DIMLIGHT;
 	sound7 (head, CHAN_AUTO, "johnbomb/floating.wav", 1, ATTN_NORM * JBM_BIG_ATTN, SNDSPD);
 	dprint ("jbm: floating\n");
@@ -1826,11 +1827,12 @@ void(entity seq, float pitch) JBM_Crazy =
 	sound7 (from, CHAN_AUTO, JBM_CrazySound (n), 0.75, ATTN_NORM * 0.3, SNDSPD * pitch);
 };
 
-// the end: the swollen head goes off and it rains money
+// the end: the swollen head goes off with a Rocket Launcher explosion and it rains money
 void(entity seq, entity head) JBM_Finale =
 {
-	local entity e, att;
+	local entity e, att, expl, oldself;
 	local vector org;
+	local float pc;
 
 	att = JBM_Attacker (seq);
 	org = seq.jbm_center + '0 0 90';
@@ -1846,19 +1848,41 @@ void(entity seq, entity head) JBM_Finale =
 	if (seq.jbm_tor)
 		remove (seq.jbm_tor);
 	seq.jbm_tor = world;
-	if (jbm_fx_boom > 0)
-	{
-		pointparticles (jbm_fx_boom, org, '0 0 0', 3);
-		pointparticles (jbm_fx_boom, seq.jbm_center + '0 0 20', '0 0 0', 2);
-	}
-	sendParticle ("grenade_explosion_nodebris", org, VEC_ORIGIN, 1, 0);
+
+	pc = pointcontents (org);
+	if (pc == CONTENT_SLIME)
+		sendParticle ("slimesplash", org, VEC_ORIGIN, 1, 0);
+	else if (autocvar_effects_classic_explosion == 1)
+		sendParticle ("rocket_explo_classic", org, VEC_ORIGIN, 1, 0);
+	else
+		sendParticle ("rocket_explosion", org, VEC_ORIGIN, 1, 0);
+
 	if (jbm_fx_money > 0)
 		pointparticles (jbm_fx_money, org, '0 0 0', 3);
 	JBM_MoneyBurst (org, JBM_MONEY_N);
 	sound7 (seq, CHAN_AUTO, "johnbomb/money.wav", 1, ATTN_NORM * JBM_BIG_ATTN, SNDSPD);
-	sound7 (seq, CHAN_WEAPON, "johnbomb/boom.wav", 1, ATTN_NORM * JBM_BIG_ATTN, SNDSPD * 0.8);
+	if (pc == CONTENT_WATER || pc == CONTENT_SLIME || pc == CONTENT_LAVA)
+	{
+		sound7 (seq, CHAN_WEAPON, "weapons/xpld_wat.wav", 1, ATTN_NORM, SNDSPD - 10);
+		sound7 (seq, CHAN_AUTO, "weapons/explodedist.wav", 0.5, 0.4, SNDSPD - 10);
+	}
+	else
+	{
+		sound7 (seq, CHAN_WEAPON, "weapons/r_exp3.wav", 1, ATTN_NORM, SNDSPD);
+		sound7 (seq, CHAN_AUTO, "weapons/explodedist.wav", 0.3, 0.4, SNDSPD);
+	}
 	sound7 (seq, CHAN_BODY, "johnbomb/hello_ghost.wav", 1, ATTN_NORM * JBM_BIG_ATTN, SNDSPD);
 	JBM_Snd (seq, "kyle/cash_register.wav", 1, ATTN_NORM * 0.4, 1);
+
+	expl = spawn ();
+	expl.classname = "jbm_rocket_exp";
+	setorigin (expl, org);
+	oldself = self;
+	self = expl;
+	sparklers (0);
+	BecomeExplosion ();
+	self = oldself;
+
 	fg_inflicting = FG_JOHNBOMB;
 	T_RadiusDamage (seq, att, JBM_FINALE_DMG, world);
 	fg_inflicting = 0;
