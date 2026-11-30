@@ -1007,6 +1007,7 @@ void() FD_Launch =
 	h.think = FD_HeadThink;
 	h.nextthink = time + 0.1;
 	PC_Register (h, PC_KIND_ROB, 30);
+	FB_Register (h, FB_DASH);
 	sound (h, CHAN_VOICE, "robhead/launch.wav", 0.85, ATTN_NORM);	// a little computer booting up, not a voice
 
 	self.fd_head = h;

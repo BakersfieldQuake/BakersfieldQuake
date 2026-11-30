@@ -353,6 +353,7 @@ void(vector org, vector vec, float light) HIP_LaunchLaser =
 	newmis.think = HIP_LaserThink;
 	newmis.touch = HIP_LaserTouch;
 	newmis.count = 0;
+	FB_Register(newmis, FB_ZING);
 };
 
 void(float stat) HIP_FireLaser =
@@ -2670,6 +2671,7 @@ void() W_FireRocket =
 		}
 	}
 	PC_Register(missile, PC_KIND_LIGHT, 20);
+	FB_Register(missile, FB_ROCKET);
 };
 
 void(vector p1, vector p2, entity from, float damage) LightningDamage =

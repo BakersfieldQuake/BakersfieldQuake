@@ -614,6 +614,7 @@ void(float tw, float slot) TW_FireSlot =
 		setsize (e, VEC_ORIGIN, VEC_ORIGIN);
 		setorigin (e, muz);
 		PC_Register (e, PC_KIND_LIGHT, 20);
+		FB_Register (e, FB_ROCKET);
 		return;
 	}
 
@@ -825,6 +826,7 @@ void(float tw, float slot) TW_FireSlot =
 		e.nextthink = time + 0.02;
 		e.wc_snd = time + WC_SCREAM_GAP;
 		PC_Register (e, PC_KIND_HEAVY, 32);
+		FB_Register (e, FB_HEAVY);
 		sound (e, CHAN_VOICE, WC_ScreamClip (), WC_SCREAM_VOL, ATTN_NORM);
 		sound7 (self, CHAN_AUTO, "wcannon/wc_shoot.wav", 0.75, ATTN_NORM, SNDSPD);
 		self.punchangle_x = self.punchangle_x - 2.2;
@@ -890,6 +892,7 @@ void(float tw, float slot) TW_FireSlot =
 		tracebox (eye, '-5 -5 -5', '5 5 5', muz, TRUE, self);
 		setorigin (e, trace_endpos);
 		PC_Register (e, PC_KIND_LIGHT, 20);
+		FB_Register (e, FB_PICKLE);
 		sound7 (self, CHAN_AUTO, "pickle/throw.wav", 0.85, ATTN_NORM, SNDSPD);
 		return;
 	}

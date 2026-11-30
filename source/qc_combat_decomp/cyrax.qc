@@ -1055,6 +1055,7 @@ void(entity p, float weak) Cyrax_FireNet =
 	net.think = Cyrax_NetThink;
 	net.nextthink = time + 0.02;
 	p.cy_net = net;
+	FB_Register (net, FB_NET);
 
 	// Catch anyone already inside the radius at the muzzle.
 	if (Cyrax_NetProximity (net))

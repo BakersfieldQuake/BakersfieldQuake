@@ -411,3 +411,20 @@
 - `tools/bq_update.py`: `default_platform()` returns `linux-aarch64` on ARM64 Linux (it was always `linux-x86_64`).
 - Checked locally: 48/48 updater tests, workflow shell syntax, packaging + manifest steps on a fake package. The ARM
   engine build and the workflow are checked with a draft run from branch `aarch64-release`.
+
+## 2026-11-30 — Near-miss fly-by sounds
+
+- A shot that only just misses you (within `bm_flyby_radius`, default 80) now rushes past with a sound only you
+  hear, from where it passed. You never hear your own shots, and a shot behind a wall makes no sound.
+  `bm_flyby 0` turns it off.
+- Guns that have one: Rocket Launcher (hiss-whoosh), CCC Laser Cannon (zing), Chaingun Cannon (bullet snap, at
+  most one every 0.22 s), Rob Dob while dashing, Pickle Surprise while thrown, Wheelman Cannon (heavy rush), and
+  Cyrax Net (flapping whoosh). Dual Wield copies count too. The other guns have none, by choice.
+- `flyby.qc` sweeps each registered shot every frame (separate from `proj_collide.qc`, so `bm_proj_collide 0` does
+  not affect it) and sends a short-lived `ENT_FLYBY` (11) entity to the missed player only; `csqc/flyby_csqc.qc`
+  plays it with `pointsound`.
+- The sounds are synthesised by `source/mm_tools/make_flyby_sounds.py` into `zz_flyby.pk3` (reproducible, built and
+  checked in `build-zip.yml` and `assemble_local_package.sh`).
+- Checked: progs.dat and csprogs.dat compile (the only new warnings are the same SendEntity casts `dn3_fx.qc`
+  gives); the pk3 builds byte-identical twice; each sound's pitch falls as it passes. Not yet heard in game: this
+  machine has no engine or base package.

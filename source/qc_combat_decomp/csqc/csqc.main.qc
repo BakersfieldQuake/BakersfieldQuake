@@ -268,6 +268,7 @@ void() CSQC_Init =
 	DN3SG_PrecachePics();
 	DN3CG_PrecachePics();
 	DN3FX_Precache();
+	FB_Precache();
 	BM_Char_Init();
 	precache_pic("progs/mmt_aim_beam");
 };
@@ -692,6 +693,10 @@ void(float isnew) CSQC_Ent_Update =
 			{
 				DN3FX_EntUpdate(isnew);
 			}
+			else if ((self.enttype == ENT_FLYBY))
+			{
+				FB_EntUpdate(isnew);
+			}
 			else if ((self.enttype == ENT_BM_KILLCAM))
 			{
 				BM_Killcam_EntUpdate(isnew);
@@ -721,7 +726,7 @@ void() CSQC_Ent_Remove =
 		BM_Radar_EntRemove();
 		return;
 	}
-	if ((self.enttype == ENT_DN3FX))
+	if ((self.enttype == ENT_DN3FX) || (self.enttype == ENT_FLYBY))
 	{
 		remove(self);
 		return;

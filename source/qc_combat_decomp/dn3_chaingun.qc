@@ -77,9 +77,9 @@ float() DN3CG_CanFire =
 void() DN3CG_Fire =
 {
 	local vector dir, eye, src, tracer_org, muzz, direction;
-	local vector shotvector, align;
+	local vector shotvector, align, bullet_end;
 	local float mag, crit, continuous;
-	local entity shot;
+	local entity shot, bullet_hit;
 
 	makevectors (self.v_angle);
 	sound7 (self, CHAN_WEAPON, "dn3cg/fire.wav", 1, ATTN_NORM, self.PLR_SNDSPD);
@@ -145,6 +145,8 @@ void() DN3CG_Fire =
 	Antilag_Rewind (self);
 	traceline (src, src + (direction * 2048), FALSE, self);
 	Antilag_Restore ();
+	bullet_end = trace_endpos;
+	bullet_hit = trace_ent;
 
 	if (dn3sg_fx_tracer >= 0 && trace_fraction > 0.02)
 		trailparticles (self, dn3sg_fx_tracer, tracer_org, trace_endpos);
@@ -173,6 +175,7 @@ void() DN3CG_Fire =
 	}
 	W_BulletSplash (direction);
 	ApplyMultiDamage ();
+	FB_Line (src, bullet_end, self, bullet_hit, FB_SNAP);
 };
 
 // Encode packed CSQC state: frame (1..18) + bright*32 + ofs_idx*64
