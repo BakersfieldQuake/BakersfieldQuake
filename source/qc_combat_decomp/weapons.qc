@@ -6365,6 +6365,7 @@ void() ImpulseCommands =
 	if (!self.impulse)
 		return;
 	LanProps_Impulse();
+	BabesFolder_Impulse();
 	Bicycles_Impulse();
 	if ((self.impulse == MM_IMPULSE))
 	{

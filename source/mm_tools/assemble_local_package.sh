@@ -120,6 +120,7 @@ pk3 flyby -I "$M/make_flyby_sounds.py" --pk3
 pk3 netsend_sentry -I "$M/disc_sentry/build_netsend_sentry_pk3.py" --out
 pk3 levelshots -I "$M/build_levelshots_pk3.py" "$G" --pk3 "$G/zz_bakersfieldish.pk3"
 pk3 practice -I "$M/build_practice_pk3.py"
+pk3 babesfolder -I "$M/babes_folder/build_babes_folder_pk3.py"
 # Pinned binaries with no builder in the repo, fetched like CI does.
 fetch_pk3() {   # fetch_pk3 <name> <url> <sha256>
     local f="$CACHE/zz_$1.pk3"

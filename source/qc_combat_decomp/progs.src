@@ -35,6 +35,7 @@ john_bird_defs.qc
 cyrax_defs.qc
 rocket_rider_defs.qc
 lan_props_defs.qc
+babes_folder_defs.qc
 bicycles_defs.qc
 eric_cannon_defs.qc
 mm_tank_defs.qc
@@ -145,6 +146,7 @@ spruce_tower.qc
 bako_destruct.qc
 spruce_bus.qc
 lan_props.qc
+babes_folder.qc
 bicycles.qc
 eric_cannon.qc
 mm_tank.qc
