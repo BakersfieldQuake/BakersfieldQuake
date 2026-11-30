@@ -20,6 +20,13 @@ void() PD_Precache =
 	precache_model("progs/gib_id1_arm_r.mdl");
 	precache_model("progs/gib_id1_leg_l.mdl");
 	precache_model("progs/gib_id1_leg_r.mdl");
+	precache_model("progs/gib_id1_torso.mdl");
+	precache_model("progs/gib_id1_upper.mdl");
+	precache_model("progs/gib_id1_pelvis_legs.mdl");
+	precache_model("progs/gib_id1_half_l.mdl");
+	precache_model("progs/gib_id1_half_r.mdl");
+	precache_model("progs/gib_id1_head_half_l.mdl");
+	precache_model("progs/gib_id1_head_half_r.mdl");
 };
 
 void() PD_Reset =
@@ -133,6 +140,78 @@ vector() PD_KnockbackDir =
 	return normalize(dir);
 };
 
+// Anatomically accurate classic Ranger gibbing: spawns one of 6 mutually-exclusive
+// body-part kits so a killed human never drops duplicate limbs, torsos, or heads.
+void() PD_GibClassicPlayer =
+{
+	local float kit;
+
+	self.delete_painskin = 1;
+	kit = floor(random() * 6);
+
+	if ((kit == 0))
+	{
+		// Kit 1: Full 6-part disassembly (Head + Torso + 2 Arms + 2 Legs)
+		ThrowHead("progs/h_player_id1.mdl", self.health);
+		PD_SpawnClassicGib("progs/gib_id1_torso.mdl", '0 0 8', '20 -20 175', TRUE);
+		PD_SpawnClassicGib("progs/gib_id1_arm_l.mdl", '-2 9 12', '50 145 210', TRUE);
+		PD_SpawnClassicGib("progs/gib_id1_arm_r.mdl", '-2 -9 12', '-40 -150 215', TRUE);
+		PD_SpawnClassicGib("progs/gib_id1_leg_l.mdl", '2 5 -10', '115 90 175', TRUE);
+		PD_SpawnClassicGib("progs/gib_id1_leg_r.mdl", '-2 -5 -10', '-110 -85 185', TRUE);
+	}
+	else if ((kit == 1))
+	{
+		// Kit 2: Split-skull 7-part disassembly (L-Head + R-Head + Torso + 2 Arms + 2 Legs)
+		ThrowHead("progs/gib_id1_head_half_l.mdl", self.health);
+		PD_SpawnClassicGib("progs/gib_id1_head_half_r.mdl", '0 -3 22', '-45 -125 255', TRUE);
+		PD_SpawnClassicGib("progs/gib_id1_torso.mdl", '0 0 8', '15 20 165', TRUE);
+		PD_SpawnClassicGib("progs/gib_id1_arm_l.mdl", '-2 9 12', '55 140 210', TRUE);
+		PD_SpawnClassicGib("progs/gib_id1_arm_r.mdl", '-2 -9 12', '-45 -140 215', TRUE);
+		PD_SpawnClassicGib("progs/gib_id1_leg_l.mdl", '2 5 -10', '110 85 170', TRUE);
+		PD_SpawnClassicGib("progs/gib_id1_leg_r.mdl", '-2 -5 -10', '-105 -80 180', TRUE);
+	}
+	else if ((kit == 2))
+	{
+		// Kit 3: Clean waist bisection (Upper Half + Lower Pelvis/Legs)
+		ThrowHead("progs/gib_id1_upper.mdl", self.health);
+		PD_SpawnClassicGib("progs/gib_id1_pelvis_legs.mdl", '0 0 -8', '-65 40 160', TRUE);
+	}
+	else if ((kit == 3))
+	{
+		// Kit 4: Upper half + both blown legs (pelvis vaporized)
+		ThrowHead("progs/gib_id1_upper.mdl", self.health);
+		PD_SpawnClassicGib("progs/gib_id1_leg_l.mdl", '2 5 -10', '125 105 185', TRUE);
+		PD_SpawnClassicGib("progs/gib_id1_leg_r.mdl", '-2 -5 -10', '-120 -95 190', TRUE);
+	}
+	else if ((kit == 4))
+	{
+		// Kit 5: Vertical split down the middle (Left Half + Right Half)
+		ThrowHead("progs/gib_id1_half_l.mdl", self.health);
+		PD_SpawnClassicGib("progs/gib_id1_half_r.mdl", '0 -4 2', '-55 -145 195', TRUE);
+	}
+	else
+	{
+		// Kit 6: One vertical half intact + shredded opposite side (1x half + 1x half-head + 1x arm + 1x leg)
+		if ((random() < 0.5))
+		{
+			ThrowHead("progs/gib_id1_half_l.mdl", self.health);
+			PD_SpawnClassicGib("progs/gib_id1_head_half_r.mdl", '0 -3 22', '-40 -120 250', TRUE);
+			PD_SpawnClassicGib("progs/gib_id1_arm_r.mdl", '-2 -9 12', '-45 -150 210', TRUE);
+			PD_SpawnClassicGib("progs/gib_id1_leg_r.mdl", '-2 -5 -10', '-115 -85 185', TRUE);
+		}
+		else
+		{
+			ThrowHead("progs/gib_id1_half_r.mdl", self.health);
+			PD_SpawnClassicGib("progs/gib_id1_head_half_l.mdl", '0 3 22', '40 120 250', TRUE);
+			PD_SpawnClassicGib("progs/gib_id1_arm_l.mdl", '-2 9 12', '45 150 210', TRUE);
+			PD_SpawnClassicGib("progs/gib_id1_leg_l.mdl", '2 5 -10', '115 85 185', TRUE);
+		}
+	}
+
+	pointparticles(particleeffectnum("blood_monster_gib"), self.origin + '0 0 12', '0 0 120', 1);
+	te_blood(self.origin + '0 0 12', '0 0 220', 24);
+};
+
 void() PD_AnimTick =
 {
 	if ((self.deadflag != DEAD_DYING))
@@ -168,13 +247,41 @@ void() PD_AnimTick =
 		if (((self.pd_gib_flags & 4) && (self.frame >= (PD_HEAD_OFF_START + 1))))
 		{
 			self.pd_gib_flags = (self.pd_gib_flags - (self.pd_gib_flags & 4));
-			PD_SpawnClassicGib("progs/h_player_id1.mdl", '0 0 22', '35 20 275', FALSE);
+			PD_SpawnClassicGib("progs/h_player_id1.mdl", '0 0 22', '35 20 275', TRUE);
 			PD_SpawnClassicGib("progs/chop.mdl", '0 0 20', '-65 55 240', FALSE);
 			pointparticles(particleeffectnum("blood_monster_gib"), self.origin + '0 0 22', '0 0 140', 1);
 			te_blood(self.origin + '0 0 22', '0 0 240', 20);
 			CeilSplat();
 			CeilSplat();
 			sound7(self, CHAN_AUTO, "player/gibsplit.wav", 1, ATTN_NORM, SNDSPD);
+		}
+	}
+	else if ((self.pd_anim == 10))
+	{
+		// Waist bisection: upper half (head + torso + arms) blasts off at waist
+		if (((self.pd_gib_flags & 8) && (self.frame >= (PD_WAIST_SPLIT_START + 1))))
+		{
+			self.pd_gib_flags = (self.pd_gib_flags - (self.pd_gib_flags & 8));
+			PD_SpawnClassicGib("progs/gib_id1_upper.mdl", '0 0 14', '-95 35 270', TRUE);
+			pointparticles(particleeffectnum("blood_monster_gib"), self.origin + '0 0 12', '0 0 150', 1);
+			te_blood(self.origin + '0 0 12', '0 0 240', 22);
+			CeilSplat();
+			CeilSplat();
+			sound7(self, CHAN_AUTO, "player/gibsplit.wav", 1, ATTN_NORM, SNDSPD);
+		}
+	}
+	else if ((self.pd_anim == 11))
+	{
+		// Partial dismemberment: right arm & head blow off cleanly
+		if (((self.pd_gib_flags & 16) && (self.frame >= (PD_HEAD_ARM_RIP_START + 1))))
+		{
+			self.pd_gib_flags = (self.pd_gib_flags - (self.pd_gib_flags & 16));
+			PD_SpawnClassicGib("progs/h_player_id1.mdl", '0 0 22', '40 30 265', TRUE);
+			PD_SpawnClassicGib("progs/gib_id1_arm_r.mdl", '-2 -9 12', '-45 -155 215', TRUE);
+			pointparticles(particleeffectnum("blood_monster_gib"), self.origin + '0 0 16', '0 0 120', 1);
+			te_blood(self.origin + '0 0 16', '0 0 220', 18);
+			CeilSplat();
+			sound7(self, CHAN_AUTO, "misc/corpsegib.wav", 1, ATTN_NORM, SNDSPD);
 		}
 	}
 	else if ((self.pd_anim == 2))
@@ -219,13 +326,13 @@ float() PD_PickAnim =
 	local float forced, w, spd, r;
 
 	forced = cvar("bm_death_anim");
-	if ((forced >= 1 && forced <= 6))
+	if ((forced >= 1 && forced <= 11))
 		return floor(forced);
 
-	// 25% chance to play one of the classic 1996 diea..diee animations (unless heavy overkill)
-	if ((self.health >= -40))
+	// 15% chance to play one of the classic 1996 diea..diee animations on light kills
+	if ((self.health >= -20))
 	{
-		if ((random() < 0.25))
+		if ((random() < 0.15))
 			return 0;
 	}
 
@@ -233,34 +340,46 @@ float() PD_PickAnim =
 	spd = vlen(self.velocity);
 	r = random();
 
-	if (((w == IT_ROCKET_LAUNCHER) || (w == IT_GRENADE_LAUNCHER) || (spd > 240)))
+	// Heavy/explosive "in-between" kills: split in half, cartwheel, partial dismember, backflip
+	if (((w == IT_ROCKET_LAUNCHER) || (w == IT_GRENADE_LAUNCHER) || self.bm_last_hit_explosive || (spd > 240) || (self.health < -20)))
 	{
-		if (r < 0.30) return 2; // gut_slide
-		if (r < 0.56) return 1; // ko_spin
-		if (r < 0.80) return 5; // backflip
-		return 3;               // limbs_off
+		if (r < 0.16) return 10; // waist_split
+		if (r < 0.30) return 8;  // cartwheel
+		if (r < 0.44) return 11; // head_arm_rip
+		if (r < 0.56) return 3;  // limbs_off
+		if (r < 0.68) return 9;  // backflip_die
+		if (r < 0.80) return 2;  // gut_slide
+		if (r < 0.90) return 5;  // backflip
+		return 1;                // ko_spin
 	}
 	if (((w == IT_SHOTGUN) || (w == IT_SUPER_SHOTGUN)))
 	{
-		if (r < 0.30) return 4; // head_off
-		if (r < 0.55) return 3; // limbs_off
-		if (r < 0.80) return 2; // gut_slide
-		return 5;               // backflip
+		if (r < 0.20) return 7;  // scream_fall
+		if (r < 0.38) return 11; // head_arm_rip
+		if (r < 0.54) return 4;  // head_off
+		if (r < 0.70) return 9;  // backflip_die
+		if (r < 0.85) return 8;  // cartwheel
+		return 2;                // gut_slide
 	}
 	if (((w == IT_LIGHTNING) || (w == IT_LASER_CANNON)))
 	{
-		if (r < 0.55) return 6; // spasm
-		if (r < 0.78) return 4; // head_off
-		return 1;               // ko_spin
+		if (r < 0.45) return 6;  // spasm
+		if (r < 0.75) return 7;  // scream_fall
+		if (r < 0.90) return 4;  // head_off
+		return 1;                // ko_spin
 	}
 
-	// Balanced multiplayer mix across all 6 new deaths
-	if (r < 0.18) return 1;
-	if (r < 0.36) return 2;
-	if (r < 0.53) return 3;
-	if (r < 0.70) return 4;
-	if (r < 0.85) return 5;
-	return 6;
+	// Balanced multiplayer mix favoring scream, cartwheel, backflip, and all deaths
+	if (r < 0.16) return 7;  // scream_fall
+	if (r < 0.30) return 8;  // cartwheel
+	if (r < 0.43) return 9;  // backflip_die
+	if (r < 0.53) return 1;  // ko_spin
+	if (r < 0.63) return 2;  // gut_slide
+	if (r < 0.72) return 5;  // backflip
+	if (r < 0.81) return 6;  // spasm
+	if (r < 0.89) return 4;  // head_off
+	if (r < 0.95) return 11; // head_arm_rip
+	return 10;               // waist_split
 };
 
 float() PD_TryCustomPlayerDeath =
@@ -332,12 +451,53 @@ float() PD_TryCustomPlayerDeath =
 		self.frame = PD_BACKFLIP_START;
 		self.pd_end_frame = PD_BACKFLIP_END;
 	}
-	else
+	else if ((anim == 6))
 	{
 		// Violent jitter-spasm collapse
 		self.velocity = (self.velocity * 0.2);
 		self.frame = PD_SPASM_START;
 		self.pd_end_frame = PD_SPASM_END;
+	}
+	else if ((anim == 7))
+	{
+		// Scream, stagger, drop to knees & collapse
+		dir = PD_KnockbackDir();
+		self.velocity = (dir * 45) + '0 0 20';
+		self.frame = PD_SCREAM_FALL_START;
+		self.pd_end_frame = PD_SCREAM_FALL_END;
+	}
+	else if ((anim == 8))
+	{
+		// Sideways cartwheel launch
+		dir = PD_KnockbackDir();
+		self.velocity = (dir * 240) + '0 0 310';
+		self.frame = PD_CARTWHEEL_START;
+		self.pd_end_frame = PD_CARTWHEEL_END;
+	}
+	else if ((anim == 9))
+	{
+		// Shot backflip & ragdoll slam
+		dir = PD_KnockbackDir();
+		self.velocity = (dir * 165) + '0 0 330';
+		self.frame = PD_BACKFLIP_DIE_START;
+		self.pd_end_frame = PD_BACKFLIP_DIE_END;
+	}
+	else if ((anim == 10))
+	{
+		// Waist bisection split (upper half blasts off)
+		self.pd_gib_flags = 8;
+		self.velocity = (self.velocity * 0.35) + '0 0 70';
+		self.frame = PD_WAIST_SPLIT_START;
+		self.pd_end_frame = PD_WAIST_SPLIT_END;
+	}
+	else
+	{
+		// Partial dismemberment: head & right arm blown off
+		self.pd_gib_flags = 16;
+		dir = PD_KnockbackDir();
+		self.velocity = (dir * 90) + '0 0 95';
+		self.frame = PD_HEAD_ARM_RIP_START;
+		self.pd_end_frame = PD_HEAD_ARM_RIP_END;
 	}
 
 	self.think = PD_AnimTick;

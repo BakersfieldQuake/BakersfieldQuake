@@ -162,10 +162,30 @@ section.cat {
   color: var(--pink);
   border-color: rgba(251, 113, 133, 0.38);
 }
+.badge.new {
+  background: rgba(52, 211, 153, 0.18);
+  color: var(--win);
+  border-color: rgba(52, 211, 153, 0.45);
+}
 .cat-summary {
   color: var(--muted);
   font-size: 13px;
 }
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.grid.gibs-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 1280px) { .grid.gibs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 960px)  { .grid.gibs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px)  { .grid.gibs-grid { grid-template-columns: 1fr; } }
+.vp.gib-vp { height: 220px; }
+.hidden-sec { display: none !important; }
 
 .grid {
   display: grid;
@@ -356,9 +376,9 @@ input[type="range"] {
 <main id="page">
   <header class="hero">
     <div class="hero-left">
-      <p class="kicker">BakersfieldQuake · progs/player_id1.mdl · 20 fps + 60 fps lerp</p>
-      <h1>Classic Quake Guy — Death Animation Voting Studio</h1>
-      <p class="sub">Drag any 3D viewport to orbit. Compare 3 variations for each of the 6 multiplayer death styles, inspect in fullscreen, and vote your 6 winners.</p>
+      <p class="kicker">BakersfieldQuake · progs/player_id1.mdl · 7 New Gibs + 5 New Death Anims</p>
+      <h1>Classic Quake Guy — 3D Gibs &amp; Death Animations Studio</h1>
+      <p class="sub">Drag any 3D viewport to orbit. Inspect the 7 new Ranger body-part gibs, 6 anatomically accurate gib kits, and 11 multiplayer death styles (5 new + 6 existing).</p>
     </div>
     <div class="toolbar">
       <button class="btn active" id="btnPlay">Pause</button>
@@ -368,11 +388,20 @@ input[type="range"] {
       <button class="btn" data-spd="1.5">1.5×</button>
       <div class="sep"></div>
       <button class="btn active" id="btnTraj">Map Flight/Slide</button>
-      <button class="btn active" id="btnGibs">Gibs & Blood</button>
+      <button class="btn active" id="btnGibs">Gibs &amp; Blood</button>
       <button class="btn" id="btnWire">Wireframe</button>
       <button class="btn" id="btnGhost">Stand1 Ghost</button>
     </div>
   </header>
+  <nav class="filter-bar" id="filterBar">
+    <button class="btn active" data-filter="all">Show All (12 Gibs · 6 Kits · 33 Deaths)</button>
+    <button class="btn" data-filter="new_only">★ Only New Assets (7 Gibs + 5 Death Categories)</button>
+    <button class="btn" data-filter="gibs">3D Gibs Gallery (12)</button>
+    <button class="btn" data-filter="kits">Anatomical Gib Kits (6)</button>
+    <button class="btn" data-filter="deaths">Death Animations (11×3)</button>
+  </nav>
+  <div id="gibsSec"></div>
+  <div id="kitsSec"></div>
   <div id="cats"></div>
 </main>
 
@@ -500,23 +529,155 @@ function showToast(msg) {
     wireframe: false,
     ghost: false,
     modalAnim: null,
+    modalGibKey: null,
+    modalKit: null,
     modalTime: 0,
     modalPlaying: true,
     modalCam: { yaw: -125, pitch: 18, dist: 105 },
   };
 
-  // Build UI cards
+  // Build 3D Gibs Gallery
+  const gibsSecEl = document.getElementById("gibsSec");
+  const gibCards = [];
+  const gibOrder = DATA.gib_order || Object.keys(DATA.gibs);
+  if (gibOrder.length) {
+    const gsec = document.createElement("section");
+    gsec.className = "cat";
+    gsec.innerHTML = `
+      <div class="cat-head">
+        <h2>Ranger 3D Gib Models (7 New + 5 Existing)</h2>
+        <span class="badge new">7 NEW MODELS</span>
+        <span class="cat-summary">Derived directly from progs/player_id1.mdl with blood/muscle/bone cross-section caps. Drag any gib to inspect its cut face.</span>
+      </div>
+      <div class="grid gibs-grid"></div>
+    `;
+    const ggrid = gsec.querySelector(".grid");
+    for (const gk of gibOrder) {
+      const g = DATA.gibs[gk];
+      if (!g) continue;
+      const isNew = g.category === "new";
+      const nVerts = Math.round((g.verts || []).length / 3);
+      const nTris = Math.round((g.tris || []).length / 3);
+      const card = document.createElement("article");
+      card.className = "card";
+      card.dataset.isNew = isNew ? "1" : "0";
+      card.innerHTML = `
+        <div class="vp gib-vp">
+          <div class="vp-hud">
+            <span class="vp-pill mono">progs/${g.name}.mdl</span>
+            <span class="vp-pill mono">${nVerts}v · ${nTris}t</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="card-title-row">
+            <h3 class="card-title">${g.title || g.name}</h3>
+            <span class="badge ${isNew ? "new" : ""}">${isNew ? "NEW" : "EXISTING"}</span>
+          </div>
+          <p class="card-desc">${g.desc || ""}</p>
+          <div class="card-actions">
+            <button class="btn" data-inspect-gib="${gk}">Inspect 3D</button>
+          </div>
+        </div>
+      `;
+      const vp = card.querySelector(".vp");
+      const entry = {
+        gibKey: gk,
+        card,
+        vp,
+        cam: { yaw: -125, pitch: 18, dist: gk.includes("head") ? 30 : (gk.includes("arm") || gk.includes("leg") ? 44 : 58) },
+      };
+      let drag = null;
+      vp.addEventListener("pointerdown", e => {
+        drag = { x: e.clientX, y: e.clientY, yaw: entry.cam.yaw, pitch: entry.cam.pitch };
+        vp.setPointerCapture(e.pointerId);
+      });
+      vp.addEventListener("pointermove", e => {
+        if (!drag) return;
+        entry.cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.65;
+        entry.cam.pitch = Math.max(-65, Math.min(80, drag.pitch + (e.clientY - drag.y) * 0.45));
+      });
+      vp.addEventListener("pointerup", () => { drag = null; });
+      card.querySelector("[data-inspect-gib]").addEventListener("click", () => openGibModal(gk));
+      gibCards.push(entry);
+      ggrid.appendChild(card);
+    }
+    gibsSecEl.appendChild(gsec);
+  }
+
+  // Build Anatomical Gib Kits Gallery
+  const kitsSecEl = document.getElementById("kitsSec");
+  const kitCards = [];
+  if (DATA.gib_kits && DATA.gib_kits.length) {
+    const ksec = document.createElement("section");
+    ksec.className = "cat";
+    ksec.innerHTML = `
+      <div class="cat-head">
+        <h2>Anatomical Gib Kits (Exact 1-Body Partitions)</h2>
+        <span class="badge new">ZERO DUPLICATES</span>
+        <span class="cat-summary">When a player fully gibs, the game spawns one of these mutually-exclusive kits — never 3 arms or 2 torsos.</span>
+      </div>
+      <div class="grid"></div>
+    `;
+    const kgrid = ksec.querySelector(".grid");
+    for (const kit of DATA.gib_kits) {
+      const card = document.createElement("article");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="vp gib-vp">
+          <div class="vp-hud">
+            <span class="vp-pill mono">${kit.parts.length} pieces</span>
+            <span class="vp-pill mono">${kit.parts.join(" + ")}</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="card-title-row">
+            <h3 class="card-title">${kit.title}</h3>
+          </div>
+          <p class="card-desc">${kit.desc}</p>
+          <div class="card-actions">
+            <button class="btn" data-inspect-kit="${kit.id}">Inspect Kit 3D</button>
+          </div>
+        </div>
+      `;
+      const vp = card.querySelector(".vp");
+      const entry = {
+        kit,
+        card,
+        vp,
+        cam: { yaw: -115, pitch: 20, dist: 112 },
+      };
+      let drag = null;
+      vp.addEventListener("pointerdown", e => {
+        drag = { x: e.clientX, y: e.clientY, yaw: entry.cam.yaw, pitch: entry.cam.pitch };
+        vp.setPointerCapture(e.pointerId);
+      });
+      vp.addEventListener("pointermove", e => {
+        if (!drag) return;
+        entry.cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.65;
+        entry.cam.pitch = Math.max(-65, Math.min(80, drag.pitch + (e.clientY - drag.y) * 0.45));
+      });
+      vp.addEventListener("pointerup", () => { drag = null; });
+      card.querySelector("[data-inspect-kit]").addEventListener("click", () => openKitModal(kit));
+      kitCards.push(entry);
+      kgrid.appendChild(card);
+    }
+    kitsSecEl.appendChild(ksec);
+  }
+
+  // Build Death Animation UI cards
   const catsEl = document.getElementById("cats");
   const cards = [];
 
   for (const cat of DATA.categories) {
     const sec = document.createElement("section");
     sec.className = "cat";
+    sec.dataset.isNew = cat.badge === "NEW" ? "1" : "0";
     const isAi = cat.badge.startsWith("AI");
+    const isNew = cat.badge === "NEW";
     sec.innerHTML = `
       <div class="cat-head">
         <h2>${cat.label}</h2>
-        <span class="badge ${isAi ? "ai" : ""}">${cat.badge}</span>
+        <span class="badge ${isNew ? "new" : (isAi ? "ai" : "")}">${cat.badge}</span>
         <span class="cat-summary">${cat.summary}</span>
       </div>
       <div class="grid"></div>
@@ -645,6 +806,23 @@ function showToast(msg) {
     showToast("Downloaded player_death_votes.json");
   });
 
+  // Filter bar
+  document.querySelectorAll("[data-filter]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const f = btn.dataset.filter;
+      document.querySelectorAll("[data-filter]").forEach(b => b.classList.toggle("active", b === btn));
+      gibsSecEl.classList.toggle("hidden-sec", f === "kits" || f === "deaths");
+      kitsSecEl.classList.toggle("hidden-sec", f === "gibs" || f === "deaths" || f === "new_only");
+      catsEl.classList.toggle("hidden-sec", f === "gibs" || f === "kits");
+      for (const gc of gibCards) {
+        gc.card.classList.toggle("hidden-sec", f === "new_only" && gc.card.dataset.isNew !== "1");
+      }
+      for (const sec of catsEl.querySelectorAll("section.cat")) {
+        sec.classList.toggle("hidden-sec", f === "new_only" && sec.dataset.isNew !== "1");
+      }
+    });
+  });
+
   // Modal Inspector
   const modal = document.getElementById("modal");
   const modalVp = document.getElementById("modalVp");
@@ -654,10 +832,15 @@ function showToast(msg) {
   function openModal(animId) {
     const a = animMap[animId];
     state.modalAnim = a;
+    state.modalGibKey = null;
+    state.modalKit = null;
     state.modalTime = 0;
     state.modalPlaying = true;
+    state.modalCam = { yaw: -125, pitch: 18, dist: 105 };
     mPlay.textContent = "Pause";
     mPlay.classList.add("active");
+    document.getElementById("mVote").style.display = "";
+    document.querySelector(".modal-bottom").style.display = "";
     document.getElementById("mCat").textContent = `${a.cat_label} · ${a.badge}`;
     document.getElementById("mTitle").textContent = a.title;
     document.getElementById("mDesc").textContent = a.desc;
@@ -665,8 +848,37 @@ function showToast(msg) {
     document.body.classList.add("detail-open");
     refreshVotesUI();
   }
+  function openGibModal(gk) {
+    const g = DATA.gibs[gk];
+    state.modalAnim = null;
+    state.modalGibKey = gk;
+    state.modalKit = null;
+    state.modalCam = { yaw: -125, pitch: 18, dist: gk.includes("head") ? 32 : (gk.includes("arm") || gk.includes("leg") ? 46 : 62) };
+    document.getElementById("mVote").style.display = "none";
+    document.querySelector(".modal-bottom").style.display = "none";
+    document.getElementById("mCat").textContent = `progs/${g.name}.mdl · ${(g.category || "existing").toUpperCase()}`;
+    document.getElementById("mTitle").textContent = g.title || g.name;
+    document.getElementById("mDesc").textContent = g.desc || "";
+    modal.classList.add("open");
+    document.body.classList.add("detail-open");
+  }
+  function openKitModal(kit) {
+    state.modalAnim = null;
+    state.modalGibKey = null;
+    state.modalKit = kit;
+    state.modalCam = { yaw: -115, pitch: 20, dist: 115 };
+    document.getElementById("mVote").style.display = "none";
+    document.querySelector(".modal-bottom").style.display = "none";
+    document.getElementById("mCat").textContent = `ANATOMICAL GIB KIT · ${kit.parts.length} PIECES`;
+    document.getElementById("mTitle").textContent = kit.title;
+    document.getElementById("mDesc").textContent = kit.desc;
+    modal.classList.add("open");
+    document.body.classList.add("detail-open");
+  }
   function closeModal() {
     state.modalAnim = null;
+    state.modalGibKey = null;
+    state.modalKit = null;
     modal.classList.remove("open");
     document.body.classList.remove("detail-open");
   }
@@ -674,7 +886,7 @@ function showToast(msg) {
   document.getElementById("mVote").addEventListener("click", () => {
     if (state.modalAnim) setVote(state.modalAnim.cat, state.modalAnim.id);
   });
-  window.addEventListener("keydown", e => { if (e.key === "Escape" && state.modalAnim) closeModal(); });
+  window.addEventListener("keydown", e => { if (e.key === "Escape" && (state.modalAnim || state.modalGibKey || state.modalKit)) closeModal(); });
   mPlay.addEventListener("click", () => {
     state.modalPlaying = !state.modalPlaying;
     mPlay.textContent = state.modalPlaying ? "Pause" : "Play";
@@ -717,7 +929,7 @@ function showToast(msg) {
   modalVp.addEventListener("pointerup", () => { mDrag = null; });
   modalVp.addEventListener("wheel", e => {
     e.preventDefault();
-    state.modalCam.dist = Math.max(48, Math.min(260, state.modalCam.dist + e.deltaY * 0.12));
+    state.modalCam.dist = Math.max(16, Math.min(260, state.modalCam.dist + e.deltaY * 0.12));
   }, { passive: false });
 
   // ---------------------------------------------------------------------------
@@ -1026,6 +1238,83 @@ function showToast(msg) {
     return s;
   }
 
+  function drawGibScene(vpEl, gibKey, cam, tVal) {
+    const r = vpEl.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > window.innerHeight) return;
+    const dpr = window.devicePixelRatio || 1;
+    const x = Math.round(r.left * dpr);
+    const y = Math.round((window.innerHeight - r.bottom) * dpr);
+    const w = Math.round(r.width * dpr);
+    const h = Math.round(r.height * dpr);
+
+    gl.viewport(x, y, w, h);
+    gl.scissor(x, y, w, h);
+    gl.clearColor(0.055, 0.074, 0.115, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const yr = cam.yaw * Math.PI / 180;
+    const pr = cam.pitch * Math.PI / 180;
+    const eye = [
+      cam.dist * Math.cos(pr) * Math.cos(yr),
+      cam.dist * Math.cos(pr) * Math.sin(yr),
+      cam.dist * Math.sin(pr),
+    ];
+    const vp = mul4(mat4Persp(42, w / h, 1, 1200), mat4LookAt(eye, [0, 0, 0], [0, 0, 1]));
+
+    const gm = gibMeshes[gibKey];
+    if (gm) {
+      const spin = state.playing ? tVal * 42.0 : 0.0;
+      const m = mat4Model([0, 0, 0], [0, 0, spin]);
+      updateAndDrawMesh(gm, DATA.gibs[gibKey].verts, vp, m, [1, 1, 1, 1], state.wireframe);
+    }
+  }
+
+  function drawKitScene(vpEl, kit, cam, tVal) {
+    const r = vpEl.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > window.innerHeight) return;
+    const dpr = window.devicePixelRatio || 1;
+    const x = Math.round(r.left * dpr);
+    const y = Math.round((window.innerHeight - r.bottom) * dpr);
+    const w = Math.round(r.width * dpr);
+    const h = Math.round(r.height * dpr);
+
+    gl.viewport(x, y, w, h);
+    gl.scissor(x, y, w, h);
+    gl.clearColor(0.055, 0.074, 0.115, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const yr = cam.yaw * Math.PI / 180;
+    const pr = cam.pitch * Math.PI / 180;
+    const eye = [
+      cam.dist * Math.cos(pr) * Math.cos(yr),
+      cam.dist * Math.cos(pr) * Math.sin(yr),
+      cam.dist * Math.sin(pr),
+    ];
+    const vp = mul4(mat4Persp(44, w / h, 2, 1400), mat4LookAt(eye, [0, 0, 0], [0, 0, 1]));
+
+    // Floor grid
+    gl.bindVertexArray(gridVao);
+    gl.uniformMatrix4fv(loc.model, false, idMat);
+    gl.uniformMatrix4fv(loc.mvp, false, vp);
+    gl.uniform4f(loc.tint, 0.22, 0.29, 0.42, 1.0);
+    gl.uniform1i(loc.flat, 1);
+    gl.drawArrays(gl.LINES, 0, gridVerts.length / 3);
+
+    const parts = kit.parts;
+    const n = parts.length;
+    const spin = state.playing ? tVal * 32.0 : 0.0;
+    for (let i = 0; i < n; i++) {
+      const pk = parts[i];
+      const gm = gibMeshes[pk];
+      if (!gm) continue;
+      const spread = n <= 2 ? 26 : 56;
+      const py = (i - (n - 1) * 0.5) * (spread / Math.max(1, n - 1)) * 1.4;
+      const pz = (i % 2 === 0 ? 4 : -4);
+      const m = mat4Model([0, py, pz], [0, 0, spin + i * 35]);
+      updateAndDrawMesh(gm, DATA.gibs[pk].verts, vp, m, [1, 1, 1, 1], state.wireframe);
+    }
+  }
+
   let simTime = 0;
   let lastTs = null;
   function tick(now) {
@@ -1053,7 +1342,17 @@ function showToast(msg) {
         mScrub.value = s.u;
         mFrameTxt.textContent = `f${s.f0} / ${state.modalAnim.frames.length - 1}`;
       }
+    } else if (state.modalGibKey) {
+      drawGibScene(modalVp, state.modalGibKey, state.modalCam, simTime);
+    } else if (state.modalKit) {
+      drawKitScene(modalVp, state.modalKit, state.modalCam, simTime);
     } else {
+      for (const gc of gibCards) {
+        drawGibScene(gc.vp, gc.gibKey, gc.cam, simTime);
+      }
+      for (const kc of kitCards) {
+        drawKitScene(kc.vp, kc.kit, kc.cam, simTime);
+      }
       for (const c of cards) {
         drawScene(c.vp, c.anim, c.cam, simTime, c.fLabel);
       }

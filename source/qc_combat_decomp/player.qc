@@ -2563,48 +2563,59 @@ void(vector org, vector vel, string gibname, float skintype) ThrowAfritGibs =
 
 void() GibPlayer =
 {
-	if ((autocvar_player_model == 1))
+	if ((self.model == "progs/player_id1.mdl"))
 	{
-		ThrowHead("progs/h_player1.mdl", self.health);
+		PD_GibClassicPlayer();
 	}
 	else
 	{
-		if ((autocvar_player_model == 2))
+		if ((autocvar_player_model == 1))
 		{
-			ThrowHead("progs/h_player2.mdl", self.health);
+			ThrowHead("progs/h_player1.mdl", self.health);
 		}
 		else
 		{
-			if ((autocvar_player_model == 3))
+			if ((autocvar_player_model == 2))
 			{
-				ThrowHead("progs/h_player3.mdl", self.health);
+				ThrowHead("progs/h_player2.mdl", self.health);
 			}
 			else
 			{
-				if ((autocvar_player_model == 4))
+				if ((autocvar_player_model == 3))
 				{
-					ThrowHead("progs/h_player4.mdl", self.health);
+					ThrowHead("progs/h_player3.mdl", self.health);
 				}
 				else
 				{
-					ThrowHead("progs/h_player.mdl", self.health);
+					if ((autocvar_player_model == 4))
+					{
+						ThrowHead("progs/h_player4.mdl", self.health);
+					}
+					else
+					{
+						ThrowHead("progs/h_player.mdl", self.health);
+					}
 				}
 			}
 		}
+		self.delete_painskin = 1;
+		ThrowGib("progs/gib_5.mdl", self.health);
+		ThrowGib("progs/gib_ribs.mdl", self.health);
+		ThrowGib("progs/gib_skull.mdl", self.health);
+		ThrowGib("progs/gib_soldfoot1.mdl", self.health);
+		ThrowGib("progs/gib_soldfoot2.mdl", self.health);
+		ThrowGib("progs/chop.mdl", self.health);
+		ThrowGib("progs/chop.mdl", self.health);
+		ThrowGib("progs/chop.mdl", self.health);
+		ThrowGib("progs/chop.mdl", self.health);
+		ThrowGib("progs/gib1.mdl", self.health);
+		ThrowGib("progs/gib2.mdl", self.health);
+		ThrowGib("progs/gib3.mdl", self.health);
+		if ((autocvar_heartgib >= 1))
+		{
+			ThrowHeart("progs/gibheart.mdl", self.health);
+		}
 	}
-	self.delete_painskin = 1;
-	ThrowGib("progs/gib_5.mdl", self.health);
-	ThrowGib("progs/gib_ribs.mdl", self.health);
-	ThrowGib("progs/gib_skull.mdl", self.health);
-	ThrowGib("progs/gib_soldfoot1.mdl", self.health);
-	ThrowGib("progs/gib_soldfoot2.mdl", self.health);
-	ThrowGib("progs/chop.mdl", self.health);
-	ThrowGib("progs/chop.mdl", self.health);
-	ThrowGib("progs/chop.mdl", self.health);
-	ThrowGib("progs/chop.mdl", self.health);
-	ThrowGib("progs/gib1.mdl", self.health);
-	ThrowGib("progs/gib2.mdl", self.health);
-	ThrowGib("progs/gib3.mdl", self.health);
 	ThrowWeapon("progs/w_playergun.mdl", self.health);
 	CeilSplat();
 	CeilSplat();
@@ -2612,10 +2623,6 @@ void() GibPlayer =
 	CeilSplat();
 	CeilSplat();
 	CeilSplat();
-	if ((autocvar_heartgib >= 1))
-	{
-		ThrowHeart("progs/gibheart.mdl", self.health);
-	}
 	self.deadflag = DEAD_DEAD;
 	self.punchangle = randomvec() * 14;
 	if ((self.enemy != world) && (self.enemy != self) && (self.enemy.classname == "player") && (self.enemy.health > 0))
@@ -2688,9 +2695,24 @@ void() PlayerDie =
 		self.velocity_z = (self.velocity_z + (random() * 300));
 	}
 	player_die_ax1();
-	if ((cvar("bm_death_anim") <= 0) || (damage_attacker.classname == "teledeath") || (damage_attacker.classname == "teledeath2"))
+	if ((damage_attacker.classname == "teledeath") || (damage_attacker.classname == "teledeath2"))
 	{
-		if (((self.health < -45) || (self.bm_last_hit_explosive && (self.health < -20)) || ((self.health < -20) && ((self.enemy.weapon == IT_ROCKET_LAUNCHER) || (self.enemy.weapon == IT_GRENADE_LAUNCHER) || (self.enemy.weapon == IT_SUPER_SHOTGUN) || (self.enemy.weapon == IT_CHAINSAW)))))
+		GibPlayer();
+		return;
+	}
+	if ((cvar("bm_death_anim") <= 0))
+	{
+		if ((self.model == "progs/player_id1.mdl"))
+		{
+			// Only full-gib classic Ranger on extreme overkill; moderate rocket/SSG hits
+			// fall through to PD_TryCustomPlayerDeath for in-between splits & acrobatic deaths.
+			if ((self.health < -75) || ((self.health < -55) && (random() < 0.5)))
+			{
+				GibPlayer();
+				return;
+			}
+		}
+		else if (((self.health < -45) || (self.bm_last_hit_explosive && (self.health < -20)) || ((self.health < -20) && ((self.enemy.weapon == IT_ROCKET_LAUNCHER) || (self.enemy.weapon == IT_GRENADE_LAUNCHER) || (self.enemy.weapon == IT_SUPER_SHOTGUN) || (self.enemy.weapon == IT_CHAINSAW)))))
 		{
 			GibPlayer();
 			return;
