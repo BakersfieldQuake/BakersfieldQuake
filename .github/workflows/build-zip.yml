@@ -4,7 +4,7 @@
 # The repo is text/source only, so this does not rebuild the big base pk3s/maps. It takes BAKOQUAKE.zip from an existing
 # release (default: the latest), lays this repo's configs over BakersfieldQuake/ and launchers/ over the package
 # root, compiles progs.dat, menu.dat and csprogs.dat from repo QC sources with pinned fteqcc, rebuilds
-# zz_bakovan.pk3, zz_karts.pk3, zz_gunnomip.pk3, zz_minimap.pk3, zz_pinklady.pk3, zz_kyle.pk3, zz_wewcannon.pk3, zz_rocketrider.pk3, zz_johnbird.pk3, zz_quakedesk.pk3, zz_dn3shotgun.pk3, zz_dn3chaingun.pk3, zz_player_deaths.pk3, zz_robdrone.pk3, zz_jumppads.pk3, zz_hitsound.pk3, zz_levelshots.pk3, zz_m4.pk3, zz_netsend_sentry.pk3, zz_cyrax.pk3, zz_gunwheel.pk3 and zz_selected_sounds.pk3
+# zz_bakovan.pk3, zz_karts.pk3, zz_gunnomip.pk3, zz_minimap.pk3, zz_pinklady.pk3, zz_kyle.pk3, zz_wewcannon.pk3, zz_rocketrider.pk3, zz_johnbird.pk3, zz_quakedesk.pk3, zz_dn3shotgun.pk3, zz_dn3chaingun.pk3, zz_player_deaths.pk3, zz_robdrone.pk3, zz_jumppads.pk3, zz_hitsound.pk3, zz_flyby.pk3, zz_levelshots.pk3, zz_m4.pk3, zz_netsend_sentry.pk3, zz_cyrax.pk3, zz_gunwheel.pk3 and zz_selected_sounds.pk3
 # from the zip's own bakersfield.pk3 / repo sources (and patches Dagny's upstairs LAN party into bakersfielddowntown.bsp), adds the pinned zz_netsend_disk.pk3 from the VPS, then publishes the per-OS packages:
 #
 #   BAKOQUAKE.zip                 Windows. engine/zircon_beta_gcc.exe from the public engine release.
@@ -494,6 +494,13 @@ jobs:
           path: pk3cache/zz_hitsound.pk3
           key: zz_hitsound-${{ hashFiles('repo/source/mm_tools/make_hitsound.py') }}
 
+      - name: Cache zz_flyby.pk3
+        id: cache_flyby
+        uses: actions/cache/restore@v6
+        with:
+          path: pk3cache/zz_flyby.pk3
+          key: zz_flyby-${{ hashFiles('repo/source/mm_tools/make_flyby_sounds.py') }}
+
       - name: Cache zz_netsend_sentry.pk3
         id: cache_netsend_sentry
         uses: actions/cache/restore@v6
@@ -786,6 +793,20 @@ jobs:
           path: pk3cache/zz_hitsound.pk3
           key: ${{ steps.cache_hitsound.outputs.cache-primary-key }}
 
+      - name: Build zz_flyby.pk3
+        # Near-miss fly-by sounds (sound/flyby/*.wav), played by csqc/flyby_csqc.qc
+        if: steps.cache_flyby.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p pk3cache
+          python -I repo/source/mm_tools/make_flyby_sounds.py --pk3 pk3cache/zz_flyby.pk3 --verify-repro
+
+      - name: Save zz_flyby.pk3 cache
+        if: steps.cache_flyby.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: pk3cache/zz_flyby.pk3
+          key: ${{ steps.cache_flyby.outputs.cache-primary-key }}
+
       - name: Build zz_netsend_sentry.pk3
         # Classic Retro Style disc sentry gun (base tripod, swiveling PC/CRT/speaker-cannon turret, 3D floppy projectiles & SFX)
         if: steps.cache_netsend_sentry.outputs.cache-hit != 'true'
@@ -908,7 +929,7 @@ jobs:
 
       - name: Add overlay pk3s to the package
         run: |
-          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 out/BAKOQUAKE/BakersfieldQuake/
+          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 out/BAKOQUAKE/BakersfieldQuake/
           sha256sum pk3cache/*.pk3
 
       - name: Cache fteqcc
@@ -1299,6 +1320,9 @@ jobs:
                                    "progs/q3pad_core.png", "progs/q3pad_beam.png",
                                    "progs/q3skypad.md3", "progs/q3kart60.md3", "progs/q3kart66.md3", "progs/q3kart72.md3")),
               ("zz_hitsound.pk3", ("sound/misc/mmhit1.wav", "sound/misc/mmhit2.wav", "sound/misc/mmhit3.wav")),
+              ("zz_flyby.pk3", ("sound/flyby/rocket.wav", "sound/flyby/zing.wav", "sound/flyby/snap1.wav", "sound/flyby/snap2.wav",
+                                "sound/flyby/snap3.wav", "sound/flyby/dash.wav", "sound/flyby/pickle.wav", "sound/flyby/heavy.wav",
+                                "sound/flyby/net.wav")),
               ("zz_levelshots.pk3", ("levelshots/_unknown.png",)),
               ("zz_m4.pk3", ("progs/v_m4.md3", "progs/p_m4.md3", "sound/cs16/m4a1_unsil-1.wav", "sound/cs16/m4a1_unsil-2.wav",
                              "models/cs16/m4_silencer.png", "scripts/m4_silencer.shader")),
@@ -1496,7 +1520,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           gh release create "$tag" "${assets[@]}" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "${flags[@]}" \
             --title "$tag" \
-            --notes "Playable packages, built by the Build release packages workflow from ${BASE} + repo ${GITHUB_SHA::7} (progs.dat, menu.dat, csprogs.dat, configs, zz_bakovan.pk3, zz_karts.pk3, zz_gunnomip.pk3, zz_minimap.pk3, zz_pinklady.pk3, zz_kyle.pk3, zz_wewcannon.pk3, zz_rocketrider.pk3, zz_johnbird.pk3, zz_quakedesk.pk3, zz_player_deaths.pk3, zz_robdrone.pk3, zz_jumppads.pk3, zz_hitsound.pk3, zz_levelshots.pk3, zz_m4.pk3, zz_netsend_disk.pk3, zz_netsend_sentry.pk3, zz_cyrax.pk3, zz_hats.pk3, zz_gunwheel.pk3, bakersfielddowntown.bsp, bklan6.bsp, soicowboy_bkk.bsp, spruce.bsp). Windows/Linux/macOS engine from ${ENGINE_REPO}@${ENGINE}. <!-- mac-inputs: ${MAC_INPUTS} -->
+            --notes "Playable packages, built by the Build release packages workflow from ${BASE} + repo ${GITHUB_SHA::7} (progs.dat, menu.dat, csprogs.dat, configs, zz_bakovan.pk3, zz_karts.pk3, zz_gunnomip.pk3, zz_minimap.pk3, zz_pinklady.pk3, zz_kyle.pk3, zz_wewcannon.pk3, zz_rocketrider.pk3, zz_johnbird.pk3, zz_quakedesk.pk3, zz_player_deaths.pk3, zz_robdrone.pk3, zz_jumppads.pk3, zz_hitsound.pk3, zz_flyby.pk3, zz_levelshots.pk3, zz_m4.pk3, zz_netsend_disk.pk3, zz_netsend_sentry.pk3, zz_cyrax.pk3, zz_hats.pk3, zz_gunwheel.pk3, bakersfielddowntown.bsp, bklan6.bsp, soicowboy_bkk.bsp, spruce.bsp). Windows/Linux/macOS engine from ${ENGINE_REPO}@${ENGINE}. <!-- mac-inputs: ${MAC_INPUTS} -->
 
           Already installed? Play and Start Server (Windows, Linux) and the macOS app verify all game assets on launch and prompt to update whenever files changed or are missing (GitHub with VPS fallback).
 

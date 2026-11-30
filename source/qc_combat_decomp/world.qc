@@ -810,6 +810,7 @@ void() worldspawn =
 	DN3SG_Precache();
 	DN3CG_Precache();
 	DN3FX_Precache();
+	FB_Precache();
 	TW_Precache();
 	precache_model("progs/v_nail2.mdl");
 	precache_model("progs/v_rock2.mdl");
@@ -902,6 +903,7 @@ void() StartFrame =
 	SkyPad_Frame();
 	BakoDestruct_Frame();
 	PC_Frame();
+	FB_Frame();
 	CheckSplash();
 	Semisolid_Frame();
 	teamplay = autocvar_teamplay;

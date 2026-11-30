@@ -961,6 +961,7 @@ void(float c) WC_Fire =
 	p.nextthink = time + 0.02;
 	p.wc_snd = time + WC_SCREAM_GAP;
 	PC_Register (p, PC_KIND_HEAVY, 32);
+	FB_Register (p, FB_HEAVY);
 	sound (p, CHAN_VOICE, WC_ScreamClip (), WC_SCREAM_VOL, ATTN_NORM);
 	FG_Snd (self, CHAN_WEAPON, "wcannon/wc_shoot.wav", 0.8, 1);
 	dprint (strcat ("wcannon: fire tier ", strcat (ftos (tier), strcat (" speed ", strcat (ftos (spd), "\n")))));

@@ -530,6 +530,7 @@ void() Pk_Launch =
 	setsize (f, '-5 -5 -5', '5 5 5');
 	setorigin (f, start_org);
 	PC_Register (f, PC_KIND_LIGHT, 20);
+	FB_Register (f, FB_PICKLE);
 
 	FG_Snd (self, CHAN_WEAPON, "weapons/ax1.wav", 0.92, 1.18);
 	self.punchangle_x = 5.5;		// violent downward/forward slam kick as the claw whips across screen!
