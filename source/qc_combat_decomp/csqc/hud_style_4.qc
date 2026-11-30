@@ -130,6 +130,8 @@ string(float slot, float active_weap) S4_GetWeaponTag =
 		return "M4A1";
 	if (slot == 17)
 		return "KYLE";
+	if (slot == 18)
+		return "J-BOMB";
 	if (slot == 19)
 		return "CYRAX";
 	if (active_weap == IT_CHAINSAW)

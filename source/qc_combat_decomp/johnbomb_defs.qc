@@ -76,7 +76,6 @@ float	JBM_SUCK_SPEED	= 430;
 float	JBM_TOR_R		= 560;		// the tornado grabs players this close
 float	JBM_TOR_CORE	= 110;		// ... and spins them at this radius
 float	JBM_TOR_DPS		= 330;		// degrees a second round the tornado
-float	JBM_PICKUP_N	= 14;		// random sounds for picking it up
 float	JBM_FOLDERS		= 4;		// floating Win98 BABES FOLDERs in phase 1 & tornado
 float	JBM_FOLDER_DMG	= 10;		// light slap damage when a floating folder hits a player
 float	JBM_HEADGRENS	= 5;		// floating 3D John head grenades in the tornado wave
@@ -119,6 +118,7 @@ void() JBM_Frame;
 void() JBM_PlayerFrame;
 void(entity p) JBM_ResetPlayer;
 void(entity p) JBM_PlayerDie;
+void(entity p) JBM_ClientGone;
 void(entity vm, float is_quad) JBM_ViewFrame;
 void() JBM_Impulse;
 void() JBM_MapSpawn;

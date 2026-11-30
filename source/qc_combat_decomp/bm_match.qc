@@ -1364,6 +1364,7 @@ void(entity p) BM_ClientGone =
 	NS_ClientGone (p);
 	KY_CleanupOwner (p);
 	Cyrax_ClientGone (p);
+	JBM_ClientGone (p);
 	FD_Reset (p);
 	// a burning van or tank credited its kill to whoever got this slot next (audit 2026-11-26)
 	e = nextent (world);
