@@ -69,9 +69,10 @@ python3 build_jbm_vote_html.py      # the vote page
 
 ## Shipping
 
-`build_jbm_pk3.py --effects` writes the set C pk3. Host it pinned by sha256 the same way as `zz_netsend_disk`
-(build-zip.yml fetch step and the VPS `/var/www/megaman/pk3`), add it to the package file list, and keep the
-effectinfo block.
+The release workflow and `assemble_local_package.sh` fetch the set C pk3 from the VPS
+(`/var/www/megaman/pk3/zz_johnbomb-6f55d554.pk3`), pinned by sha256, the same way as `zz_netsend_disk`. For a new
+build: run `build_jbm_pk3.py --effects`, upload it under a new sha-named file (never overwrite one), update the pin in
+both places, and commit the effectinfo block and `johnbomb_vm.qc` with it.
 
 ## Testing
 

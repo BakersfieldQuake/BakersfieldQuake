@@ -17,6 +17,10 @@ The owner calls the bike men "the Johns on bicycles" / "bike guys"; the sprite i
 
 ## Where it stands
 
+**Update, later on 2026-11-30:** the branch is merged into `main` and the pk3 is packaged for release (pinned fetch
+step in `build-zip.yml`, see `README.md`, "Shipping"). The branch, conflict and packaging notes below are history.
+The online game server still has to be updated by hand after a release.
+
 - **Branch `feat/john-bomb`**, one commit on top of `origin/main` 4d4cdaf. **Not pushed to GitHub, not released, the
   online game server is not updated.** Ask the owner before doing any of those.
 - `origin/main` has moved on (7 commits when written). A merge has **one** conflict, in

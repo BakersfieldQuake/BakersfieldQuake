@@ -983,9 +983,19 @@ jobs:
           curl -fsSL --retry 3 -o pk3cache/zz_hats.pk3 https://bakersfield.larrywew.fun/pk3/zz_hats-5522f13f.pk3
           echo "5522f13ffc5203c1a08807357b1932d4fa06ca03154b347f9e60c2a541955bb5  pk3cache/zz_hats.pk3" | sha256sum -c -
 
+      - name: Fetch zz_johnbomb.pk3
+        # The John Bomb powerup (set C, picked by vote 2026-11-30): held model, world art and sounds. They are made from
+        # videos and recordings that are not in the repo, so the pk3 is built locally (docs/johnbomb/README.md) and
+        # pinned here by sha256. The name carries the hash, so a new build is a new file on the VPS and a new pin here;
+        # source/qc_combat_decomp/johnbomb_vm.qc must match the same set.
+        run: |
+          mkdir -p pk3cache
+          curl -fsSL --retry 3 -o pk3cache/zz_johnbomb.pk3 https://bakersfield.larrywew.fun/pk3/zz_johnbomb-6f55d554.pk3
+          echo "6f55d5541a02a689cf616c51dd30ba93edbcd43fb790ceb79e13a3d5aab9a7df  pk3cache/zz_johnbomb.pk3" | sha256sum -c -
+
       - name: Add overlay pk3s to the package
         run: |
-          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 out/BAKOQUAKE/BakersfieldQuake/
+          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 out/BAKOQUAKE/BakersfieldQuake/
           sha256sum pk3cache/*.pk3
 
       - name: Cache fteqcc
@@ -1413,6 +1423,10 @@ jobs:
               ("zz_babesfolder.pk3", ("progs/babes_folder.md3", "progs/babes_folder_voxel.md3",
                                       "progs/babes_folder_plus.md3", "progs/babes_folder_atlas.png",
                                       "scripts/babes_folder.shader")),
+              ("zz_johnbomb.pk3", ("progs/v_johnbomb_c.md3", "progs/jbm_head.spr32", "progs/jbm_lit.spr32",
+                                   "progs/paycheck_rider_hd.spr32", "progs/jbm_can.md3", "progs/jbm_tornado.md3",
+                                   "scripts/johnbombvm_c.shader", "sound/johnbomb/boom.wav",
+                                   "sound/johnbomb/pickup1.wav")),
               ("zz_selected_sounds.pk3", ("sound/john_bird/jv_fly14.wav", "sound/john_bird/jv_fly15.wav",
                                           "sound/robhead/rd_grenade.wav", "sound/robhead/rd_chatter_rob.wav",
                                           "sound/robhead/rd_chatter_paul.wav", "sound/robhead/rd_buh.wav",

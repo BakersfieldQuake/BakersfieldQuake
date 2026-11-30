@@ -138,6 +138,8 @@ fetch_pk3 netsend_disk https://bakersfield.larrywew.fun/pk3/zz_netsend_disk-e557
     e557aa2b2488481fb753296f8ca13124d873d0a0ceb65ccf2b1d7f77b745712d
 fetch_pk3 hats https://bakersfield.larrywew.fun/pk3/zz_hats-5522f13f.pk3 \
     5522f13ffc5203c1a08807357b1932d4fa06ca03154b347f9e60c2a541955bb5
+fetch_pk3 johnbomb https://bakersfield.larrywew.fun/pk3/zz_johnbomb-6f55d554.pk3 \
+    6f55d5541a02a689cf616c51dd30ba93edbcd43fb790ceb79e13a3d5aab9a7df
 pk3 johnbird -I "$M/build_john_bird_pk3.py" --base-pk3 "$BASE/BakersfieldQuake/zz_johnbird.pk3" --out-pk3
 # Every overlay the release workflow makes must be made here too, or a local change to its source never ships in the
 # local build (the base only has the last release's copy).
