@@ -435,3 +435,11 @@
   with the Rob / Paul spoken lines: one clip every 6.5-11 s, same voice channel, so a dash quip or pain sound still
   cuts it off. The Pocket Calculator song keeps playing underneath.
 - Clips are `sound/robhead/rd_remix_*.wav` in `zz_selected_sounds.pk3`, made with `prepare_assets.py` settings.
+
+## 2026-11-30 — Woo Cannon beat remixes after the blast
+
+- After a Woo Cannon explosion, once the explosion shout ends, the running Wheelman plays a "friends that's good"
+  beat remix (trap and yodel take turns). His running lines wait until it finishes.
+- The remix is heard at full volume across the map (`ATTN_NONE`): from his position it came out at about a tenth of
+  its level.
+- Clips are `sound/wcannon/wc_remix_*.wav` in `zz_selected_sounds.pk3`.

@@ -39,6 +39,7 @@ float	WC_SCALE		= 1.0417;	// the projectile sprite's scale (0.5 * 300/144; old 3
 
 float	WC_LINE_VOL		= 0.55;		// Larry's explosion clips and shouted lines
 float	WC_SCREAM_VOL	= 0.5;		// his scream in flight
+float	WC_REMIX_VOL	= 0.8;		// the beat remix after the blast (ATTN_NONE: by then he has sprinted well away)
 float	WC_SCREAM_GAP	= 3;		// seconds from one scream to the next (the clip is 1.4)
 .float	wc_charging;	// player: when this charge began (0 = not charging)
 .float	wc_msg;			// player: when the charge bar was last printed
@@ -55,6 +56,7 @@ float	WC_SCREAM_GAP	= 3;		// seconds from one scream to the next (the clip is 1.
 .float	wc_t0;			// survivor: when the current crazy animation started
 .float	wc_snd;			// shot / debris / survivor: when the next sound may play
 .float	wc_until;		// debris / survivor: lifetime end
+.float	wc_remix;		// survivor: which beat remix he still has to play (1 trap, 2 yodel, 0 none)
 
 void() WC_Precache;
 void() WC_PrecacheSprites;

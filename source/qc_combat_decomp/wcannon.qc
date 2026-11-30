@@ -16,7 +16,7 @@ around really fast while cycling through all 8 crazy 360-degree animations of pr
 */
 
 float	wc_fx_spark, wc_fx_muzzle, wc_fx_chunk;
-float	wc_last_boom, wc_last_run, wc_boom_dur;
+float	wc_last_boom, wc_last_run, wc_boom_dur, wc_last_remix;
 var float	autocvar_wc_debug = 0;
 
 // the two Wheelman sprites (~10.5 MB) load the first time the cannon starts charging, not on every map
@@ -63,6 +63,8 @@ void() WC_Precache =
 	precache_sound ("wcannon/wc_lrun11.wav");
 	precache_sound ("wcannon/wc_lrun12.wav");
 	precache_sound ("wcannon/wc_lrun13.wav");
+	precache_sound ("wcannon/wc_remix_trap.wav");
+	precache_sound ("wcannon/wc_remix_yodel.wav");
 	precache_sound ("friends/gowewd.wav");
 	precache_sound ("weapons/r_exp3.wav");
 	precache_sound ("weapons/xpld_wat.wav");
@@ -562,7 +564,23 @@ void() WC_DancerThink =
 
 	if (time >= self.wc_snd)
 	{
-		self.wc_snd = time + WC_PlayLarryRun (self) + 0.15;
+		if (self.wc_remix)		// his first sound after the blast; the shouted lines wait for it to finish
+		{
+			dprint (strcat ("wcannon: remix ", strcat (ftos (self.wc_remix), strcat (" at ", strcat (vtos (self.origin), "\n")))));
+			if (self.wc_remix == 1)
+			{
+				sound (self, CHAN_VOICE, "wcannon/wc_remix_trap.wav", WC_REMIX_VOL, ATTN_NONE);
+				self.wc_snd = time + 4.25 + 0.15;
+			}
+			else
+			{
+				sound (self, CHAN_VOICE, "wcannon/wc_remix_yodel.wav", WC_REMIX_VOL, ATTN_NONE);
+				self.wc_snd = time + 1.59 + 0.15;
+			}
+			self.wc_remix = 0;
+		}
+		else
+			self.wc_snd = time + WC_PlayLarryRun (self) + 0.15;
 	}
 };
 
@@ -627,7 +645,9 @@ void(vector org, vector in_dir) WC_Dancer =
 	d.wc_speed = WC_DANCE_SPEED * (0.95 + random () * 0.25);
 	d.wc_dir = best_dir;
 	d.angles_y = vectoyaw (best_dir);
-	d.wc_snd = time + 0.15;
+	d.wc_snd = time + wc_boom_dur + 0.1;		// let the explosion shout finish first
+	wc_last_remix = 1 + (wc_last_remix == 1);	// the two remixes take turns
+	d.wc_remix = wc_last_remix;
 	setmodel (d, "progs/wheelman_dance.spr32");
 	d.scale = 1.40;			// ~1.6x bigger running Woo-Man
 	setsize (d, '-12 -12 0', '12 12 48');

@@ -47,6 +47,9 @@ ACTIVE_SPECS = [
     ("CanisLupusFantasy.wav", "eric_cannon/canislupusfantasy1.wav", None, 0.17, 0.55, True),
     # Woo Cannon: compact first + second burst (~2.5s) from 6.5s clip
     ("eweewew.wav", "wcannon/wc_lrun13.wav", (0.45, 2.95), 0.24, 0.92, True),
+    # Woo Cannon: beat remixes after the blast (from the sibling "bakoquake remixes" folder)
+    ("../bakoquake remixes/friends-thats-good__trap.wav", "wcannon/wc_remix_trap.wav", None, 0.23, 0.92, True),
+    ("../bakoquake remixes/friends-thats-good__yodel.wav", "wcannon/wc_remix_yodel.wav", None, 0.23, 0.92, True),
     # Mega Man Gun
     ("goooooood.wav", "megaman/boom28.wav", None, 0.24, 0.92, True),
     # Grenades exploding (clean punchy overlay of funny/fart2.wav)
