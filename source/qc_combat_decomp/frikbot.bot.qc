@@ -290,6 +290,8 @@ float() botcam =
 	return (TRUE);
 };
 
+void(entity p) Underdog_ClearFx;
+
 void() botcam_u =
 {
 	if ((self.classname != "botcam"))
@@ -316,6 +318,9 @@ void() botcam_u =
 	self.solid = 0;
 	self.movetype = 0;
 	self.takedamage = 0;
+	self.model = string_null;
+	self.modelindex = 0;
+	Underdog_ClearFx(self);
 	if (!self.enemy)
 	{
 		sprint(self, "No one left to track!\n");

@@ -3572,6 +3572,8 @@ void() CheckPowerups =
 	self.invisible_finished = 0;
 	self.invisible_time = 0;
 	self.invisible_counter = 0;
+	if (self.classname == "botcam")
+		return;
 	if (!CL_InVehicleHidden(self))
 	{
 		self.effects = (self.effects - (self.effects & EF_NODRAW));
@@ -4300,6 +4302,7 @@ void() ClientDisconnect =
 	self.takedamage = DAMAGE_NO;	// nor be a body that can be shot, or homed on, until the slot is reused
 	self.solid = SOLID_NOT;
 	self.movetype = MOVETYPE_NONE;
+	self.model = string_null;
 	self.modelindex = 0;
 	if ((autocvar_player_changes_shirt_color_according_to_used_armor && !deathmatch && (self.ishuman == 1)))
 	{

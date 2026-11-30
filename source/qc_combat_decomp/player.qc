@@ -1679,6 +1679,8 @@ void() player_axpain6 = [ 34, player_run ]
 
 void() player_pain =
 {
+	// Emit rate-limited pain voice even if firing so damage taken mid-burst stays audible.
+	PainSound();
 	if ((self.weaponframe || self.throwing))
 	{
 		return;
@@ -2663,6 +2665,7 @@ void() PlayerDie =
 
 	FunGun_PlayerDie();
 	HeldVwep_Clear(self);
+	Underdog_ClearFx(self);
 	if ((autocvar_chasecam_death_view && !cvar("chase_active")))
 	{
 		stuffcmd(self, "chase_active 1\n");
