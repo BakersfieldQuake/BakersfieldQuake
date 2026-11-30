@@ -315,6 +315,38 @@ void() JBM_MapSpawn =
 			JBM_SpawnNear (spot);
 		return;
 	}
+	if (mapname == "bakersfielddowntown" || world.model == "maps/bakersfielddowntown.bsp")
+	{
+		// Inside rooms across Downtown Bakersfield
+		JBM_SpawnAt ('-3760 220 32');		// Sandrini's Public House bar
+		JBM_SpawnAt ('-3380 430 -106');		// Sandrini's Basement
+		JBM_SpawnAt ('-5700 2640 32');		// Dagny's Coffee ground floor
+		JBM_SpawnAt ('-5880 2580 190');		// Dagny's 2F LAN Loft
+		JBM_SpawnAt ('-6180 2640 190');		// Dagny's Room 13
+		JBM_SpawnAt ('-10060 3560 72');		// Historic Fox Theater auditorium
+		JBM_SpawnAt ('-9840 2960 290');		// Historic Fox Theater mezzanine
+		JBM_SpawnAt ('-10900 -3180 32');	// Nile Theater auditorium
+		JBM_SpawnAt ('-9580 -5160 32');		// Padre Hotel Lobby
+		JBM_SpawnAt ('-9600 -5360 540');	// Padre Hotel Floor 4 Suite
+		JBM_SpawnAt ('-7120 -5580 156');	// Padre Garage Level 2
+		JBM_SpawnAt ('-7140 -5600 546');	// Padre Garage Level 5
+		JBM_SpawnAt ('-876 -6024 32');		// Jerry's Pizza interior
+		JBM_SpawnAt ('-1040 -4080 32');		// Guthrie's Alley Cat ground floor
+		JBM_SpawnAt ('-1620 -4180 -118');	// Guthrie's Alley Cat basement
+
+		// Along the perimeter map edges
+		JBM_SpawnAt ('-13860 1720 12');		// W-NW edge
+		JBM_SpawnAt ('-13200 6260 12');		// NW corner
+		JBM_SpawnAt ('-8060 6490 12');		// N edge (Fox / 21st)
+		JBM_SpawnAt ('480 6440 12');		// NE corner (Chester & 21st)
+		JBM_SpawnAt ('1120 2280 12');		// E edge N (E of Chester & 20th)
+		JBM_SpawnAt ('1120 -2120 12');		// E edge S (E of Chester & 19th)
+		JBM_SpawnAt ('420 -7100 12');		// SE corner (Chester & 18th)
+		JBM_SpawnAt ('-4080 -7140 12');		// S edge mid (18th St)
+		JBM_SpawnAt ('-9200 -7020 12');		// SW-S edge
+		JBM_SpawnAt ('-13760 -5960 12');	// SW corner (Post Office / G & 18th)
+		return;
+	}
 	cnt = 0;
 	spot = find (world, classname, "info_player_deathmatch");
 	while (spot)
