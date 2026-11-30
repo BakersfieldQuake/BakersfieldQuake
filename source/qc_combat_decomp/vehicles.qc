@@ -1257,7 +1257,8 @@ void() Veh_ExplodeNow =
 	Veh_DriverBail (self);
 	if (self.veh_driverent != world)
 	{
-		remove (self.veh_driverent);
+		if (!bm_wasfreed (self.veh_driverent))
+			remove (self.veh_driverent);
 		self.veh_driverent = world;
 	}
 
@@ -1267,7 +1268,8 @@ void() Veh_ExplodeNow =
 	while (clp != world)
 	{
 		nxt_clp = clp.enemy;
-		remove (clp);
+		if (!bm_wasfreed (clp))
+			remove (clp);
 		clp = nxt_clp;
 	}
 	self.veh_clip_head = world;
@@ -1640,11 +1642,15 @@ void() Veh_TryRespawn =
 // an empty spawn kart (or its wreck) goes away with its walk-in boxes, camera and seated driver model
 void(entity v) Veh_RemoveSpawnKart =
 {
+	if (v == world || bm_wasfreed (v))
+		return;
 	Veh_FreeClips (v);
-	if (v.veh_cament != world)
+	if (v.veh_cament != world && !bm_wasfreed (v.veh_cament))
 		remove (v.veh_cament);
-	if (v.veh_driverent != world)
+	v.veh_cament = world;
+	if (v.veh_driverent != world && !bm_wasfreed (v.veh_driverent))
 		remove (v.veh_driverent);
+	v.veh_driverent = world;
 	remove (v);
 };
 

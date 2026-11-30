@@ -262,6 +262,23 @@ void(entity targ, entity attacker) Underdog_Killed =
 // a free-standing entity (not attached: attached entities vanish with their parent when the parent is
 // out of sight, and the whole point is seeing them through walls). BM_EF_NODEPTHTEST also skips the
 // server's visibility culling, so these are sent to everyone.
+float(entity p) CL_InVehicleHidden;
+
+void() Underdog_FxThink =
+{
+	local entity p;
+
+	p = self.owner;
+	if (!p || bm_wasfreed (p) || p.classname != "player" || p.health <= 0 || p.deadflag || p.bm_obs || intermission_running || !Underdog_On ())
+	{
+		if (self.enemy && !bm_wasfreed (self.enemy))
+			remove (self.enemy);
+		remove (self);
+		return;
+	}
+	self.nextthink = time + 0.25;
+};
+
 entity(entity p, string m) Underdog_FxEnt =
 {
 	local entity e;
@@ -274,6 +291,8 @@ entity(entity p, string m) Underdog_FxEnt =
 	setmodel (e, m);
 	setsize (e, '0 0 0', '0 0 0');
 	e.nodrawtoclient = p;		// the leader doesn't need to see their own beacon
+	e.think = Underdog_FxThink;
+	e.nextthink = time + 0.25;
 	return e;
 };
 
@@ -494,7 +513,7 @@ void() Underdog_FxFrame =
 		setorigin (b, self.origin + '0 0 16');
 	}
 
-	if (self.ud_tier >= 4)
+	if (self.ud_tier >= 4 && !CL_InVehicleHidden (self) && !(self.effects & EF_NODRAW) && self.alpha > 0.05)
 	{
 		if (!b.enemy)
 		{
@@ -520,7 +539,8 @@ void() Underdog_FxFrame =
 	}
 	else if (b.enemy)
 	{
-		remove (b.enemy);
+		if (!bm_wasfreed (b.enemy))
+			remove (b.enemy);
 		b.enemy = world;
 	}
 };

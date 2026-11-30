@@ -942,6 +942,9 @@ void() bodyque_clear =
 	self.semisolid = "n";
 	self.model = string_null;
 	self.modelindex = 0;
+	self.effects = 0;
+	self.avelocity = '0 0 0';
+	self.scale = 1;
 	self.traileffectnum = 0;
 	self.alpha = 1;
 	Gyro_Object_ClearPhysics(self);
@@ -1189,6 +1192,8 @@ void(entity ent, float hp, string headmdl) CopyToBodyQue =
 		bodyque_head.th_die = SUB_Null;
 		bodyque_head.th_pain = bodyque_nopain;
 		bodyque_head.semisolid = "n";
+		bodyque_head.effects = 0;
+		bodyque_head.avelocity = '0 0 0';
 		bodyque_head.alpha = 1;
 		bodyque_head.traileffectnum = 0;
 		bodyque_head.movetype = MOVETYPE_TOSS;
@@ -1197,10 +1202,6 @@ void(entity ent, float hp, string headmdl) CopyToBodyQue =
 	}
 	bodyque_head.solid = SOLID_CORPSE;
 	bodyque_head.netname = headmdl;
-	if ((bodyque_head.model == "progs/player_torso.mdl"))
-	{
-		bodyque_head.movetype = 0;
-	}
 	bodyque_head = bodyque_head.owner;
 };
 

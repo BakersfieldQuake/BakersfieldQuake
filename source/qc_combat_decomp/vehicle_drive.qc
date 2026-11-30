@@ -179,7 +179,8 @@ void(entity v) Veh_FreeClips =
 	while (clp != world)
 	{
 		nxt = clp.enemy;
-		remove (clp);
+		if (!bm_wasfreed (clp))
+			remove (clp);
 		clp = nxt;
 	}
 	v.veh_clip_head = world;

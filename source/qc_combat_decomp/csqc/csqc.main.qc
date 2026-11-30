@@ -471,9 +471,11 @@ void() BM_FrameTimeLog =
 
 // Unreliable hitsound stat (158): replaces reliable stuffcmd("playvol ...") on every hit.
 // Format: seq * 8 + tier (tier 1..6). Skip initial snapshot on connect so joining plays nothing.
+// Plays at VF_ORIGIN with ATTN_NONE rather than world (0,0,0), which PVS occlusion can attenuate.
 void() BM_HitSound_Check =
 {
-	local float v, tier;
+	local float v, tier, vol;
+	local string snd;
 
 	v = getstati(158);
 	if (!bm_hs_init)
@@ -486,18 +488,31 @@ void() BM_HitSound_Check =
 		return;
 	bm_hs_last = v;
 	tier = v & 7;
+	if (tier < 1 || tier > 6)
+		return;
 	if (tier == 1)
-		sound(world, CHAN_AUTO, "misc/mmhit1.wav", 0.5, ATTN_NONE);
+	{
+		snd = "misc/mmhit1.wav";
+		vol = 0.78;
+	}
 	else if (tier == 2)
-		sound(world, CHAN_AUTO, "misc/mmhit2.wav", 0.5, ATTN_NONE);
-	else if (tier == 3)
-		sound(world, CHAN_AUTO, "misc/mmhit3.wav", 0.5, ATTN_NONE);
-	else if (tier == 4)
-		sound(world, CHAN_AUTO, "misc/mmhit3.wav", 0.65, ATTN_NONE);
-	else if (tier == 5)
-		sound(world, CHAN_AUTO, "misc/mmhit3.wav", 0.75, ATTN_NONE);
-	else if (tier == 6)
-		sound(world, CHAN_AUTO, "misc/mmhit3.wav", 0.85, ATTN_NONE);
+	{
+		snd = "misc/mmhit2.wav";
+		vol = 0.85;
+	}
+	else
+	{
+		snd = "misc/mmhit3.wav";
+		if (tier == 3)
+			vol = 0.88;
+		else if (tier == 4)
+			vol = 0.92;
+		else if (tier == 5)
+			vol = 0.96;
+		else
+			vol = 1.0;
+	}
+	pointsound(getpropertyvec(VF_ORIGIN), snd, vol, ATTN_NONE);
 };
 
 void(float w, float h) CSQC_UpdateView =
