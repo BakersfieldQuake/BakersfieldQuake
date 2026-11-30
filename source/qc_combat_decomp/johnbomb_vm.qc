@@ -18,14 +18,14 @@ void(float s) JBVM_Load =
 	
 	{
 		jbv_model = "progs/v_johnbomb_c.md3";	// Full Take
-		jbv_raise_skin = 0; jbv_raise_count = 12; jbv_raise_fps = 48;
-		jbv_rest_skin = 12; jbv_rest_count = 11; jbv_rest_fps = 16;
-		jbv_ign_skin = 144; jbv_ign_count = 72; jbv_ign_fps = 48; jbv_ign_lit = 56;
-		jbv_hold_skin = 216; jbv_hold_count = 19; jbv_hold_fps = 16;
-		jbv_throw_skin = 235; jbv_throw_count = 12; jbv_throw_fps = 60; jbv_throw_rel = 10;
+		jbv_raise_skin = 0; jbv_raise_count = 16; jbv_raise_fps = 60;
+		jbv_rest_skin = 16; jbv_rest_count = 31; jbv_rest_fps = 48;
+		jbv_ign_skin = 117; jbv_ign_count = 104; jbv_ign_fps = 60; jbv_ign_lit = 85;
+		jbv_hold_skin = 221; jbv_hold_count = 13; jbv_hold_fps = 48;
+		jbv_throw_skin = 234; jbv_throw_count = 36; jbv_throw_fps = 60; jbv_throw_rel = 15;
 		jbv_tricks = 2;
-		jbv_t0_skin = 23; jbv_t0_count = 41; jbv_t0_fps = 24; jbv_t0_pp = 1; jbv_t0_back = 1.4;	// Spray Tease
-		jbv_t1_skin = 64; jbv_t1_count = 80; jbv_t1_fps = 24; jbv_t1_pp = 1; jbv_t1_back = 1.6;	// Wild Can
-		jbv_t2_skin = 64; jbv_t2_count = 80; jbv_t2_fps = 24; jbv_t2_pp = 1; jbv_t2_back = 1.6;	// Wild Can
+		jbv_t0_skin = 47; jbv_t0_count = 38; jbv_t0_fps = 48; jbv_t0_pp = 1; jbv_t0_back = 1.2;	// Side-Eye
+		jbv_t1_skin = 85; jbv_t1_count = 32; jbv_t1_fps = 48; jbv_t1_pp = 1; jbv_t1_back = 1.25;	// Hype Face
+		jbv_t2_skin = 85; jbv_t2_count = 32; jbv_t2_fps = 48; jbv_t2_pp = 1; jbv_t2_back = 1.25;	// Hype Face
 	}
 };

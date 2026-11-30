@@ -94,10 +94,26 @@ def write_spr32(path, frames, ox, oy, kind=0):
         f.write(bytes(buf))
 
 
+def defringe_sprite(rgba):
+    a = rgba[..., 3].astype(np.float32)
+    er = cv2.erode(a, np.ones((3, 3), np.uint8)).astype(np.float32)
+    a2 = a * (0.45 + 0.55 * er / 255.0)
+    edge = np.clip((235.0 - a) / 200.0, 0, 1)[..., None]
+    rgb = rgba[..., :3].astype(np.float32)
+    lum = rgb.mean(axis=2, keepdims=True)
+    pale = np.clip((lum - 115.0) / 100.0, 0, 1)
+    rgb = rgb * (1.0 - 0.50 * edge * pale)
+    out = rgba.copy()
+    out[..., :3] = np.clip(np.round(rgb), 0, 255).astype(np.uint8)
+    out[..., 3] = np.clip(np.round(a2), 0, 255).astype(np.uint8)
+    out[out[..., 3] == 0, :3] = 0
+    return out
+
+
 # ---------------------------------------------------------------- the bomb (turntable)
 def bomb_sprite(progs, preview):
     idx = [int(round(k * TURN_FRAMES / float(VIEWS))) for k in range(VIEWS)]
-    frames = [jk.keyed(WORK, "turn", i) for i in idx]
+    frames = [defringe_sprite(jk.keyed(WORK, "turn", i)) for i in idx]
     # one crop for every view: the union bbox, with the head's middle as the sprite origin
     box = [1 << 20, 1 << 20, 0, 0]
     for f in frames:

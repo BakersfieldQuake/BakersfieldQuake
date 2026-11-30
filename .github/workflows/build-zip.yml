@@ -990,8 +990,8 @@ jobs:
         # source/qc_combat_decomp/johnbomb_vm.qc must match the same set.
         run: |
           mkdir -p pk3cache
-          curl -fsSL --retry 3 -o pk3cache/zz_johnbomb.pk3 https://bakersfield.larrywew.fun/pk3/zz_johnbomb-6f55d554.pk3
-          echo "6f55d5541a02a689cf616c51dd30ba93edbcd43fb790ceb79e13a3d5aab9a7df  pk3cache/zz_johnbomb.pk3" | sha256sum -c -
+          curl -fsSL --retry 3 -o pk3cache/zz_johnbomb.pk3 https://bakersfield.larrywew.fun/pk3/zz_johnbomb-e7acc2db.pk3
+          echo "e7acc2db6de3259e406f3f7f04e77b2543b492af30c1be631175dab20f0ffef4  pk3cache/zz_johnbomb.pk3" | sha256sum -c -
 
       - name: Add overlay pk3s to the package
         run: |

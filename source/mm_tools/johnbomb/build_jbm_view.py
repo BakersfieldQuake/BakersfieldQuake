@@ -102,6 +102,52 @@ def arm_only(rgba):
     return out
 
 
+def right_hand_only(rgba):
+    """Keep only the right hand + John's head; drop the left hand + hairspray can before firing."""
+    h, w = rgba.shape[:2]
+    a = rgba[..., 3]
+    m = (a > 60).astype(np.uint8)
+    n, lbl, stats, cen = cv2.connectedComponentsWithStats(m, 8)
+    keep_ids = []
+    for k in range(1, n):
+        area = stats[k, cv2.CC_STAT_AREA]
+        if area < 400:
+            continue
+        x0, x1 = stats[k, cv2.CC_STAT_LEFT], stats[k, cv2.CC_STAT_LEFT] + stats[k, cv2.CC_STAT_WIDTH]
+        cx = cen[k][0]
+        if x1 >= int(w * 0.68) or cx >= w * 0.52:
+            keep_ids.append(k)
+    keep = np.isin(lbl, keep_ids).astype(np.uint8)
+    keep = cv2.dilate(keep, np.ones((5, 5), np.uint8))
+    out = rgba.copy()
+    out[..., 3] = np.round(a * cv2.GaussianBlur(keep.astype(np.float32), (5, 5), 1.0)).astype(np.uint8)
+    out[out[..., 3] == 0, :3] = 0
+    return out
+
+
+def left_arm_only(rgba):
+    """Keep only the left arm + can (complement of right_hand_only) for smooth entry on fire."""
+    h, w = rgba.shape[:2]
+    a = rgba[..., 3]
+    m = (a > 60).astype(np.uint8)
+    n, lbl, stats, cen = cv2.connectedComponentsWithStats(m, 8)
+    keep_ids = []
+    for k in range(1, n):
+        area = stats[k, cv2.CC_STAT_AREA]
+        if area < 400:
+            continue
+        x1 = stats[k, cv2.CC_STAT_LEFT] + stats[k, cv2.CC_STAT_WIDTH]
+        cx = cen[k][0]
+        if x1 < int(w * 0.68) and cx < w * 0.52:
+            keep_ids.append(k)
+    keep = np.isin(lbl, keep_ids).astype(np.uint8)
+    keep = cv2.dilate(keep, np.ones((5, 5), np.uint8))
+    out = rgba.copy()
+    out[..., 3] = np.round(a * cv2.GaussianBlur(keep.astype(np.float32), (5, 5), 1.0)).astype(np.uint8)
+    out[out[..., 3] == 0, :3] = 0
+    return out
+
+
 # ---------------------------------------------------------------- colour matching across the two AIs
 @functools.lru_cache(maxsize=16)
 def lab_stats(v, i):
@@ -187,15 +233,17 @@ def _extrude_rows(rgba, n_rows):
         sx = xs - slope * k
         sx_i = np.clip(np.round(sx).astype(np.int32), 0, w - 1)
         valid = (sx >= 0) & (sx <= w - 1) & inblob[sx_i]
-        shade = 1.0 - 0.25 * (k / float(n_rows))
+        ramp = min(1.0, k / 40.0)
+        shade = 1.0 - 0.22 * (k / float(n_rows))
+        ac = 1.0 - (1.0 - across[sx_i]) * ramp
         row_a = np.where(valid, am[sx_i], 0)
-        row_c = src_rgb[sx_i] * (shade * across[sx_i])[:, None]
+        row_c = src_rgb[sx_i] * (shade * ac)[:, None]
         out[h + k - 1, :, :3] = np.clip(np.round(row_c), 0, 255).astype(np.uint8)
         out[h + k - 1, :, 3] = np.clip(np.round(row_a), 0, 255).astype(np.uint8)
-    # a little vertical blur in the new rows hides the per-row resampling
-    ext = out[h - 2:].astype(np.float32)
-    ext = cv2.GaussianBlur(ext, (1, 5), 0, sigmaY=1.2)
-    out[h:] = np.clip(np.round(ext[2:]), 0, 255).astype(np.uint8)
+    # smooth vertical transition across the join row so there is no horizontal seam
+    ext = out[h - 6:].astype(np.float32)
+    ext = cv2.GaussianBlur(ext, (1, 7), 0, sigmaY=1.6)
+    out[h - 2:] = np.clip(np.round(ext[4:]), 0, 255).astype(np.uint8)
     out[out[..., 3] == 0, :3] = 0
     return out
 
@@ -327,6 +375,10 @@ def canvas_frame(v, i, fam, keep):
     rgba = defringe(smoke_feather(rgba) if smoky else top_feather(rgba, 18))
     if keep == "arm":
         rgba = arm_only(rgba)
+    elif keep == "right":
+        rgba = right_hand_only(rgba)
+    elif keep == "left":
+        rgba = left_arm_only(rgba)
     if fam != nat:
         rgba = warp_rgba(rgba, k2g_affine(), NATIVE[fam])
     if fam == "k":
@@ -412,32 +464,39 @@ SETS = {
     ),
     "C": dict(
         title="Full Take", fam="k",
-        blurb="Three Grok clips cut together. The spray tease and the wild can balance; the spray turns the head into "
-              "a bomb, the zippo lights it, it is held up high (the crowd clip, keyed clean), then bowled underhand. "
-              "Deep-blue tornado, extra money.",
-        rest=dict(segs=[S("k3", rng(0, 10, 1))], fps=16.0, note="k3 f0-10, there and back"),
+        blurb="Smooth 60fps Grok cut: only the right hand holds John's bare head at rest; pressing fire brings the left "
+              "hand + hairspray in from offscreen, spikes the hair into a bomb, lights the zippo, holds it flickering, "
+              "and flings it forward with a smooth empty-hand follow-through.",
+        rest=dict(segs=[S("k0", rng(0, 9, 0.3), keep="right")], fps=48.0,
+                  note="k0 f0-9 (right hand + head only, no left hand/can), flow-interpolated ping-pong"),
         tricks=[
-            dict(name="Spray Tease", fps=24.0, play="pingpong", back=1.4,
-                 segs=[S("k3", rng(0, 40, 1))], note="k3 f0-40: the can lines up a spray, then backs off"),
-            dict(name="Wild Can", fps=24.0, play="pingpong", back=1.6,
-                 segs=[S("k1", rng(0, 236, 3.0))], note="k1 f0-236 at 3x: the can up on the head, mad faces, and back"),
+            dict(name="Side-Eye", fps=48.0, play="pingpong", back=1.2,
+                 segs=[S("k0", [0], keep="right"), M(6), S("k0", rng(38, 52, 0.45), keep="right")],
+                 note="k0 f38-52: nervous blink and sideways glance, no left hand"),
+            dict(name="Hype Face", fps=48.0, play="pingpong", back=1.25,
+                 segs=[S("k0", [0], keep="right"), M(6), S("k0", rng(24, 34, 0.4), keep="right")],
+                 note="k0 f24-34: excited open-mouth face, left hand masked out"),
         ],
-        ignite=dict(segs=[S("k3", rng(1, 78, 2.4)), S("k3", rng(79, 124, 1.4)), SM(5), S("crowd", [12])],
-                    fps=48.0, lit=("k3", 110.0),
-                    note="k3 f1-78 at 4.8x (spray, the hair spikes, the head turns into a bomb), f79-124 at 2.8x (the "
-                         "zippo, the fuse catches at f110), smears up into the crowd clip's raised lit bomb"),
-        hold=dict(segs=[S("crowd", rng(12, 30, 1))], fps=16.0,
-                  note="crowd f12-30 there and back: held up high, eyes darting (the crowd keyed out)"),
-        throw=dict(segs=[S("crowd", [12, 13, 14, 15]),
-                         W(16, 380, 1000, -9, (1700.0, 1250.0))], fps=60.0, release=10,
-                   note="an underhand bowl from the raised hold: the lit bomb is swung down and out under the screen "
-                        "(synthetic, motion-blurred, pivoting on the shoulder below the screen); the game rolls the "
-                        "real head out as it leaves the bottom"),
+        ignite=dict(segs=[S("k0", [0], keep="right"), ("enter_left", "k3", 6, 8),
+                          S("k3", rng(6, 78, 1.45)), S("k3", rng(79, 126, 1.25)),
+                          M(5), S("k4", [130], keep="right")],
+                    fps=60.0, lit=("k3", 110.0),
+                    note="left hand+hairspray sweeps in on fire, k3 f6-126 sprays/transforms/lights zippo at 60fps, "
+                         "glides seamlessly into k4 lit hold"),
+        hold=dict(segs=[S("k4", rng(130, 133, 0.25), keep="right")], fps=48.0,
+                  note="k4 f130-133 ping-pong: lit bomb head held ready in right hand"),
+        throw=dict(segs=[S("k4", ease(130, 127.5, 5, power_in=1.3), keep="right"),
+                         S("k4", ease(128, 136, 11, power_in=1.6), keep="right"),
+                         S("k4", ease(136.5, 143, 10, power_out=1.4), keep="arm"),
+                         W(10, 140, 480, -14, (1650.0, 1200.0))],
+                   fps=60.0, release=15,
+                   note="k4 f130-143 at 60fps: coil back, crisp forward fling releasing head at frame 15, empty hand "
+                        "follow-through off bottom-right"),
     ),
 }
 
-RAISE_N = 12
-RAISE_FPS = 48.0
+RAISE_N = 16
+RAISE_FPS = 60.0
 
 # ---------------------------------------------------------------- screen placement
 SCREEN_W = 16.0 / 9.0
@@ -506,7 +565,29 @@ def fast_change(v, i0, fam, keep):
     return float(np.abs(sa - sb)[m].mean()) > FAST_MAD
 
 
-FAST_MAD = 20.0
+FAST_MAD = 42.0
+
+
+def enter_left(prev_right, v, src_i, n, fam):
+    """Slide the left hand+hairspray can in from offscreen left while blending the right hand onto (v, src_i)."""
+    base_r = canvas_frame(v, src_i, fam, "right")
+    arm_l = canvas_frame(v, src_i, fam, "left")
+    h, w = base_r.shape[:2]
+    pm_l = da._premul(arm_l)
+    out = []
+    for k in range(1, n + 1):
+        u = k / float(n)
+        e = 1.0 - (1.0 - u) ** 2.2
+        r_frame = da.flow_interp(prev_right, base_r, u)
+        dx = -560.0 * (1.0 - e)
+        mtx = np.float32([[1.0, 0.0, dx], [0.0, 1.0, 80.0 * (1.0 - e)]])
+        slid = da._unpremul(cv2.warpAffine(pm_l, mtx, (w, h), flags=cv2.INTER_LINEAR), False)
+        al = slid[..., 3:4].astype(np.float32) / 255.0
+        comp = r_frame.copy()
+        comp[..., :3] = np.clip(np.round(slid[..., :3] * al + r_frame[..., :3] * (1.0 - al)), 0, 255).astype(np.uint8)
+        comp[..., 3] = np.maximum(r_frame[..., 3], slid[..., 3])
+        out.append(comp)
+    return out
 
 
 def render(segs, fam):
@@ -516,6 +597,8 @@ def render(segs, fam):
         if isinstance(part, tuple):
             if part[0] == "whip":
                 out += whip(out[-1], part[1], part[2], part[3], part[4], part[5])
+            elif part[0] == "enter_left":
+                out += enter_left(out[-1], part[1], part[2], part[3], fam)
             elif part[0] == "smear":
                 out += da.smear(out[-1], parts[k + 1][0], part[1])
             else:
@@ -577,6 +660,9 @@ def lit_index(spec, fam):
     v, src = spec["lit"]
     idx = 0
     for seg in spec["segs"]:
+        if seg[0] == "enter_left":
+            idx += seg[3]
+            continue
         if seg[0] != "src":
             idx += seg[1]
             continue

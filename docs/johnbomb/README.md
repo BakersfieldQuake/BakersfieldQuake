@@ -13,22 +13,26 @@ wick on top. Grabbing it puts it in your hand (fun-gun slot 9, impulse 69, the o
 
 Pickup plays one of 14 random remix noises (`pickup0..13`).
 
-1. **Lighting.** Fire pressed: one of three John Bird wind-downs (`throw1..3`). Lighter click, match strike, then
-   `activate.wav` once the wind-down is done. Fuse `JBM_FUSE` 5.0 s.
-2. **Thrown.** Underhand bowl, roaring and crackling (`fire.wav`), the flame eating down the wick
-   (`jbm_lit.spr32`: 32 views x 6 burn stages, plus `jbm_fuse_sparks`). Every bounce plays the grenade's
-   `weapons/bounce.wav`; hard ones add a big `clunk.wav` and a jolt. The head never stops vibrating. `swell.wav`
-   before the blast; the last 0.95 s it rises and spins.
+1. **Lighting.** Fire pressed: left hand sweeps in with the hairspray can, plus one of three John Bird wind-downs
+   (`throw1..3`). Lighter click, match strike, then `activate.wav` once the wind-down is done. Fuse `JBM_FUSE` 5.4 s.
+2. **Thrown.** Crisp grenade-style throw arc (`JBM_SPEED` 720, `JBM_UP` 200, `bouncefactor` 0.58) with smooth empty-hand
+   follow-through, roaring and crackling (`fire.wav`), flame eating down the wick (`jbm_lit.spr32`). Every bounce
+   plays `weapons/bounce.wav`; hard ones add `clunk.wav` and a jolt. `swell.wav` before the blast; last 0.95 s it
+   rises and spins.
 3. **Blast + phase 1 (`JBM_P1` 6 s).** One of four blast sounds. 48 cans (CCC ricochet code, every third spirals),
-   a hairspray cloud (`JBM_CLOUD_R`), six Paycheck Riders on two circles, mini earthquake, John's voice lines.
-   At `JBM_FLOAT_AT` 3.6 s the head lifts off, says "floating" and **stays up**.
+   10 floating Win98 BABES FOLDERs (`zz_babesfolder.pk3`) snapping open/closed, a hairspray cloud (`JBM_CLOUD_R`),
+   six Paycheck Riders on two circles, mini earthquake, John's voice lines. At `JBM_FLOAT_AT` 3.6 s the head lifts
+   off, says "floating" and **stays up**.
 4. **Wave (`JBM_P2` 12 s).** The water tornado grabs people (aim and fire stay yours, 1 damage per 0.5 s). Riders
-   fly round it and swoop at whoever is caught. Barrage of 14 wild clips plus the two clone-army clips.
+   fly round it and swoop at whoever is caught, Babe folders swirl through the vortex, and 5 floating 3D John head
+   grenades (`progs/johnhead3d.md3`, `progs/grenade.mdl`) orbit and splash on touch/shot/finale. Barrage of 14 wild
+   clips plus the two clone-army clips.
 5. **Crescendo (last `JBM_CRESC` 4.5 s).** The head and the wave swell enormous, the riders go flat out, the
    sounds slow down.
 6. **Finale.** The head explodes (`JBM_FINALE_DMG` 110), `JBM_MONEY_N` 120 bills and coins burst out and float
    down (`JBM_BillThink`), everyone is flung. For `JBM_AFTER` 8 s the riders land and chase people
-   (`JBM_CycleChase`), then wipe out.
+   (`JBM_CycleChase`) as shootable/killable targets (`60` HP, `SOLID_BBOX`, crash animation + cash burst on death),
+   then wipe out.
 
 **Bikes** (`JBM_RiderHit`): at most one hit per `JBM_BIKE_COOL` 1.2 s: 30 damage (8 if you are in the wave), thrown
 back (`JBM_Knock`), and in phase 1 then dragged toward the head.

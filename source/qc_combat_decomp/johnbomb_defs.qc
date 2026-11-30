@@ -29,11 +29,11 @@ float	FG_JOHNBOMB		= 9;		// fun-gun slot of the John Bomb (impulse 69)
 float	JBM_IMPULSE_GIVE	= 161;		// sv_cheats / single player: a John Bomb in your hand
 float	JBM_IMPULSE_SPAWN	= 162;		// sv_cheats / single player: a John Bomb pickup in front of you
 
-float	JBM_FUSE		= 5.0;		// seconds from the wick catching to the blast
+float	JBM_FUSE		= 5.4;		// seconds from the wick catching to the blast
 float	JBM_PRE			= 0.95;		// the last part of the fuse: rise, spin, "SUPERWAVE"
-float	JBM_SPEED		= 640;		// throw speed (plus JBM_UP straight up)
-float	JBM_UP			= 210;
-float	JBM_FOLLOW		= 0.30;		// the empty hand drops away after the throw clip
+float	JBM_SPEED		= 720;		// throw speed (plus JBM_UP straight up)
+float	JBM_UP			= 200;
+float	JBM_FOLLOW		= 0.18;		// the empty hand drops away after the throw clip
 float	JBM_BOT_HOLD	= 0.35;		// bots let go this long after the wick catches
 
 float	JBM_BLAST_DMG	= 120;		// the first blast (T_RadiusDamage)
@@ -77,6 +77,11 @@ float	JBM_TOR_R		= 560;		// the tornado grabs players this close
 float	JBM_TOR_CORE	= 110;		// ... and spins them at this radius
 float	JBM_TOR_DPS		= 330;		// degrees a second round the tornado
 float	JBM_PICKUP_N	= 14;		// random sounds for picking it up
+float	JBM_FOLDERS		= 10;		// floating Win98 BABES FOLDERs in phase 1 & tornado
+float	JBM_FOLDER_DMG	= 10;		// light slap damage when a floating folder hits a player
+float	JBM_HEADGRENS	= 5;		// floating 3D John head grenades in the tornado wave
+float	JBM_HEADGREN_DMG = 35;		// splash damage when a floating John head grenade pops
+float	JBM_RIDER_HP	= 60;		// easy-to-kill bike rider HP during post-wave chase
 
 var float	autocvar_jbm_spawn	= 1;	// 1 = place John Bomb pickups on maps
 var float	autocvar_jbm_respawn = 60;	// deathmatch respawn of a pickup

@@ -22,6 +22,9 @@ void() JBM_Precache =
 	precache_model ("progs/jbm_tornado.md3");
 	precache_model ("progs/paycheck_rider_hd.spr32");
 	precache_model ("progs/kyle_cash.spr32");
+	precache_model ("progs/johnhead3d.md3");
+	precache_model ("progs/grenade.mdl");
+	BabesFolder_Precache ();
 	precache_sound ("johnbomb/click.wav");
 	precache_sound ("johnbomb/match.wav");
 	precache_sound ("johnbomb/activate.wav");
@@ -583,6 +586,8 @@ void() JBM_BombTouch =
 	}
 	// a big CLUNK each time it really hits something (not while it just rolls along)
 	impact = 0 - (self.velocity * trace_plane_normal);
+	if (impact > 20)
+		self.jbm_n = self.jbm_n + 1;
 	if (impact > 25 && time >= self.jbm_bike_t)
 	{
 		self.jbm_bike_t = time + 0.1;		// (the bomb never gets hit by bikes: the field is free for this)
@@ -611,8 +616,8 @@ void(entity p, vector org, vector vel, float fuse_left) JBM_SpawnBomb =
 	b.owner = p;
 	b.movetype = MOVETYPE_BOUNCE;
 	b.solid = SOLID_BBOX;
-	b.bouncefactor = 0.45;
-	b.bouncestop = 0.08;
+	b.bouncefactor = 0.58;
+	b.bouncestop = 0.06;
 	setmodel (b, "progs/jbm_lit.spr32");
 	b.scale = 0.32;		// the lit sprite is 192 px (the plain one 256 px at 0.24)
 	b.customizeentityforclient = JBM_BombCustomize;
@@ -682,15 +687,14 @@ void() JBM_BombThink =
 			pointparticles (jbm_fx_wick, top, '0 0 40', 2);
 		return;
 	}
-	// rolling: friction on the ground (a heavy head rolls a little, it doesn't skate), and the turntable turns with
-	// the distance travelled (a 9 u radius head)
-	if (self.flags & FL_ONGROUND || (self.velocity_z > -40 && self.velocity_z < 40 && time > self.jbm_t0 + 0.3))
+	// rolling: gentle friction only once it has actually bounced/settled onto the floor (never brake mid-arc)
+	if ((self.flags & FL_ONGROUND) || (self.jbm_n > 0 && fabs (self.velocity_z) < 22 && time > self.jbm_t0 + 0.45))
 	{
 		traceline (self.origin, self.origin - '0 0 14', TRUE, self);
 		if (trace_fraction < 1)
 		{
-			self.velocity_x = self.velocity_x * 0.8;
-			self.velocity_y = self.velocity_y * 0.8;
+			self.velocity_x = self.velocity_x * 0.88;
+			self.velocity_y = self.velocity_y * 0.88;
 		}
 	}
 	sp = vlen (self.velocity);
@@ -1127,6 +1131,7 @@ void() JBM_CycleChase =
 	{
 		self.jbm_die_t = time;		// the last wipe-out, paychecks flying
 		self.solid = SOLID_NOT;
+		self.takedamage = DAMAGE_NO;
 		self.touch = SUB_Null;
 		self.think = JBM_CycleThink;
 		if (jbm_fx_splash > 0)
@@ -1166,6 +1171,42 @@ void() JBM_CycleChase =
 	JBM_RiderHitCheck (self);
 };
 
+void(vector org, float count) JBM_MoneyBurst;
+
+void(entity attacker, float damage) JBM_CyclePain =
+{
+	self.jbm_hit_t = time + 0.4;
+	if (attacker != world && attacker.ishuman == 1)
+		HitSound_Emit (attacker, 2);
+	JBM_Snd (self, "johnbomb/smack.wav", 0.8, ATTN_NORM, 1.05 + random () * 0.15);
+};
+
+void() JBM_CycleDie =
+{
+	local entity att;
+
+	if (self.jbm_die_t)
+		return;
+	self.jbm_die_t = time;
+	self.solid = SOLID_NOT;
+	self.takedamage = DAMAGE_NO;
+	self.touch = SUB_Null;
+	self.think = JBM_CycleThink;
+	self.nextthink = time + 0.05;
+	att = self.enemy;
+	if (att != world && att.classname == "player")
+	{
+		att.frags = att.frags + 1;
+		if (att.ishuman == 1)
+			HitSound_Emit (att, 3);
+	}
+	if (jbm_fx_splash > 0)
+		pointparticles (jbm_fx_splash, self.origin + '0 0 24', '0 0 40', 1);
+	JBM_MoneyBurst (self.origin + '0 0 28', 8);
+	JBM_Snd (self, "johnbomb/smack.wav", 1, ATTN_NORM, 0.75 + random () * 0.15);
+	JBM_Snd (self, "bikes/bell_ring.wav", 0.9, ATTN_NORM, 0.65);
+};
+
 void(entity seq) JBM_StartChase =
 {
 	self.jbm_chase_t = time + JBM_AFTER - 0.5 + random ();
@@ -1175,6 +1216,13 @@ void(entity seq) JBM_StartChase =
 	self.jbm_think_t = 0;
 	self.owner = world;
 	self.scale = JBM_RIDER_SCALE * 1.15;
+	self.solid = SOLID_BBOX;
+	setsize (self, '-28 -28 0', '28 28 68');
+	self.takedamage = DAMAGE_AIM;
+	self.health = JBM_RIDER_HP;
+	self.max_health = JBM_RIDER_HP;
+	self.th_pain = JBM_CyclePain;
+	self.th_die = JBM_CycleDie;
 	self.think = JBM_CycleChase;
 	self.nextthink = time;
 };
@@ -1348,6 +1396,240 @@ void(entity p, float fling) JBM_TornadoRelease =
 	{
 		p.jbm_dcp = FALSE;
 		p.disableclientprediction = 0;
+	}
+};
+
+// ---------------------------------------------------------------- floating Win98 BABES FOLDERs & John head grenades
+
+void() JBM_FolderTouch =
+{
+	if (other.classname != "player" || other.health <= 0 || !other.takedamage || other.bm_obs)
+		return;
+	if (time < self.jbm_next)
+		return;
+	self.jbm_next = time + 0.8;
+	self.frame = 1;
+	sound7 (self, CHAN_AUTO, "weapons/tink1.wav", 0.9, ATTN_NORM, SNDSPD * (0.95 + random () * 0.2));
+	fg_inflicting = FG_JOHNBOMB;
+	T_Damage (other, self, JBM_Attacker (self.owner), JBM_FOLDER_DMG);
+	fg_inflicting = 0;
+};
+
+void() JBM_FolderThink =
+{
+	local entity seq;
+	local float u, cr, r, h, a, grow;
+	local vector hub, goal;
+
+	seq = self.owner;
+	if (seq == world || bm_wasfreed (seq) || seq.jbm_phase >= 3)
+	{
+		if (jbm_fx_splash > 0)
+			pointparticles (jbm_fx_splash, self.origin, '0 0 20', 1);
+		remove (self);
+		return;
+	}
+	self.nextthink = time + 0.05;
+	cr = 0;
+	if (seq.jbm_cres_t && time > seq.jbm_cres_t)
+		cr = bound (0, (time - seq.jbm_cres_t) / JBM_CRESC, 1);
+	grow = 1 + 0.7 * cr;
+
+	u = (time - self.jbm_t0) / 0.65;
+	if (u > 1)
+		u = 1;
+	u = 1 - (1 - u) * (1 - u);
+
+	self.jbm_ang0 = self.jbm_ang0 + self.jbm_dps * (1 + 0.8 * (seq.jbm_phase == 2) + 1.4 * cr) * 0.05;
+	a = self.jbm_ang0 * 0.0174533;
+	if (seq.jbm_phase == 2)
+	{
+		r = (self.jbm_rad + 30) * grow;
+		h = (self.jbm_rise + 55) * grow + 22 * sin (time * 3.8 + self.jbm_ang0);
+	}
+	else
+	{
+		r = self.jbm_rad * u;
+		h = 26 + (self.jbm_rise - 26) * u + 16 * sin (time * 3.1 + self.jbm_ang0);
+	}
+	traceline (seq.jbm_center + '0 0 20', seq.jbm_center + '0 0 20' + '0 0 1' * (h + 24), TRUE, self);
+	if (trace_fraction < 1)
+		h = trace_endpos_z - seq.jbm_center_z - 28;
+	if (h < 18)
+		h = 18;
+	hub = seq.jbm_center + '0 0 1' * h;
+	goal = hub + ('1 0 0' * cos (a) + '0 1 0' * sin (a)) * r;
+	traceline (hub, goal, TRUE, self);
+	if (trace_fraction < 1)
+		goal = trace_endpos + normalize (hub - trace_endpos) * 18;
+	setorigin (self, goal);
+	self.angles_y = anglemod (self.jbm_ang0 + 90);
+	self.angles_x = 14 * sin (time * 3.2 + self.jbm_rad);
+	self.angles_z = 12 * cos (time * 2.7 + self.jbm_rise);
+
+	if (time >= self.jbm_think_t)
+	{
+		self.jbm_think_t = time + (0.55 + random () * 0.65) * (1 - 0.35 * (seq.jbm_phase == 2));
+		self.frame = 1 - self.frame;
+		if (random () < 0.35)
+			sound7 (self, CHAN_AUTO, "weapons/tink1.wav", 0.55, ATTN_NORM, SNDSPD * (0.9 + random () * 0.25));
+	}
+};
+
+void(entity seq) JBM_SpawnFolders =
+{
+	local float i, v;
+	local entity f;
+
+	i = 0;
+	while (i < JBM_FOLDERS)
+	{
+		f = spawn ();
+		f.classname = "jbm_folder";
+		f.owner = seq;
+		f.movetype = MOVETYPE_NOCLIP;
+		f.solid = SOLID_TRIGGER;
+		v = i - 3 * floor (i / 3) + 1;
+		setmodel (f, BabesFolder_ModelFor (v));
+		setsize (f, '-14 -14 -12', '14 14 12');
+		f.scale = 1.15;
+		f.frame = floor (random () * 2);
+		f.jbm_t0 = time;
+		f.jbm_ang0 = i * (360 / JBM_FOLDERS) + random () * 20;
+		f.jbm_rad = 95 + random () * 155;
+		f.jbm_rise = 40 + random () * 115;
+		f.jbm_dps = (85 + random () * 90);
+		if (random () < 0.5)
+			f.jbm_dps = 0 - f.jbm_dps;
+		f.jbm_think_t = time + 0.3 + random () * 0.6;
+		setorigin (f, seq.jbm_center + '0 0 28');
+		f.touch = JBM_FolderTouch;
+		f.think = JBM_FolderThink;
+		f.nextthink = time + 0.05;
+		i = i + 1;
+	}
+};
+
+void() JBM_HeadGrenPop =
+{
+	local entity att;
+
+	if (self.jbm_die_t)
+		return;
+	self.jbm_die_t = time;
+	self.takedamage = DAMAGE_NO;
+	self.solid = SOLID_NOT;
+	self.touch = SUB_Null;
+	att = self.jbm_thrower;
+	if (att == world || bm_wasfreed (att) || att.classname != "player")
+		att = self;
+	fg_inflicting = FG_JOHNBOMB;
+	T_RadiusDamage (self, att, JBM_HEADGREN_DMG, world);
+	fg_inflicting = 0;
+	JG_Splash ();
+};
+
+void() JBM_HeadGrenTouch =
+{
+	if (other.classname != "player" || other.health <= 0 || other.bm_obs)
+		return;
+	JBM_HeadGrenPop ();
+};
+
+void(entity attacker, float damage) JBM_HeadGrenPain =
+{
+	self.jbm_dps = self.jbm_dps * 1.15;
+};
+
+void() JBM_HeadGrenDie =
+{
+	if (self.enemy != world && self.enemy.ishuman == 1)
+		HitSound_Emit (self.enemy, 2);
+	JBM_HeadGrenPop ();
+};
+
+void() JBM_HeadGrenThink =
+{
+	local entity seq;
+	local float cr, grow, a, r, h, fr;
+	local vector hub, goal;
+
+	if (self.jbm_die_t)
+		return;
+	seq = self.owner;
+	if (seq == world || bm_wasfreed (seq) || seq.jbm_phase >= 3)
+	{
+		JBM_HeadGrenPop ();
+		return;
+	}
+	self.nextthink = time + 0.05;
+	cr = 0;
+	if (seq.jbm_cres_t && time > seq.jbm_cres_t)
+		cr = bound (0, (time - seq.jbm_cres_t) / JBM_CRESC, 1);
+	grow = 1 + 0.8 * cr;
+
+	self.jbm_ang0 = self.jbm_ang0 + self.jbm_dps * (1 + 1.6 * cr) * 0.05;
+	a = self.jbm_ang0 * 0.0174533;
+	h = self.jbm_rise * grow + 20 * sin (time * 3.4 + self.jbm_ang0);
+	traceline (seq.jbm_center + '0 0 20', seq.jbm_center + '0 0 20' + '0 0 1' * (h + 24), TRUE, self);
+	if (trace_fraction < 1)
+		h = trace_endpos_z - seq.jbm_center_z - 28;
+	if (h < 28)
+		h = 28;
+	fr = self.jbm_rise / 380;
+	r = (84 + 150 * fr * sqrt (fr)) * grow + 24 + self.jbm_rad;
+	hub = seq.jbm_center + '0 0 1' * h;
+	goal = hub + ('1 0 0' * cos (a) + '0 1 0' * sin (a)) * r;
+	traceline (hub, goal, TRUE, self);
+	if (trace_fraction < 1)
+		goal = trace_endpos + normalize (hub - trace_endpos) * 18;
+	setorigin (self, goal);
+	self.angles_y = anglemod (self.angles_y + self.jbm_fly_dps * 0.05);
+	self.angles_x = 18 * sin (time * 4.0 + self.jbm_rad);
+};
+
+void(entity seq) JBM_SpawnHeadGrenades =
+{
+	local float i;
+	local entity g;
+
+	i = 0;
+	while (i < JBM_HEADGRENS)
+	{
+		g = spawn ();
+		g.classname = "jbm_headgren";
+		g.owner = seq;
+		g.jbm_thrower = seq.owner;
+		g.movetype = MOVETYPE_NOCLIP;
+		g.solid = SOLID_BBOX;
+		if (i - 2 * floor (i / 2) == 0)
+		{
+			setmodel (g, "progs/johnhead3d.md3");
+			g.scale = 1.15;
+		}
+		else
+		{
+			setmodel (g, "progs/grenade.mdl");
+			g.scale = 1.45;
+		}
+		setsize (g, '-14 -14 -14', '14 14 14');
+		g.takedamage = DAMAGE_YES;
+		g.health = 20;
+		g.max_health = 20;
+		g.th_pain = JBM_HeadGrenPain;
+		g.th_die = JBM_HeadGrenDie;
+		g.touch = JBM_HeadGrenTouch;
+		g.jbm_ang0 = i * (360 / JBM_HEADGRENS) + 18;
+		g.jbm_rise = 60 + i * 44;
+		g.jbm_rad = crandom () * 28;
+		g.jbm_dps = 135 + random () * 90;
+		if (i - 2 * floor (i / 2) == 1)
+			g.jbm_dps = 0 - g.jbm_dps;
+		g.jbm_fly_dps = 240 + random () * 180;
+		setorigin (g, seq.jbm_center + '0 0 60');
+		g.think = JBM_HeadGrenThink;
+		g.nextthink = time + 0.05;
+		i = i + 1;
 	}
 };
 
@@ -1663,6 +1945,7 @@ void() JBM_SeqThink =
 			self.jbm_phase = 2;
 			dprint ("jbm: tornado\n");
 			self.jbm_tor = JBM_SpawnTornado (self);
+			JBM_SpawnHeadGrenades (self);
 			self.jbm_cres_t = time + JBM_P2 - JBM_CRESC;
 			self.jbm_end_t = time + JBM_P2;
 			if (head != world && !bm_wasfreed (head))
@@ -1790,6 +2073,7 @@ void() JBM_Detonate =
 	JBM_SpawnCycle (seq, 60, JBM_ORBIT_R2, 0 - JBM_ORBIT_DPS * 0.8);
 	JBM_SpawnCycle (seq, 180, JBM_ORBIT_R2, 0 - JBM_ORBIT_DPS * 0.8);
 	JBM_SpawnCycle (seq, 300, JBM_ORBIT_R2, 0 - JBM_ORBIT_DPS * 0.8);
+	JBM_SpawnFolders (seq);
 };
 
 // ---------------------------------------------------------------- the player: light, hold, throw
@@ -1831,14 +2115,15 @@ void(entity p) JBM_Launch =
 	local float left;
 
 	makevectors (p.v_angle);
-	// an underhand bowl: the head leaves low and rolls out along the floor
-	org = p.origin - '0 0 6' + v_forward * 16 + v_right * 6;
-	makevectors ('0 1 0' * p.v_angle_y + '1 0 0' * (p.v_angle_x * 0.5));
-	vel = v_forward * (JBM_SPEED * 0.9) + '0 0 1' * 110;
-	traceline (p.origin, org, TRUE, p);
+	// Crisp grenade-style throw arc from shoulder/eye height so it flies and bounces cleanly
+	org = p.origin + p.view_ofs - '0 0 8' + v_forward * 16 + v_right * 6;
+	vel = v_forward * JBM_SPEED + v_up * JBM_UP;
+	traceline (p.origin + p.view_ofs, org, TRUE, p);
 	org = trace_endpos - v_forward * 4;
-	vel = vel + p.velocity * 0.4;
+	vel = vel + p.velocity * 0.35;
 	left = p.jbm_lit_t + JBM_FUSE - time;
+	if (left < 2.2)
+		left = 2.2;
 	JBM_SpawnBomb (p, org, vel, left);
 	dprint ("jbm: thrown from ", vtos (org), " vel ", vtos (vel), ", ", ftos (left), " s of fuse left\n");
 	p.fg_ammo9 = 0;
@@ -2126,7 +2411,7 @@ void(float k) JBM_Trick =
 void(entity vm, float is_quad) JBM_ViewFrame =
 {
 	local entity p;
-	local float nt, len, idx, u, k, ease, t, fwd, tl, sw1, sw2, sw3, spd, per;
+	local float nt, len, idx, u, k, t, fwd, tl, sw1, sw2, sw3, spd, per;
 	local vector vxy;
 
 	p = vm.owner;
