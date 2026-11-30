@@ -1848,8 +1848,24 @@ void() ammo_touch =
 	}
 };
 
+// In deathmatch everyone has infinite ammo: suppress ammo boxes and keep their coordinates as potential go-kart spawn spots.
+float() Item_KeepAmmoSpotInDM =
+{
+	if (!deathmatch)
+		return FALSE;
+	self.classname = "dm_ammo_spot";
+	self.solid = SOLID_NOT;
+	self.movetype = MOVETYPE_NONE;
+	self.touch = SUB_Null;
+	self.model = "";
+	setsize (self, '0 0 0', '0 0 0');
+	return TRUE;
+};
+
 void() item_shells =
 {
+	if (Item_KeepAmmoSpotInDM ())
+		return;
 	if (((random() < 0.07) && !(self.spawnflags & WEAPON_BIG2)))
 	{
 		prox_spawn(2);
@@ -1881,6 +1897,8 @@ void() item_shells =
 
 void() item_spikes =
 {
+	if (Item_KeepAmmoSpotInDM ())
+		return;
 	if (((random() < 0.05) && !(self.spawnflags & WEAPON_BIG2)))
 	{
 		prox_spawn(2);
@@ -1912,6 +1930,8 @@ void() item_spikes =
 
 void() item_rockets =
 {
+	if (Item_KeepAmmoSpotInDM ())
+		return;
 	self.touch = ammo_touch;
 	if ((self.spawnflags & WEAPON_BIG2))
 	{
@@ -1937,6 +1957,8 @@ void() item_rockets =
 
 void() item_cells =
 {
+	if (Item_KeepAmmoSpotInDM ())
+		return;
 	self.touch = ammo_touch;
 	if ((self.spawnflags & WEAPON_BIG2))
 	{
@@ -1962,6 +1984,8 @@ void() item_cells =
 
 void() item_weapon =
 {
+	if (Item_KeepAmmoSpotInDM ())
+		return;
 	self.touch = ammo_touch;
 	if ((self.spawnflags & WEAPON_SHOTGUN))
 	{

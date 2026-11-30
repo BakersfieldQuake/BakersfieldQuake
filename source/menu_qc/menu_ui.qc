@@ -109,10 +109,10 @@ float(float sz) BM_MenuScaleSz =
 	if (BM_MenuFont() <= 0)
 		return sz;
 	if (sz <= 8)
-		return sz * 1.30;
+		return sz * 1.35;
 	if (sz <= 11)
-		return sz * 1.20;
-	return sz * 1.10;
+		return sz * 1.25;
+	return sz * 1.15;
 };
 
 void(float x, float y, string s, float sz, vector rgb, float a) BM_DrawText =
@@ -128,7 +128,7 @@ void(float x, float y, string s, float sz, vector rgb, float a) BM_DrawText =
 		drawfont = f;
 	pos = x * '1 0 0' + (y - dy) * '0 1 0';
 	sc = use_sz * '1 1 0';
-	drawstring(pos + '0.8 0.8 0', s, sc, '0 0 0', a * 0.78, 0);
+	drawstring(pos + '1.0 1.0 0', s, sc, '0 0 0', a * 0.85, 0);
 	drawstring(pos, s, sc, rgb, a, 0);
 	drawfont = old_font;
 };
@@ -148,7 +148,7 @@ void(float x, float y, string s, float sz, float a) BM_DrawColorText =
 	pos = x * '1 0 0' + (y - dy) * '0 1 0';
 	sc = use_sz * '1 1 0';
 	plain = strdecolorize(s);
-	drawstring(pos + '0.8 0.8 0', plain, sc, '0 0 0', a * 0.78, 0);
+	drawstring(pos + '1.0 1.0 0', plain, sc, '0 0 0', a * 0.85, 0);
 	drawcolorcodedstring(pos, s, sc, a, 0);
 	drawfont = old_font;
 };

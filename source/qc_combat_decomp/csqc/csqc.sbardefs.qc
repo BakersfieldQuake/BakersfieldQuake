@@ -618,8 +618,30 @@ void() DrawScoreboard =
 	}
 };
 
+string(float hp, float it_flags) Sbar_SimpleFacePic =
+{
+	if (it_flags & IT_INVULNERABILITY)
+		return "gfx/face_invul1";
+	if (it_flags & IT_INVISIBILITY)
+		return "gfx/face_invis";
+	if (it_flags & IT_QUAD)
+		return "gfx/face_quad";
+	if (hp >= 80)
+		return "gfx/face1";
+	if (hp >= 60)
+		return "gfx/face2";
+	if (hp >= 40)
+		return "gfx/face3";
+	if (hp >= 20)
+		return "gfx/face4";
+	return "gfx/face5";
+};
+
 void() DrawHUD =
 {
+	local float armor_val, armor_a, hud_a;
+	local string armor_pic, face_pic;
+
 	// setHUDparms() already ran this frame: CSQC_UpdateView calls it before every HUD style
 	if ((player_health < 1))
 	{
@@ -661,6 +683,25 @@ void() DrawHUD =
 	}
 	wepFlash();
 	getItems();
+	hud_a = (sbar_alpha > 0.05) ? sbar_alpha : 1;
+	if ((showHUD > 0))
+	{
+		// Simplified default HUD: only Armor and Health at bottom center (no weapon icons or ammo counters)
+		armor_val = getstati(STAT_ARMOR);
+		if (items & IT_ARMOR3)
+			armor_pic = "gfx/sb_armor3";
+		else if (items & IT_ARMOR2)
+			armor_pic = "gfx/sb_armor2";
+		else
+			armor_pic = "gfx/sb_armor1";
+		armor_a = (armor_val > 0) ? hud_a : (hud_a * 0.35);
+		Sbar_DrawPic('-112 28 0', armor_pic, armor_a, 1);
+		Sbar_DrawNum('-84 28 0', armor_val, 3, (armor_val > 0 && armor_val <= 25), armor_a);
+
+		face_pic = Sbar_SimpleFacePic(player_health, items);
+		Sbar_DrawPic('12 28 0', face_pic, hud_a, 1);
+		Sbar_DrawNum('40 28 0', player_health, 3, (player_health <= 25), hud_a);
+	}
 	if ((showHUD == 1))
 	{
 		if (ctf)
@@ -742,111 +783,6 @@ void() DrawHUD =
 		DrawInventory(('280 40 0' + wepbar_offset), "gfx/sb_sigil2", 0, RUNE_EP2, sbar_alpha, 1.3);
 		DrawInventory(('290 40 0' + wepbar_offset), "gfx/sb_sigil3", 0, RUNE_EP3, sbar_alpha, 1.3);
 		DrawInventory(('300 40 0' + wepbar_offset), "gfx/sb_sigil4", 0, RUNE_EP4, sbar_alpha, 1.3);
-		DrawInventoryWeapon(('280 248 0' + wepbar_offset), "gfx/inv_sshotgun", "gfx/inv2_sshotgun", IT_SUPER_SHOTGUN, ssg);
-		DrawInventoryWeapon(('280 265 0' + wepbar_offset), "gfx/inv_nailgun", "gfx/inv2_nailgun", IT_NAILGUN, ng);
-		DrawInventoryWeapon(('280 282 0' + wepbar_offset), "gfx/inv_snailgun", "gfx/inv2_snailgun", IT_SUPER_NAILGUN, sng);
-		DrawInventoryWeapon(('280 299 0' + wepbar_offset), "gfx/inv_rlaunch", "gfx/inv2_rlaunch", IT_GRENADE_LAUNCHER, gl);
-		DrawInventoryWeapon(('280 316 0' + wepbar_offset), "gfx/inv_srlaunch", "gfx/inv2_srlaunch", IT_ROCKET_LAUNCHER, rl);
-		DrawInventoryWeapon(('260 333 0' + wepbar_offset), "gfx/inv_lightng", "gfx/inv2_lightng", IT_LIGHTNING, lg);
-		DrawInventoryWeapon(('260 350 0' + wepbar_offset), "textures/HUD/HUD_Laser.png", "textures/HUD/HUD_Laser_select", IT_LASER_CANNON, -1);
-	}
-	if ((((showHUD > 0) && (cvar("hud_colored_ammo") == 1)) || ((showHUD > 1) && (cvar("hud_colored_ammo") == 0))))
-	{
-		Sbar_DrawPic('-119 48 0', "textures/HUD/HUD_shells.png", sbar_alpha, 0.4);
-		Sbar_DrawPic('-72 48 0', "textures/HUD/HUD_nails.png", sbar_alpha, 0.4);
-		Sbar_DrawPic('-22 48 0', "textures/HUD/HUD_rockets.png", sbar_alpha, 0.4);
-		Sbar_DrawPic('23 48 0', "textures/HUD/HUD_cells.png", sbar_alpha, 0.4);
-		if ((showHUD == 1))
-		{
-			if ((shell_ammo < 10))
-			{
-				Sbar_DrawString('-135 48 0', ftos(shell_ammo), 1, '8 8 0', '1 0.1 0');
-			}
-			else
-			{
-				if ((shell_ammo < 15))
-				{
-					Sbar_DrawString('-139 48 0', ftos(shell_ammo), 1, '8 8 0', '1 0.1 0');
-				}
-				else
-				{
-					if ((shell_ammo < 50))
-					{
-						Sbar_DrawString('-139 48 0', ftos(shell_ammo), 1, '8 8 0', '1 0.5 0.2');
-					}
-					else
-					{
-						if ((shell_ammo >= 100))
-						{
-							Sbar_DrawString('-147 48 0', ftos(shell_ammo), 1, '8 8 0', '0.7 0.8 0.2');
-						}
-						else
-						{
-							Sbar_DrawString('-139 48 0', ftos(shell_ammo), 1, '8 8 0', '0.7 0.8 0.2');
-						}
-					}
-				}
-			}
-			if ((nail_ammo < 25))
-			{
-				Sbar_DrawString('-91 48 0', ftos(nail_ammo), 1, '8 8 0', '1 0.1 0');
-			}
-			else
-			{
-				if ((nail_ammo < 100))
-				{
-					Sbar_DrawString('-91 48 0', ftos(nail_ammo), 1, '8 8 0', '1 0.5 0.2');
-				}
-				else
-				{
-					Sbar_DrawString('-99 48 0', ftos(nail_ammo), 1, '8 8 0', '0.7 0.8 0.2');
-				}
-			}
-			if ((rocket_ammo < 15))
-			{
-				Sbar_DrawString('-42 48 0', ftos(rocket_ammo), 1, '8 8 0', '1 0.1 0');
-			}
-			else
-			{
-				if ((rocket_ammo < 30))
-				{
-					Sbar_DrawString('-42 48 0', ftos(rocket_ammo), 1, '8 8 0', '1 0.5 0.2');
-				}
-				else
-				{
-					if ((rocket_ammo >= 60))
-					{
-						Sbar_DrawString('-50 48 0', ftos(rocket_ammo), 1, '8 8 0', '0.7 0.8 0.2');
-					}
-					else
-					{
-						Sbar_DrawString('-42 48 0', ftos(rocket_ammo), 1, '8 8 0', '0.7 0.8 0.2');
-					}
-				}
-			}
-			if ((cell_ammo < 25))
-			{
-				Sbar_DrawString('3 48 0', ftos(cell_ammo), 1, '8 8 0', '1 0.1 0');
-			}
-			else
-			{
-				if ((cell_ammo < 50))
-				{
-					Sbar_DrawString('3 48 0', ftos(cell_ammo), 1, '8 8 0', '1 0.5 0.2');
-				}
-				else
-				{
-					if ((cell_ammo >= 100))
-					{
-						Sbar_DrawString('-5 48 0', ftos(cell_ammo), 1, '8 8 0', '0.7 0.8 0.2');
-					}
-					else
-					{
-						Sbar_DrawString('3 48 0', ftos(cell_ammo), 1, '8 8 0', '0.7 0.8 0.2');
-					}
-				}
-			}
-		}
 	}
 };
 

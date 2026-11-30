@@ -104,6 +104,7 @@ void(entity p) Underdog_Reset =
 	p.ud_deficit = 0;
 	p.ud_blueshell = FALSE;
 	p.ud_laststand = FALSE;
+	p.ud_balloon = FALSE;
 	// the kill-streak announcer's numbers too (bm_fun.qc), and nobody may take REVENGE on the next one in this slot
 	p.bm_streak = 0;
 	p.bm_streak_tier = 0;
@@ -276,6 +277,28 @@ entity(entity p, string m) Underdog_FxEnt =
 	return e;
 };
 
+void(entity p) Underdog_ClearBalloon =
+{
+	if (p.ud_balloon_ent)
+	{
+		if (!bm_wasfreed (p.ud_balloon_ent))
+			remove (p.ud_balloon_ent);
+		p.ud_balloon_ent = world;
+	}
+	if (p.ud_tether1)
+	{
+		if (!bm_wasfreed (p.ud_tether1))
+			remove (p.ud_tether1);
+		p.ud_tether1 = world;
+	}
+	if (p.ud_tether2)
+	{
+		if (!bm_wasfreed (p.ud_tether2))
+			remove (p.ud_tether2);
+		p.ud_tether2 = world;
+	}
+};
+
 void(entity p) Underdog_ClearFx =
 {
 	if (p.ud_aura)
@@ -288,6 +311,7 @@ void(entity p) Underdog_ClearFx =
 		}
 		p.ud_aura = world;
 	}
+	Underdog_ClearBalloon (p);
 };
 
 // ClientConnect: a human who joins into a bot's slot gets an edict the engine wiped without ClientDisconnect, so the
@@ -305,7 +329,112 @@ void(entity p) Underdog_SweepOrphans =
 			remove (e);
 		e = nx;
 	}
+	e = find (world, classname, "ud_balloon");
+	while (e != world)
+	{
+		nx = find (e, classname, "ud_balloon");
+		if (e.owner == p)
+			remove (e);
+		e = nx;
+	}
 	p.ud_aura = world;
+	p.ud_balloon_ent = world;
+	p.ud_tether1 = world;
+	p.ud_tether2 = world;
+};
+
+void(entity p) Underdog_BalloonFrame =
+{
+	local entity b, t1, t2;
+	local float maxh, topz, bob, gap, midz;
+	local vector head_org, b_org;
+
+	if (!Underdog_On () || !autocvar_bm_balloon || !p.ud_balloon || p.health <= 0 || p.deadflag)
+	{
+		if (p.ud_balloon_ent || p.ud_tether1 || p.ud_tether2)
+			Underdog_ClearBalloon (p);
+		return;
+	}
+	if (!p.ud_balloon_ent || bm_wasfreed (p.ud_balloon_ent))
+	{
+		b = spawn ();
+		b.classname = "ud_balloon";
+		b.owner = p;
+		b.movetype = MOVETYPE_NONE;
+		b.solid = SOLID_NOT;
+		setmodel (b, "progs/firstplace_balloon.md3");
+		setsize (b, '0 0 0', '0 0 0');
+		b.nodrawtoclient = p;
+		b.effects = EF_FULLBRIGHT;
+		b.pflags = PFLAGS_FULLDYNAMIC | PFLAGS_NOSHADOW | PFLAGS_CORONA;
+		b.light_lev = 240;
+		b.color = '1.0 0.85 0.15';
+		p.ud_balloon_ent = b;
+	}
+	b = p.ud_balloon_ent;
+	maxh = max (160, autocvar_bm_balloon_height);
+	head_org = p.origin + '0 0 40';
+	traceline (head_org, head_org + '0 0 1' * maxh, TRUE, p);
+	if (trace_fraction < 1)
+		topz = trace_endpos_z - 108;
+	else
+		topz = head_org_z + maxh - 104;
+	if (topz < p.origin_z + 112)
+	{
+		// Low indoor ceiling: clamp smoothly below ceiling while staying clear of the player's head
+		if (trace_fraction < 1)
+			topz = max (p.origin_z + 72, trace_endpos_z - 72);
+		else
+			topz = p.origin_z + 112;
+	}
+	bob = sin (time * 2.2) * 8;
+	b_org = p.origin;
+	b_org_z = topz + bob;
+	setorigin (b, b_org);
+	b.angles = '0 0 0';
+	b.angles_y = time * 30;
+	b.scale = (trace_fraction < 1 && (trace_endpos_z - head_org_z) < 260) ? 0.45 : 1.0;
+
+	gap = (b_org_z - 96 * b.scale) - (p.origin_z + 36);
+	if (gap > 60)
+	{
+		if (!p.ud_tether1 || bm_wasfreed (p.ud_tether1))
+		{
+			t1 = spawn ();
+			t1.classname = "ud_balloon";
+			t1.owner = p;
+			t1.movetype = MOVETYPE_NONE;
+			t1.solid = SOLID_NOT;
+			setmodel (t1, "progs/firstplace_tether.md3");
+			setsize (t1, '0 0 0', '0 0 0');
+			t1.nodrawtoclient = p;
+			t1.effects = EF_FULLBRIGHT;
+			p.ud_tether1 = t1;
+		}
+		if (!p.ud_tether2 || bm_wasfreed (p.ud_tether2))
+		{
+			t2 = spawn ();
+			t2.classname = "ud_balloon";
+			t2.owner = p;
+			t2.movetype = MOVETYPE_NONE;
+			t2.solid = SOLID_NOT;
+			setmodel (t2, "progs/firstplace_tether.md3");
+			setsize (t2, '0 0 0', '0 0 0');
+			t2.nodrawtoclient = p;
+			t2.effects = EF_FULLBRIGHT;
+			p.ud_tether2 = t2;
+		}
+		midz = (p.origin_z + 36 + b_org_z - 96 * b.scale) * 0.5;
+		setorigin (p.ud_tether1, p.origin_x * '1 0 0' + p.origin_y * '0 1 0' + ((p.origin_z + 36 + midz) * 0.5) * '0 0 1');
+		setorigin (p.ud_tether2, p.origin_x * '1 0 0' + p.origin_y * '0 1 0' + ((midz + b_org_z - 96 * b.scale) * 0.5) * '0 0 1');
+		p.ud_tether1.scale = max (0.5, gap / 190);
+		p.ud_tether2.scale = p.ud_tether1.scale;
+	}
+	else
+	{
+		if (p.ud_tether1) { if (!bm_wasfreed (p.ud_tether1)) remove (p.ud_tether1); p.ud_tether1 = world; }
+		if (p.ud_tether2) { if (!bm_wasfreed (p.ud_tether2)) remove (p.ud_tether2); p.ud_tether2 = world; }
+	}
 };
 
 // every frame for living players (BM_LifeFrame): keep the effects glued to the leader.
@@ -316,10 +445,19 @@ void() Underdog_FxFrame =
 	local entity b, x;
 	local float sn;
 
+	Underdog_BalloonFrame (self);
 	if (!Underdog_On () || self.ud_tier < 1 || self.health <= 0)
 	{
 		if (self.ud_aura)
-			Underdog_ClearFx (self);
+		{
+			if (!bm_wasfreed (self.ud_aura))
+			{
+				if (self.ud_aura.enemy && !bm_wasfreed (self.ud_aura.enemy))
+					remove (self.ud_aura.enemy);
+				remove (self.ud_aura);
+			}
+			self.ud_aura = world;
+		}
 		return;
 	}
 
@@ -421,7 +559,7 @@ float(entity e, float n, float top) Underdog_Boost =
 void() Underdog_Update =
 {
 	local entity e;
-	local float n, sum, top, low, t, besth;
+	local float n, sum, top, second_top, top_cnt, low, t, besth, want_b;
 
 	if (time < ud_next_t)
 		return;
@@ -430,6 +568,8 @@ void() Underdog_Update =
 	n = 0;
 	sum = 0;
 	top = -99999;
+	second_top = -99999;
+	top_cnt = 0;
 	low = 99999;
 	e = bm_player_head;
 	while (e)
@@ -437,7 +577,19 @@ void() Underdog_Update =
 		n = n + 1;
 		sum = sum + e.frags;
 		if (e.frags > top)
+		{
+			second_top = top;
 			top = e.frags;
+			top_cnt = 1;
+		}
+		else if (e.frags == top)
+		{
+			top_cnt = top_cnt + 1;
+		}
+		else if (e.frags > second_top)
+		{
+			second_top = e.frags;
+		}
 		if (e.frags < low)
 			low = e.frags;
 		e = e.bm_player_next;
@@ -454,12 +606,19 @@ void() Underdog_Update =
 			e.ud_heat = 0;
 			e.ud_deficit = 0;
 			e.ud_boost = 0;
+			e.ud_balloon = FALSE;
 		}
 		else
 		{
 			e.ud_heat = e.frags - (sum - e.frags) / (n - 1);
 			e.ud_deficit = top - e.frags;
 			e.ud_boost = Underdog_Boost (e, n, top);
+			want_b = (autocvar_bm_balloon > 0 && top_cnt == 1 && e.frags == top && e.frags >= autocvar_bm_balloon_minfrags
+				&& ((second_top > 0 && e.frags >= second_top * autocvar_bm_balloon_ratio)
+					|| (second_top <= 4 && (e.frags - second_top) >= autocvar_bm_balloon_gap)));
+			if (want_b && !e.ud_balloon)
+				bprint ("^3", e.netname, " has the FIRST PLACE BALLOON - spot them across the map!\n");
+			e.ud_balloon = want_b;
 		}
 		t = Underdog_Tier (e.ud_heat);
 		if (t >= 4 && e.ud_tier < 4)
@@ -630,51 +789,10 @@ void() Underdog_Spawn =
 		self.jb_cooldown_t = 0;
 	}
 
-	// power-ups only after a real death, so `kill` can't re-roll them
-	if (last)
-	{
-		self.ud_laststand = TRUE;
-		Underdog_GiveQuad ();
-		self.super_damage_finished = time + 7;
-		Underdog_GivePent ();
-		self.invincible_finished = time + 7;
-	}
-	else if (earned && b >= 0.75)
-	{
-		if (random () < 0.5)
-		{
-			Underdog_GiveQuad ();
-			self.super_damage_finished = time + 8;
-		}
-		else
-		{
-			Underdog_GivePent ();
-			self.invincible_finished = time + 8;
-		}
-	}
-	else if (earned && b >= 0.5)
-	{
-		if (random () < 0.5)
-		{
-			Underdog_GiveQuad ();
-			self.super_damage_finished = time + 5;
-		}
-		else
-		{
-			Underdog_GivePent ();
-			self.invincible_finished = time + 5;
-		}
-	}
+	// No free spawn Quad Damage / Pentagram: keep only subtle HP/armor/reload catch-up and Blue Shell
 	if (b >= 0.7)
 		self.ud_blueshell = TRUE;
 
-	if (last)
-	{
-		bprint ("^3", self.netname, " is on LAST STAND - ", ftos (self.ud_streak), " deaths in a row, Quad and pentagram for 7 seconds!\n");
-		sound (self, CHAN_AUTO, "misc/talk.wav", 1, ATTN_NONE);
-		centerprint (self, "^3LAST STAND: Quad + Pentagram (7s)");
-		return;
-	}
 	best = Underdog_Leader (self);
 	if (self.ud_blueshell && best)
 		centerprint (self, strcat ("^5Blue Shell ready - Mega Man hunts ", best.netname));

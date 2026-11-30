@@ -14,7 +14,9 @@ Firing unleashes the second weapon rapidly (bm_triple_delay after main fire, 0.1
 
 var float	autocvar_bm_triple_dur		= 15;		// short duration in seconds
 var float	autocvar_bm_triple_delay	= 0.25;		// seconds after main shot for the left weapon (0.15..1.0)
-var float	autocvar_bm_triple_spawn	= 1;		// 1 = auto-place powerup in DM maps that lack one
+var float	autocvar_bm_triple_spawn	= 0;		// 0 = disabled by default; set 1 or add map names to bm_triple_maps
+var string	autocvar_bm_triple_maps		= "";		// space-separated map names where Dual Wield is allowed to spawn
+.float	tw_force_spawn;								// bypass map allowlist when spawned via test impulse 158
 
 float	TW_RL			= 1;
 float	TW_GL			= 2;

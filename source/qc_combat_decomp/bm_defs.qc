@@ -61,6 +61,11 @@ var float	autocvar_bm_ud_botcap		= 0.6;		// bots' boost stops here and they neve
 var float	autocvar_bm_spawnarmor		= 100;		// green armor every deathmatch spawn (0 = none, like stock Quake)
 var float	autocvar_bm_ud_yellow		= 0.3;		// boost for spawning with yellow armor (150)
 var float	autocvar_bm_ud_red			= 0.75;		// boost for spawning with red armor (capped at 150 yellow stack by default)
+var float	autocvar_bm_balloon			= 1;		// 1 = float a visible "FIRST PLACE" balloon high above a dominant leader
+var float	autocvar_bm_balloon_minfrags = 8;		// minimum frags before the first-place balloon activates
+var float	autocvar_bm_balloon_ratio	= 1.75;		// activate when 1st place frags >= ratio * 2nd place frags
+var float	autocvar_bm_balloon_gap		= 8;		// or when 2nd place <= 4 and (1st - 2nd) >= gap
+var float	autocvar_bm_balloon_height	= 650;		// max outdoor height (u) above the leader's origin
 
 var float	autocvar_bm_fun				= 1;		// 0 = no kill announcer text (bm_fun.qc): no first blood, sprees, revenge
 var float	autocvar_bm_scroll_fun		= 1;		// 1 = mouse-wheel cycles through ALL guns (including Rob Dob, Jar o' Green Guys, Pickle Surprise, NetSend PC, Wheelman Cannon, M4A1); 0 = skip FG1..FG6
@@ -188,6 +193,10 @@ entity	ud_leader;			// player with the most heat (world = nobody far enough ahea
 .float	ud_shell_stage;		// Flying Blue Shell: 0 = normal Mega Man, 1 = 3D flight, 2 = overhead lock-on, 3 = slam
 .float	ud_shell_t;			// Flying Blue Shell stage timer
 .float	ud_laststand;		// 1 = spawned with Underdog Last Stand (Quad + Pentagram), cleared after first kill
+.float	ud_balloon;			// 1 = dominating first place: floating "FIRST PLACE" balloon active
+.entity	ud_balloon_ent;		// floating "FIRST PLACE" balloon entity
+.entity	ud_tether1;			// balloon tether segment 1
+.entity	ud_tether2;			// balloon tether segment 2
 .float	mr_geyser_t;		// Morro Rock ocean-geyser rescue cooldown
 
 // ---------------------------------------------------------------- kill announcer (bm_fun.qc)

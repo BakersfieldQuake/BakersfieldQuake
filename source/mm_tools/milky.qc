@@ -1,3 +1,6 @@
+#ifndef COMBATPLUS
+#define COMBATPLUS
+#endif
 /*
 ================
 THE MILKY GUN (see milky_defs.qc for the rules and numbers)
@@ -13,9 +16,11 @@ void() Milky_Precache =
 	precache_model ("progs/pinklady.md3");
 	precache_model ("progs/milksplat.md3");
 	precache_model ("progs/v_milky.md3");
+	precache_model ("progs/s_explodbig.spr");
 	precache_sound ("milky/song.ogg");
 	precache_sound ("milky/fire.wav");
 	precache_sound ("afrit/body_explode.wav");
+	precache_sound ("weapons/r_exp3.wav");
 	precache_sound ("misc/h2ohit1.wav");
 	precache_sound ("misc/null.wav");
 	precache_sound ("weapons/goostick.wav");
@@ -438,10 +443,21 @@ void() Milky_Hush =
 	Milky_Snd (self, CHAN_VOICE, "misc/null.wav", 1, ATTN_NORM);	// the song stops with her (it would play on after remove)
 };
 
+void() Milky_ExplodeSpriteThink =
+{
+	self.frame = self.frame + 1;
+	if (self.frame >= 14)
+	{
+		remove (self);
+		return;
+	}
+	self.nextthink = time + 0.04;
+};
+
 void() Milky_Burst =
 {
 	local vector org;
-	local entity who;
+	local entity who, exp;
 	local float bdmg;
 
 	org = self.origin;
@@ -459,11 +475,28 @@ void() Milky_Burst =
 		T_RadiusDamage (self, who, bdmg, world);
 		milky_inflicting = FALSE;
 	}
+	// Visible fiery/milk explosion flash + shockwave sprite + sound
+	WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
+	WriteByte (MSG_BROADCAST, TE_EXPLOSION);
+	WriteCoord (MSG_BROADCAST, org_x);
+	WriteCoord (MSG_BROADCAST, org_y);
+	WriteCoord (MSG_BROADCAST, org_z);
+	exp = spawn ();
+	exp.movetype = MOVETYPE_NONE;
+	exp.solid = SOLID_NOT;
+	exp.effects = EF_FULLBRIGHT;
+	exp.scale = 2.0;
+	setmodel (exp, "progs/s_explodbig.spr");
+	setorigin (exp, org);
+	exp.frame = 0;
+	exp.think = Milky_ExplodeSpriteThink;
+	exp.nextthink = time + 0.04;
 	pointparticles (particleeffectnum ("milky_boom"), org, '0 0 0', 1);
-	Milky_SndP (self, CHAN_AUTO, "afrit/body_explode.wav", 0.55, 1.4, 0.8);
-	Milky_SndP (self, CHAN_AUTO, "misc/h2ohit1.wav", 0.55, 1.4, 0.6);		// a big wet splash
-	Milky_SndP (self, CHAN_AUTO, "weapons/goopop.wav", 0.55, 1.4, 0.55);	// and a slimy burst
-	Milky_SndP (self, CHAN_AUTO, "weapons/goosplat.wav", 0.6, 1.4, 0.7);
+	pointsound (org, "weapons/r_exp3.wav", 0.9, ATTN_NORM);
+	pointsound (org, "afrit/body_explode.wav", 0.9, ATTN_NORM);
+	pointsound (org, "misc/h2ohit1.wav", 0.75, ATTN_NORM);		// a big wet splash
+	pointsound (org, "weapons/goopop.wav", 0.75, ATTN_NORM);	// and a slimy burst
+	pointsound (org, "weapons/goosplat.wav", 0.75, ATTN_NORM);
 	Milk_Splatter (org);
 	Milk_Rain (org);
 	Milk_Flash (org, (self.milky_hp > 0));
@@ -780,15 +813,15 @@ void() Milky_Think =
 			spd = MILKY_SPEED_LOST;
 	}
 
-	// stuck on something for a second: shove off sideways and up for a moment
-	if (time > self.milky_lastt + 1)
+	// stuck check (every 0.4s) and whisker steering around objects/pillars/doorframes
+	if (time > self.milky_lastt + 0.4)
 	{
-		if (spd > 0 && vlen (self.origin - self.milky_last) < 30)
+		if (spd > 0 && vlen (self.origin - self.milky_last) < 20)
 		{
 			v = randomvec ();
-			v_z = fabs (v_z) * 0.5 + 0.3;
+			v_z = fabs (v_z) * 0.4 + 0.2;
 			self.movedir = normalize (v);
-			self.milky_dodge = time + 0.8;
+			self.milky_dodge = time + 0.55;
 			if (!self.milky_target)
 				self.milky_dir = self.movedir;
 		}
@@ -798,7 +831,45 @@ void() Milky_Think =
 	if (time < self.milky_dodge)
 	{
 		want = self.movedir;
-		turn = 12.5;
+		turn = 18;
+	}
+	else if (want != VEC_ORIGIN)
+	{
+		local vector probe_dir, best_dir, ang, test_v;
+		local float k, best_f, cur_yaw, try_yaw;
+
+		probe_dir = normalize (want);
+		tracebox (self.origin, MILKY_MIN, MILKY_MAX, self.origin + probe_dir * 72, TRUE, self);
+		if (trace_fraction < 0.9 && !trace_startsolid)
+		{
+			// Steer around blocking wall/object using +/-45 and +/-90 yaw probes (and slight lift)
+			cur_yaw = vectoyaw (probe_dir);
+			best_f = trace_fraction;
+			best_dir = probe_dir;
+			k = 0;
+			while (k < 6)
+			{
+				if (k == 0) try_yaw = cur_yaw + 45;
+				else if (k == 1) try_yaw = cur_yaw - 45;
+				else if (k == 2) try_yaw = cur_yaw + 90;
+				else if (k == 3) try_yaw = cur_yaw - 90;
+				else if (k == 4) try_yaw = cur_yaw + 135;
+				else try_yaw = cur_yaw - 135;
+				ang = '0 0 0';
+				ang_y = try_yaw;
+				makevectors (ang);
+				test_v = normalize (v_forward + '0 0 0.15');
+				tracebox (self.origin, MILKY_MIN, MILKY_MAX, self.origin + test_v * 88, TRUE, self);
+				if (trace_fraction > best_f)
+				{
+					best_f = trace_fraction;
+					best_dir = test_v;
+				}
+				k = k + 1;
+			}
+			want = best_dir;
+			turn = 18;
+		}
 	}
 
 	if (want != VEC_ORIGIN)
@@ -806,17 +877,20 @@ void() Milky_Think =
 	sw = sin (time * 2.2 + self.milky_phase);
 	self.velocity = self.milky_dir * spd + '0 0 1' * sw * 6;		// the bounce is in her picture now (the video), this is only a drift
 
-	// she floats: never lower than MILKY_HOVER over the floor (her picture reaches 94 below her middle), and she drifts
-	// back up when she has sunk, instead of pressing into the ground and sticking there
+	// Keep her floating cleanly at MILKY_HOVER above floor, unless a low ceiling requires staying lower
 	traceline (self.origin, self.origin - '0 0 400', TRUE, self);
 	a = self.origin_z - trace_endpos_z;
 	if (trace_fraction < 1 && a < MILKY_HOVER)
 	{
-		if (self.velocity_z < 0)
-			self.velocity_z = 0;
-		self.velocity_z = self.velocity_z + (MILKY_HOVER - a) * 3 + 20;
-		if (self.milky_dir_z < 0)
-			self.milky_dir_z = 0;
+		traceline (self.origin, self.origin + '0 0 56', TRUE, self);
+		if (trace_fraction >= 0.9)
+		{
+			if (self.velocity_z < 0)
+				self.velocity_z = 0;
+			self.velocity_z = self.velocity_z + (MILKY_HOVER - a) * 3 + 20;
+			if (self.milky_dir_z < 0)
+				self.milky_dir_z = 0;
+		}
 	}
 
 	// continuous multi-stream milk drips & falling physical milk droplets from beneath both pods and her tie-ribbon
@@ -892,10 +966,10 @@ float() Milky_Room =
 	n = 0;
 	while (n < 3)
 	{
-		tracebox (self.origin + '0 0 72', MILKY_MIN, MILKY_MAX, self.origin + '0 0 1' * (72 + n * 24), TRUE, self);
+		tracebox (self.origin + '0 0 36', MILKY_MIN, MILKY_MAX, self.origin + '0 0 1' * (36 + n * 16), TRUE, self);
 		org = trace_endpos;
-		tracebox (org, MILKY_MIN, MILKY_MAX, org + flat * 72, TRUE, self);
-		if (!trace_startsolid && trace_fraction >= 0.75)
+		tracebox (org, MILKY_MIN, MILKY_MAX, org + flat * 64, TRUE, self);
+		if (!trace_startsolid && trace_fraction >= 0.5)
 		{
 			milky_org = trace_endpos;
 			return TRUE;
@@ -951,6 +1025,7 @@ void() Milky_Fire =
 	self.ammo_nails = self.ammo_nails - 1;
 	self.currentammo = self.ammo_nails;
 	self.milky_fire_t = time;
+	TW_TriggerSequence ();
 	self.milky_wind = time + MILKY_WIND;
 	self.attack_timer = 1;
 	self.attack_finished = time + MILKY_WIND + MILKY_REFIRE;		// the windup, then the cool-down
@@ -1024,14 +1099,14 @@ void() Milky_Launch =
 		launch_dir = flat - '0 0 0.26';
 		launch_dir = normalize (launch_dir);
 	}
-	tracebox (milky_org, MILKY_MIN, MILKY_MAX, milky_org + launch_dir * 108, TRUE, self);
+	tracebox (milky_org, MILKY_MIN, MILKY_MAX, milky_org + launch_dir * 220, TRUE, self);
 	end_org = trace_endpos;
 	rem = 1 - trace_fraction;
 	if (trace_plane_normal_z < -0.3 && launch_dir_z > 0)
 		launch_dir = flat;		// low ceiling ahead: cruise down the hall instead of into the ceiling
 	if (rem > 0.15)
 	{
-		tracebox (end_org, MILKY_MIN, MILKY_MAX, end_org + flat * (108 * rem), TRUE, self);
+		tracebox (end_org, MILKY_MIN, MILKY_MAX, end_org + flat * (220 * rem), TRUE, self);
 		end_org = trace_endpos;
 	}
 

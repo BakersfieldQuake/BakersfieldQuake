@@ -2265,6 +2265,154 @@ entity(float kind, vector org, float yaw_deg) Veh_SpawnDynamic =
 	return v;
 };
 
+// Check if a spot has room for a persistent map go-kart
+float(vector org) GK_SpotClear =
+{
+	local vector base;
+
+	traceline (org + '0 0 24', org - '0 0 96', TRUE, world);
+	if (trace_fraction >= 1 || trace_startsolid || trace_plane_normal_z < 0.7)
+		return FALSE;
+	base = trace_endpos + '0 0 1';
+	tracebox (base, '-24 -24 0', '24 24 36', base + '0 0 4', TRUE, world);
+	if (trace_startsolid || trace_allsolid || trace_fraction < 1)
+		return FALSE;
+	return TRUE;
+};
+
+vector(vector org) GK_FloorAt =
+{
+	traceline (org + '0 0 24', org - '0 0 96', TRUE, world);
+	if (trace_fraction < 1 && !trace_startsolid)
+		return trace_endpos + '0 0 0.5';
+	return org;
+};
+
+// Ensure every deathmatch map has at least 2 go-karts, choosing random cleared ammo-box locations first (then DM spawns)
+void() GK_MapSpawn =
+{
+	local entity e, nx, k;
+	local float existing, need, total, idx, pick, tries, placed, ok;
+	local vector pos, first_pos;
+
+	if (gk_map_spawned)
+		return;
+	gk_map_spawned = TRUE;
+
+	if (!deathmatch || cvar ("bm_menu_bg") > 0)
+		return;
+
+	existing = 0;
+	e = nextent (world);
+	while (e != world)
+	{
+		if (Veh_IsKart (e.veh_kind))
+			existing = existing + 1;
+		e = nextent (e);
+	}
+	need = 2 - existing;
+	if (need > 0)
+	{
+		Vehicles_Precache ();
+		placed = 0;
+		first_pos = '0 0 0';
+
+		// First pass: pick randomly among dm_ammo_spot markers left by removed ammo boxes
+		total = 0;
+		e = find (world, classname, "dm_ammo_spot");
+		while (e)
+		{
+			total = total + 1;
+			e = find (e, classname, "dm_ammo_spot");
+		}
+		tries = 0;
+		while (placed < need && total > 0 && tries < 48)
+		{
+			tries = tries + 1;
+			pick = floor (random () * total);
+			if (pick >= total) pick = total - 1;
+			idx = 0;
+			e = find (world, classname, "dm_ammo_spot");
+			while (e && idx < pick)
+			{
+				idx = idx + 1;
+				e = find (e, classname, "dm_ammo_spot");
+			}
+			if (e != world)
+			{
+				pos = e.origin;
+				if (GK_SpotClear (pos) && (placed == 0 || vlen (pos - first_pos) > 250))
+				{
+					k = spawn ();
+					k.classname = "misc_gokart";
+					k.angles = '0 0 0';
+					k.angles_y = floor (random () * 360);
+					setorigin (k, GK_FloorAt (pos));
+					Veh_InitEntity (k, (placed == 0) ? VEH_GOKART_1 : VEH_GOKART_2);
+					if (placed == 0)
+						first_pos = k.origin;
+					placed = placed + 1;
+				}
+			}
+		}
+
+		// Fallback pass: if map lacked enough clear ammo spots, pick randomly from info_player_deathmatch spots
+		total = 0;
+		e = find (world, classname, "info_player_deathmatch");
+		while (e)
+		{
+			total = total + 1;
+			e = find (e, classname, "info_player_deathmatch");
+		}
+		tries = 0;
+		while (placed < need && total > 0 && tries < 48)
+		{
+			tries = tries + 1;
+			pick = floor (random () * total);
+			if (pick >= total) pick = total - 1;
+			idx = 0;
+			e = find (world, classname, "info_player_deathmatch");
+			while (e && idx < pick)
+			{
+				idx = idx + 1;
+				e = find (e, classname, "info_player_deathmatch");
+			}
+			if (e != world)
+			{
+				makevectors (e.angles);
+				pos = e.origin + v_forward * 72;
+				ok = GK_SpotClear (pos);
+				if (!ok)
+				{
+					pos = e.origin;
+					ok = GK_SpotClear (pos);
+				}
+				if (ok && (placed == 0 || vlen (pos - first_pos) > 200))
+				{
+					k = spawn ();
+					k.classname = "misc_gokart";
+					k.angles = '0 0 0';
+					k.angles_y = e.angles_y;
+					setorigin (k, GK_FloorAt (pos));
+					Veh_InitEntity (k, (placed == 0) ? VEH_GOKART_1 : VEH_GOKART_2);
+					if (placed == 0)
+						first_pos = k.origin;
+					placed = placed + 1;
+				}
+			}
+		}
+	}
+
+	// Free temporary dm_ammo_spot markers now that karts have been placed
+	e = find (world, classname, "dm_ammo_spot");
+	while (e)
+	{
+		nx = find (e, classname, "dm_ammo_spot");
+		remove (e);
+		e = nx;
+	}
+};
+
 void() Vehicles_Impulse =
 {
 	local vector fwd, rgt, base;

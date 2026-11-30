@@ -1,3 +1,6 @@
+#ifndef COMBATPLUS
+#define COMBATPLUS
+#endif
 // ---------------------------------------------------------------- 3. PICKLE SURPRISE (fun gun 3, impulse 63)
 // Fire and your armored gauntlet brutally choke-squeezes, winds back, and whips a screaming turquoise Pickle Surprise
 // (progs/pickle_throw.md3) violently across the screen out of your snapping open claw; the instant it slaps onto any
@@ -19,7 +22,7 @@ float	PK_INFLATE		= 0.12;		// seconds to swell up and stand on end: it all but g
 float	PK_ROLL			= 90;		// roll that turns the 3D pickle's face (its +Z side) out of a wall
 float	PK_BLAST		= 125;		// punchy explosion damage at the centre
 float	PK_HEALTH		= 25;		// damage that sets a stuck pickle off
-float	PK_MAX			= 3;		// pickles per player; a fourth removes the oldest
+float	PK_MAX			= 6;		// pickles per player; a seventh removes the oldest
 float	PK_GIBS			= 4;		// pickles thrown by the blast
 float	PK_GIB_LIFE		= 1.2;		// seconds a loose pickle (and its flame trail) lasts: 8 was far too long
 float	PK_PS			= 1.7;		// scale of the 3D pickle (13 units long at scale 1): the grenade lying on the floor, ~22 long
@@ -200,7 +203,8 @@ void() Pk_Explode =
 	}
 
 	sendParticle ("pk_boom", org, '0 0 0', 1, 0);		// the green burst and light, with the orange fire in the same effect (effectinfo.txt)
-	FG_Snd (self, CHAN_WEAPON, "afrit/body_explode.wav", 1, 1);		// the line has just ended: now the bang
+	pointsound (org, "afrit/body_explode.wav", 1, ATTN_NORM);
+	pointsound (org, "pickle/surprise.wav", 1, ATTN_NORM);	// play via pointsound so remove(self) never cuts off the audio
 
 	i = 0;
 	while (i < PK_GIBS)
@@ -255,10 +259,10 @@ void() Pk_Touch =
 	}
 	if (other.takedamage && other.health > 0 && (other.classname == "player" || (other.flags & FL_MONSTER)))
 	{
-		// a direct hit: it bounces off them and sticks to whatever it lands on next, never in mid-air
-		v = normalize (self.velocity);
-		self.velocity = '0 0 0' - v * 60;
-		self.velocity_z = 80;
+		// Direct hit on a player or monster: detonate immediately on impact!
+		self.takedamage = DAMAGE_NO;
+		self.touch = SUB_Null;
+		Pk_Explode ();
 		return;
 	}
 
@@ -475,6 +479,7 @@ void() Pk_Launch =
 	local vector eye, aim_pt, hand_want, start_org, dir;
 
 	makevectors (self.v_angle);
+	TW_TriggerSequence ();
 	Pk_MakeRoom (self);
 
 	eye = self.origin + self.view_ofs;

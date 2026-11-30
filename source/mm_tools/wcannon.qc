@@ -100,16 +100,16 @@ float(entity e) WC_PlayLarryBoom =
 	return 2.70;
 };
 
-// non-repeating Larry voice clip while crazed Larry sprints & bounces around after exploding
+// non-repeating Larry voice clip across all 21 Larry lines (13 run + 8 boom) while crazed Larry sprints around
 float(entity e) WC_PlayLarryRun =
 {
 	local float k, p;
 
-	k = floor (random () * 12.99) + 1;
+	k = floor (random () * 20.99) + 1;
 	if (k == wc_last_run)
 	{
 		k = k + 1;
-		if (k > 13)
+		if (k > 21)
 			k = 1;
 	}
 	wc_last_run = k;
@@ -126,8 +126,16 @@ float(entity e) WC_PlayLarryRun =
 	if (k == 10) { sound7 (e, CHAN_VOICE, "wcannon/wc_lrun10.wav", WC_LINE_VOL, ATTN_NORM, p); return 1.05; }
 	if (k == 11) { sound7 (e, CHAN_VOICE, "wcannon/wc_lrun11.wav", WC_LINE_VOL, ATTN_NORM, p); return 0.99; }
 	if (k == 12) { sound7 (e, CHAN_VOICE, "wcannon/wc_lrun12.wav", WC_LINE_VOL, ATTN_NORM, p); return 1.16; }
-	sound7 (e, CHAN_VOICE, "wcannon/wc_lrun13.wav", WC_LINE_VOL, ATTN_NORM, p);
-	return 2.38;
+	if (k == 13) { sound7 (e, CHAN_VOICE, "wcannon/wc_lrun13.wav", WC_LINE_VOL, ATTN_NORM, p); return 2.38; }
+	if (k == 14) { sound7 (e, CHAN_VOICE, "wcannon/wc_lboom1.wav", WC_LINE_VOL, ATTN_NORM, p); return 0.98; }
+	if (k == 15) { sound7 (e, CHAN_VOICE, "wcannon/wc_lboom2.wav", WC_LINE_VOL, ATTN_NORM, p); return 1.73; }
+	if (k == 16) { sound7 (e, CHAN_VOICE, "wcannon/wc_lboom3.wav", WC_LINE_VOL, ATTN_NORM, p); return 2.03; }
+	if (k == 17) { sound7 (e, CHAN_VOICE, "wcannon/wc_lboom4.wav", WC_LINE_VOL, ATTN_NORM, p); return 2.60; }
+	if (k == 18) { sound7 (e, CHAN_VOICE, "wcannon/wc_lboom5.wav", WC_LINE_VOL, ATTN_NORM, p); return 1.89; }
+	if (k == 19) { sound7 (e, CHAN_VOICE, "wcannon/wc_lboom6.wav", WC_LINE_VOL, ATTN_NORM, p); return 2.70; }
+	if (k == 20) { sound7 (e, CHAN_VOICE, "wcannon/wc_lboom7.wav", WC_LINE_VOL, ATTN_NORM, p); return 2.25; }
+	sound7 (e, CHAN_VOICE, "wcannon/wc_lboom8.wav", WC_LINE_VOL, ATTN_NORM, p);
+	return 2.70;
 };
 
 string() WC_ScreamClip =
@@ -554,7 +562,7 @@ void() WC_DancerThink =
 
 	if (time >= self.wc_snd)
 	{
-		self.wc_snd = time + WC_PlayLarryRun (self) + 1 + random ();
+		self.wc_snd = time + WC_PlayLarryRun (self) + 0.15;
 	}
 };
 
@@ -619,12 +627,9 @@ void(vector org, vector in_dir) WC_Dancer =
 	d.wc_speed = WC_DANCE_SPEED * (0.95 + random () * 0.25);
 	d.wc_dir = best_dir;
 	d.angles_y = vectoyaw (best_dir);
-	if (wc_boom_dur > 0.5)
-		d.wc_snd = time + wc_boom_dur * 0.72;
-	else
-		d.wc_snd = time + 0.55;
+	d.wc_snd = time + 0.15;
 	setmodel (d, "progs/wheelman_dance.spr32");
-	d.scale = 0.8645;		// 80x80 tight-cropped sprite scaled to player height (0.1921 * 360/80)
+	d.scale = 1.40;			// ~1.6x bigger running Woo-Man
 	setsize (d, '-12 -12 0', '12 12 48');
 	setorigin (d, spot);
 	d.velocity = best_dir * d.wc_speed + '0 0 175';
@@ -906,6 +911,7 @@ void(float c) WC_Fire =
 	FunGun_SetAmmo (self, FG_WCANNON, a - 1);
 	FunGun_Lock (FG_WCANNON);
 	self.fg_fire_t = time;
+	TW_TriggerSequence ();
 	tier = floor (c * 4);
 	if (tier > 3)
 		tier = 3;

@@ -1108,8 +1108,32 @@ void() TW_ItemDrop =
 	self.nextthink = time + 0.05;
 };
 
+float() TW_MapAllowed =
+{
+	local float n, i;
+	local string tok;
+
+	if (autocvar_bm_triple_spawn > 0)
+		return TRUE;
+	if (autocvar_bm_triple_maps == "" || mapname == "")
+		return FALSE;
+	n = tokenize (autocvar_bm_triple_maps);
+	for (i = 0; i < n; i = i + 1)
+	{
+		tok = argv (i);
+		if (tok == mapname)
+			return TRUE;
+	}
+	return FALSE;
+};
+
 void() item_powerup_triple_wheeled =
 {
+	if (!self.tw_force_spawn && !TW_MapAllowed ())
+	{
+		remove (self);
+		return;
+	}
 	TW_Precache ();
 	self.classname = "item_powerup_triple_wheeled";
 	self.touch = TW_ItemTouch;
@@ -1132,6 +1156,7 @@ void(vector org) TW_SpawnAt =
 	e = spawn ();
 	e.origin = org;
 	e.angles = '0 0 0';
+	e.tw_force_spawn = TRUE;
 	oldself = self;
 	self = e;
 	item_powerup_triple_wheeled ();
@@ -1147,7 +1172,7 @@ void() TW_MapSpawn =
 		return;
 	tw_map_spawned = TRUE;
 
-	if (!autocvar_bm_triple_spawn || BM_IsMenuBg ())
+	if (!TW_MapAllowed () || BM_IsMenuBg ())
 		return;
 	if (find (world, classname, "item_powerup_triple_wheeled") != world)
 		return;

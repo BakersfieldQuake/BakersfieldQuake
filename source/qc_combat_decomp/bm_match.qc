@@ -57,6 +57,8 @@ void() BM_Precache =
 	precache_sound ("jetpack/swoosh.wav");
 	precache_model ("progs/aura.md3");
 	precache_model ("progs/quaddama.mdl");
+	precache_model ("progs/firstplace_balloon.md3");
+	precache_model ("progs/firstplace_tether.md3");
 	// Keep sv_maxvelocity >= 6500 uniformly across maps so client prediction & server never desync on map changes
 	if (cvar ("sv_maxvelocity") < 6500)
 		cvar_set ("sv_maxvelocity", "6500");
@@ -77,9 +79,8 @@ void() BM_Precache =
 	RocketRider_Precache ();
 	KC_Precache ();
 	precache_sound ("items/r_item1.wav");	// skeet reward sound (proj_collide.qc); maps without health items never precached it
-	// spawn karts (client.qc Spawn_CheckKart) can only use precached kart kinds: a map that places karts loads its own,
-	// every other map gets the two lightest ones (~12 MB instead of ~42 MB for all six)
-	if (autocvar_bm_kartspawn > 0)
+	// spawn karts (client.qc Spawn_CheckKart) and per-map DM karts (GK_MapSpawn) precache the two lightest kart kinds
+	if (autocvar_bm_kartspawn > 0 || deathmatch)
 	{
 		Veh_PrecacheKind (VEH_GOKART_1);
 		Veh_PrecacheKind (VEH_GOKART_2);
@@ -1069,6 +1070,7 @@ void() BM_StartFrame =
 	RocketRider_MapTick ();
 	MMTank_StartFrame ();
 	TW_MapSpawn ();
+	GK_MapSpawn ();
 	BM_VoteTick ();
 	BM_BotStartFrame ();
 	BM_ObsCheckDiscard ();

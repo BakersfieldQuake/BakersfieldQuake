@@ -1062,7 +1062,7 @@ void(float ix, float ry, float iw, float rh, float idx, float clicked) BM_Option
 	else if (idx == 3)
 	{
 		on = (stof(cvar_string("bm_ui_font")) != 0);
-		st = BM_DrawStepper(ix, ry, iw, rh, "UI FONT", on ? "Roboto" : "Classic", FALSE, clicked);
+		st = BM_DrawStepper(ix, ry, iw, rh, "UI FONT", on ? "Clean" : "Classic", FALSE, clicked);
 		if (st != 0)
 		{
 			g_click_consumed = TRUE;

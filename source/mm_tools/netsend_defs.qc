@@ -1,3 +1,6 @@
+#ifndef COMBATPLUS
+#define COMBATPLUS
+#endif
 /*
 ================
 THE NETSEND GUN ("WHERE'S THE DISK?", the fourth fun gun, took the sentry's slot, impulse 64; netsend.qc has the code)
@@ -52,6 +55,10 @@ float	NS_LASER_SPEED	= 1200;
 .float	ns_muzzle;		// PC: alternates left/right speaker-cannon barrel (0/1)
 .float	ns_shot_t;		// PC: timestamp of most recent floppy shot (drives per-shot recoil & flash)
 .float	ns_zap_t;		// PC: next ambient electric spark burst timestamp
+.vector	ns_norm;		// PC: surface normal the sticky sentry is mounted on (floor, wall, or ceiling)
+.vector	ns_fwd0;		// PC: reference tangent direction in the mounting surface plane
+.float	ns_yaw;			// PC: current turret azimuth around ns_norm (degrees)
+.float	ns_pitch;		// PC: current turret elevation pitch toward target (degrees)
 
 // the held disk (v_netsend.md3 is THE DISK: one card, its skin picks the frame; build_netsend_disk_view.py, frame map in
 // netsend_diskvm.qc). It rests, does a trick now and then, throws, drops away and a new disk comes up

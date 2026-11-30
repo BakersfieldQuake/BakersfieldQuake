@@ -861,6 +861,18 @@ jobs:
           mkdir -p pk3cache
           python -I repo/source/mm_tools/console/build_console_pk3.py pk3cache/zz_console.pk3 --verify-repro
 
+      - name: Build zz_menufont.pk3
+        # Clean DroidSans menu fonts (fonts/menu_droid.ttf, fonts/menu_droid_bold.ttf). Pure stdlib zip, needs no cache.
+        run: |
+          mkdir -p pk3cache
+          python -I repo/source/mm_tools/menufont/build_menufont_pk3.py pk3cache/zz_menufont.pk3 --verify-repro
+
+      - name: Build zz_balloon.pk3
+        # Floating "FIRST PLACE" balloon and tether assets for dominant deathmatch leaders.
+        run: |
+          mkdir -p pk3cache
+          python -I repo/source/mm_tools/balloon/build_balloon_pk3.py pk3cache/zz_balloon.pk3 --verify-repro
+
       - name: Build zz_practice.pk3
         # Dark space skybox (pracspace_*) and dark metallic deck textures for maps/practice.bsp.
         if: steps.cache_practice.outputs.cache-hit != 'true'
@@ -896,7 +908,7 @@ jobs:
 
       - name: Add overlay pk3s to the package
         run: |
-          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_practice.pk3 out/BAKOQUAKE/BakersfieldQuake/
+          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 out/BAKOQUAKE/BakersfieldQuake/
           sha256sum pk3cache/*.pk3
 
       - name: Cache fteqcc
@@ -1309,6 +1321,10 @@ jobs:
                                      "sound/dn3cg/dryfire.wav")),
               ("zz_gunwheel.pk3", ("gfx/gunwheel/hammer.png", "gfx/gunwheel/chaingun.png", "gfx/gunwheel/lightning.png", "gfx/gunwheel/cyrax.png")),
               ("zz_console.pk3", ("gfx/conchars.png",)),
+              ("zz_menufont.pk3", ("fonts/menu_droid.ttf", "fonts/menu_droid_bold.ttf")),
+              ("zz_balloon.pk3", ("progs/firstplace_balloon.md3", "progs/firstplace_balloon.png",
+                                  "progs/firstplace_tether.md3", "progs/firstplace_tether.png",
+                                  "scripts/balloon.shader")),
               ("zz_practice.pk3", ("gfx/env/pracspace_ft.png", "gfx/env/pracspace_bk.png",
                                    "gfx/env/pracspace_lf.png", "gfx/env/pracspace_rt.png",
                                    "gfx/env/pracspace_up.png", "gfx/env/pracspace_dn.png",

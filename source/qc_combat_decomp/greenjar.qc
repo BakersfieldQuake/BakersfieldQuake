@@ -477,7 +477,26 @@ float() GJ_MiniMove =
 	}
 	tracebox (self.origin, self.mins, self.maxs, dest, TRUE, self);
 	if (trace_startsolid)
-		setorigin (self, self.origin + '0 0 3');		// wedged in the map: ease up out of it
+	{
+		// Try freeing wedged bbox laterally or upward without pushing into ceilings
+		local vector free_ofs;
+		local float fk;
+
+		for (fk = 0; fk < 5; fk = fk + 1)
+		{
+			if (fk == 0) free_ofs = '0 0 10';
+			else if (fk == 1) free_ofs = '12 0 4';
+			else if (fk == 2) free_ofs = '-12 0 4';
+			else if (fk == 3) free_ofs = '0 12 4';
+			else free_ofs = '0 -12 4';
+			tracebox (self.origin + free_ofs, self.mins, self.maxs, self.origin + free_ofs, TRUE, self);
+			if (!trace_startsolid)
+			{
+				setorigin (self, self.origin + free_ofs);
+				break;
+			}
+		}
+	}
 	else if (trace_fraction == 1)
 		setorigin (self, dest);
 	else
@@ -491,7 +510,7 @@ float() GJ_MiniMove =
 			stepped = FALSE;
 			if (!climbing)
 			{
-				up = self.origin + '0 0 18';
+				up = self.origin + '0 0 24';
 				along = self.velocity * dt;
 				along_z = 0;
 				tracebox (self.origin, self.mins, self.maxs, up, TRUE, self);
@@ -527,6 +546,39 @@ float() GJ_MiniMove =
 	else
 		self.flags = self.flags - (self.flags & FL_ONGROUND);
 	return TRUE;
+};
+
+// Whisker obstacle probe: pick the clearest forward/sideways heading around walls, props, and corners
+float(entity m, float want_yaw) GJ_PickClearYaw =
+{
+	local vector ang;
+	local float i, try_yaw, best_yaw, best_f;
+
+	best_yaw = want_yaw;
+	best_f = -1;
+	for (i = 0; i < 8; i = i + 1)
+	{
+		if (i == 0) try_yaw = want_yaw;
+		else if (i == 1) try_yaw = want_yaw + 40;
+		else if (i == 2) try_yaw = want_yaw - 40;
+		else if (i == 3) try_yaw = want_yaw + 85;
+		else if (i == 4) try_yaw = want_yaw - 85;
+		else if (i == 5) try_yaw = want_yaw + 130;
+		else if (i == 6) try_yaw = want_yaw - 130;
+		else try_yaw = want_yaw + 180;
+		ang = '0 0 0';
+		ang_y = try_yaw;
+		makevectors (ang);
+		tracebox (m.origin + '0 0 8', m.mins, m.maxs, m.origin + '0 0 8' + v_forward * 52, TRUE, m);
+		if (trace_fraction > best_f)
+		{
+			best_f = trace_fraction;
+			best_yaw = try_yaw;
+			if (i == 0 && trace_fraction >= 0.98)
+				return want_yaw;
+		}
+	}
+	return best_yaw;
 };
 
 // ================================================================
@@ -746,7 +798,17 @@ void() GJ_MiniAI =
 	// ------------------------------------------------------------
 	// STATE 1: GROUNDED WHEEL-DRIVING ROAM & APPROACH
 	// ------------------------------------------------------------
-	if (GJ_IsValidTarget (self, self.enemy))
+	if (time < self.gj_steer_t)
+	{
+		want_yaw = self.gj_steer_yaw;
+		yaw_diff = want_yaw - self.angles_y;
+		while (yaw_diff > 180) yaw_diff = yaw_diff - 360;
+		while (yaw_diff < -180) yaw_diff = yaw_diff + 360;
+		if (yaw_diff > 38) yaw_diff = 38;
+		if (yaw_diff < -38) yaw_diff = -38;
+		self.angles_y = self.angles_y + yaw_diff;
+	}
+	else if (GJ_IsValidTarget (self, self.enemy))
 	{
 		dist = vlen (self.enemy.origin - self.origin);
 		if (dist < 195)
@@ -768,10 +830,10 @@ void() GJ_MiniAI =
 			yaw_diff = yaw_diff - 360;
 		while (yaw_diff < -180)
 			yaw_diff = yaw_diff + 360;
-		if (yaw_diff > 26)
-			yaw_diff = 26;
-		if (yaw_diff < -26)
-			yaw_diff = -26;
+		if (yaw_diff > 32)
+			yaw_diff = 32;
+		if (yaw_diff < -32)
+			yaw_diff = -32;
 		self.angles_y = self.angles_y + yaw_diff;
 	}
 	else
@@ -785,29 +847,36 @@ void() GJ_MiniAI =
 	fwd_ang_y = self.angles_y;
 	makevectors (fwd_ang);
 
-	// Check for stairs (curb-hop) vs tall vertical building wall (wall-drive or steer off!)
-	traceline (self.origin + '0 0 8', self.origin + '0 0 8' + v_forward * 28, TRUE, self);
+	// Check for stairs (curb-hop) vs obstacle/wall (steer around cleanly; only climb tall open walls to reach higher enemies)
+	traceline (self.origin + '0 0 8', self.origin + '0 0 8' + v_forward * 34, TRUE, self);
 	if (trace_fraction < 0.94)
 	{
-		traceline (self.origin + '0 0 30', self.origin + '0 0 30' + v_forward * 30, TRUE, self);
+		traceline (self.origin + '0 0 30', self.origin + '0 0 30' + v_forward * 36, TRUE, self);
 		if (trace_fraction > 0.94)
 		{
 			// Low stair/curb -> smooth wheelie hop up the step!
 			if ((self.flags & FL_ONGROUND) && time >= self.gj_next_boing)
 			{
 				self.flags = self.flags - FL_ONGROUND;
-				self.velocity_z = 185;
+				self.velocity_z = 200;
 				self.gj_next_boing = time + 0.25;
 			}
 		}
-		else if (fabs (trace_plane_normal_z) < 0.28)
+		else
 		{
-			if (time >= self.gj_wall_cool)
+			local float can_climb;
+			can_climb = FALSE;
+			if (fabs (trace_plane_normal_z) < 0.28 && time >= self.gj_wall_cool && GJ_IsValidTarget (self, self.enemy) && self.enemy.origin_z > self.origin_z + 40)
 			{
-				// Drive straight up the building wall!
+				traceline (self.origin + '0 0 16', self.origin + '0 0 72', TRUE, self);
+				if (trace_fraction >= 0.95)
+					can_climb = TRUE;
+			}
+			if (can_climb)
+			{
 				self.gj_state = 2;
 				self.gj_wall_n = trace_plane_normal;
-				self.gj_climb_end = time + 3.0;
+				self.gj_climb_end = time + 2.5;
 				if (self.flags & FL_ONGROUND)
 					self.flags = self.flags - FL_ONGROUND;
 				self.velocity = ('0 0 0' - self.gj_wall_n) * 65 + '0 0 280';
@@ -815,8 +884,9 @@ void() GJ_MiniAI =
 			}
 			else
 			{
-				// Steer briskly along/away from the wall and keep wheeling!
-				self.angles_y = vectoyaw (trace_plane_normal) + crandom () * 55;
+				self.gj_steer_yaw = GJ_PickClearYaw (self, self.angles_y);
+				self.gj_steer_t = time + 0.35;
+				self.angles_y = self.gj_steer_yaw;
 				fwd_ang_y = self.angles_y;
 				makevectors (fwd_ang);
 			}
@@ -841,18 +911,22 @@ void() GJ_MiniThink =
 		GJ_MiniAI ();
 		if (self.gj_state == 4 || self.gj_state == 5)
 			return;
-		// never parked: if it has barely moved, kick off in a new direction
+		// Universal unstick recovery across roam, climb, orbit, and attack states
 		if (time >= self.gj_stuck_t)
 		{
-			if (vlen (self.origin - self.gj_stuck_org) < 40 && self.gj_state == 1)
+			if (vlen (self.origin - self.gj_stuck_org) < 28 && (self.gj_state == 1 || self.gj_state == 2 || self.gj_state == 3 || self.gj_state == 6))
 			{
-				self.angles_y = random () * 360;
-				self.velocity_z = 260;
+				if (self.gj_state == 2)
+					self.gj_state = 1;
+				self.gj_wall_cool = time + 1.5;
+				self.gj_steer_yaw = GJ_PickClearYaw (self, self.angles_y + 90 + random () * 180);
+				self.gj_steer_t = time + 0.45;
+				self.angles_y = self.gj_steer_yaw;
+				self.velocity_z = 240;
 				self.flags = self.flags - (self.flags & FL_ONGROUND);
-				self.gj_wall_cool = 0;
 			}
 			self.gj_stuck_org = self.origin;
-			self.gj_stuck_t = time + 0.6;
+			self.gj_stuck_t = time + 0.45;
 		}
 	}
 	self.think = GJ_MiniThink;

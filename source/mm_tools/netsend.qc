@@ -1,3 +1,6 @@
+#ifndef COMBATPLUS
+#define COMBATPLUS
+#endif
 /*
 ================
 THE NETSEND GUN (see netsend_defs.qc for the rules and numbers)
@@ -213,9 +216,10 @@ void(vector spot) NS_ExplodeFloppies =
 // shot to bits (th_die, self = the PC): huge explosion + retro PC gibs + 20 bouncing floppies
 void() NS_Burst =
 {
-	local vector org;
+	local vector org, n;
 
-	org = self.origin + '0 0 28';
+	n = (self.ns_norm != VEC_ORIGIN) ? self.ns_norm : '0 0 1';
+	org = self.origin + n * 28;
 	FG_Snd (self, CHAN_AUTO, "netsend/sentry_explode.wav", 1, 0.7);
 	fg_inflicting = FG_NETSEND;
 	T_RadiusDamage (self, self.owner, 75, self);
@@ -231,7 +235,7 @@ void() NS_Burst =
 	ThrowGib ("progs/netsend_sentry_gib0.md3", -90);
 	ThrowGib ("progs/netsend_sentry_gib1.md3", -90);
 	ThrowGib ("progs/netsend_sentry_gib2.md3", -90);
-	NS_ExplodeFloppies (self.origin);
+	NS_ExplodeFloppies (self.origin + n * 16);
 	NS_RemovePC (self);
 };
 
@@ -298,7 +302,7 @@ void() NS_Send =
 	}
 	self.ns_next = time + NS_SHOT_GAP;
 
-	top = self.origin + '0 0 62';		// the tip of the top rabbit ear
+	top = self.origin + ((self.ns_norm != VEC_ORIGIN) ? self.ns_norm : '0 0 1') * 56;		// top antenna along mount normal
 	trailparticles (self, particleeffectnum ("netsend_shot"), top, best.origin + '0 0 28');
 	pointparticles (particleeffectnum ("netsend_zap"), top, VEC_ORIGIN, 1);
 	FG_Snd (self, CHAN_WEAPON, "netsend/ns_beep.wav", 1, 1);
@@ -384,16 +388,42 @@ float(float cur, float want, float step) NS_Turn =
 	return cur + d;
 };
 
-// NS_Sentry (self = the grounded tripod base, self.ns_scr = the rotating Classic Retro workstation turret)
+// Cross product a x b
+vector(vector a, vector b) NS_Cross =
+{
+	local vector v;
+
+	v_x = a_y * b_z - a_z * b_y;
+	v_y = a_z * b_x - a_x * b_z;
+	v_z = a_x * b_y - a_y * b_x;
+	return v;
+};
+
+// Rotate vector v around unit axis k by angle deg (Rodrigues' formula)
+vector(vector v, vector k, float deg) NS_RotAxis =
+{
+	local float rad, c, s;
+
+	rad = deg * 0.01745329;
+	c = cos (rad);
+	s = sin (rad);
+	return v * c + NS_Cross (k, v) * s + k * ((k * v) * (1 - c));
+};
+
+// NS_Sentry (self = the sticky tripod base, self.ns_scr = the rotating Classic Retro workstation turret)
 void() NS_Sentry =
 {
 	local entity e, tur;
-	local float want, off, sw, sy;
-	local vector dir, muzzle_org;
+	local float want, off, sw, sy, want_p, dp, c_p, s_p;
+	local vector n, fwd0, flat_fwd, aim_fwd, aim_up, aim_right, dir, proj, muzzle_org, turret_org;
 
 	tur = self.ns_scr;
 	if (!tur)
 		return;
+
+	n = (self.ns_norm != VEC_ORIGIN) ? self.ns_norm : '0 0 1';
+	fwd0 = (self.ns_fwd0 != VEC_ORIGIN) ? self.ns_fwd0 : '1 0 0';
+	turret_org = self.origin + n * 32;
 
 	// looking for a target (a trace per player in range) 5 times a second is plenty; in between keep the last one while it lives
 	e = self.ns_target;
@@ -410,19 +440,46 @@ void() NS_Sentry =
 	}
 	if (e)
 	{
-		dir = e.origin + '0 0 16' - (self.origin + '0 0 32');
-		want = vectoyaw (dir);
-		tur.angles_y = NS_Turn (tur.angles_y, want, NS_TURN * 0.05);
-		off = want - tur.angles_y;
-		off = off - 360 * floor ((off + 180) / 360);
+		dir = normalize (e.origin + '0 0 16' - turret_org);
+		proj = dir - n * (dir * n);
+		if (vlen (proj) > 0.01)
+		{
+			proj = normalize (proj);
+			// Measure signed angle from fwd0 around surface normal n
+			local vector side0;
+			side0 = NS_Cross (n, fwd0);
+			want = vectoyaw ((proj * fwd0) * '1 0 0' + (proj * side0) * '0 1 0');
+			self.ns_yaw = NS_Turn (self.ns_yaw, want, NS_TURN * 0.05);
+			off = want - self.ns_yaw;
+			off = off - 360 * floor ((off + 180) / 360);
+		}
+		else
+		{
+			off = 0;
+		}
+		// Elevation pitch relative to the surface tangent plane (-80..+80 deg)
+		dp = dir * n;
+		if (dp > 0.98) dp = 0.98;
+		if (dp < -0.98) dp = -0.98;
+		want_p = vectoyaw ('1 0 0' * sqrt (max (0.0001, 1 - dp * dp)) + '0 1 0' * dp);
+		if (want_p > 180) want_p = want_p - 360;
+		self.ns_pitch = self.ns_pitch + bound (-NS_TURN * 0.05, want_p - self.ns_pitch, NS_TURN * 0.05);
+
+		flat_fwd = normalize (NS_RotAxis (fwd0, n, self.ns_yaw));
+		c_p = cos (self.ns_pitch * 0.01745329);
+		s_p = sin (self.ns_pitch * 0.01745329);
+		aim_fwd = normalize (flat_fwd * c_p + n * s_p);
+		aim_up = normalize (n * c_p - flat_fwd * s_p);
+		aim_right = normalize (NS_Cross (aim_fwd, aim_up));
+		tur.angles = vectoangles2 (aim_fwd, aim_up);
+
 		if (off < NS_AIM && off > 0 - NS_AIM && time >= self.ns_laser_t)
 		{
-			makevectors (tur.angles);
 			sy = 12.6;
 			if (self.ns_muzzle)
 				sy = -12.6;
 			self.ns_muzzle = 1 - self.ns_muzzle;
-			muzzle_org = self.origin + v_forward * 21 + v_right * sy + '0 0 31';
+			muzzle_org = self.origin + n * 31 + aim_fwd * 21 + aim_right * sy;
 			dir = normalize (e.origin + '0 0 16' - muzzle_org);
 			dir = normalize (dir + (random () - 0.5) * '0.055 0 0' + (random () - 0.5) * '0 0.055 0' + (random () - 0.5) * '0 0 0.025');
 			NS_FloppyShot (muzzle_org, dir);
@@ -434,7 +491,14 @@ void() NS_Sentry =
 		return;
 	}
 	sw = sin (time * NS_SCAN_RATE);
-	tur.angles_y = NS_Turn (tur.angles_y, self.ns_yaw0 + sw * NS_SCAN_ARC, NS_TURN * 0.025);
+	self.ns_yaw = NS_Turn (self.ns_yaw, sw * NS_SCAN_ARC, NS_TURN * 0.025);
+	self.ns_pitch = self.ns_pitch + bound (-NS_TURN * 0.025, 0 - self.ns_pitch, NS_TURN * 0.025);
+	flat_fwd = normalize (NS_RotAxis (fwd0, n, self.ns_yaw));
+	c_p = cos (self.ns_pitch * 0.01745329);
+	s_p = sin (self.ns_pitch * 0.01745329);
+	aim_fwd = normalize (flat_fwd * c_p + n * s_p);
+	aim_up = normalize (n * c_p - flat_fwd * s_p);
+	tur.angles = vectoangles2 (aim_fwd, aim_up);
 };
 
 // Keep the rotating turret anchored at the base origin (base stays planted while turret swivels)
@@ -466,7 +530,9 @@ void() NS_Think =
 	if (self.fg_born > 0 && time - self.fg_born > NS_LIFE)
 	{
 		// the battery ran out: a quiet pop, not the shot-down blast (that hurt its owner standing on it, 2026-11-26b)
-		pointparticles (particleeffectnum ("netsend_pop"), self.origin + '0 0 30', VEC_ORIGIN, 1);
+		local vector n_die;
+		n_die = (self.ns_norm != VEC_ORIGIN) ? self.ns_norm : '0 0 1';
+		pointparticles (particleeffectnum ("netsend_pop"), self.origin + n_die * 30, VEC_ORIGIN, 1);
 		FG_Snd (self, CHAN_AUTO, "weapons/goopop.wav", 0.7, 1);
 		NS_RemovePC (self);
 		return;
@@ -487,13 +553,15 @@ void() NS_Think =
 			tskin = 2;		// static warm-up
 		if (age >= 1.0)
 		{
+			local vector n_zap;
+			n_zap = (self.ns_norm != VEC_ORIGIN) ? self.ns_norm : '0 0 1';
 			self.ns_state = 4;
 			self.ns_t = time;
 			self.ns_next = time + 0.5;
 			self.ns_zap_t = time + 0.15;
 			if (!self.ns_arc)
 				NS_ArcOn ();
-			pointparticles (particleeffectnum ("netsend_zap"), self.origin + '0 0 38', VEC_ORIGIN, 1);
+			pointparticles (particleeffectnum ("netsend_zap"), self.origin + n_zap * 38, VEC_ORIGIN, 1);
 		}
 	}
 	else if (self.ns_state == 4)
@@ -526,7 +594,9 @@ void() NS_Think =
 		}
 		if (time >= self.ns_zap_t)
 		{
-			pointparticles (particleeffectnum ("netsend_zap"), self.origin + '0 0 36', VEC_ORIGIN, 1);
+			local vector n_zap2;
+			n_zap2 = (self.ns_norm != VEC_ORIGIN) ? self.ns_norm : '0 0 1';
+			pointparticles (particleeffectnum ("netsend_zap"), self.origin + n_zap2 * 36, VEC_ORIGIN, 1);
 			if (self.ns_shot_t > 0 && time - self.ns_shot_t < 0.25)
 				self.ns_zap_t = time + 0.18;
 			else
@@ -553,9 +623,12 @@ void() NS_Think =
 	}
 };
 
-// the disk lies on the floor at 'spot': unfolds into the Classic Retro Style disc sentry gun
-void(vector spot) NS_Stick =
+// the disk sticks to ANY world surface at 'spot' with normal 'n' (floor, wall, slope, or ceiling):
+// unfolds into the 360-degree Sticky Classic Retro Style disc sentry gun
+void(vector spot, vector n) NS_Stick =
 {
+	local vector base_fwd, fwd, bmin, bmax;
+
 	if (self.owner.classname != "player")
 	{
 		remove (self);
@@ -563,6 +636,20 @@ void(vector spot) NS_Stick =
 	}
 	if (NS_Count (self.owner) >= NS_MAX_PCS)
 		NS_MakeRoom (self.owner);
+	n = normalize (n);
+	if (n == VEC_ORIGIN)
+		n = '0 0 1';
+
+	makevectors (self.owner.v_angle);
+	base_fwd = '0 0 0' - v_forward;		// prefer facing back toward the thrower / out into the room
+	fwd = base_fwd - n * (base_fwd * n);
+	if (vlen (fwd) < 0.05)
+	{
+		base_fwd = (fabs (n_z) < 0.9) ? '0 0 1' : '1 0 0';
+		fwd = base_fwd - n * (base_fwd * n);
+	}
+	fwd = normalize (fwd);
+
 	self.fg_born = time;
 	self.classname = "netsend_pc";
 	self.pc_kind = PC_KIND_NONE;		// no longer a projectile: one enemy bullet used to "pop" it and steal it (audit 2026-11-26)
@@ -574,18 +661,34 @@ void(vector spot) NS_Stick =
 	self.nextthink = time + 0.05;
 	self.ns_state = 2;
 	self.ns_t = time;
+	self.ns_norm = n;
+	self.ns_fwd0 = fwd;
+	self.ns_yaw = 0;
+	self.ns_pitch = 0;
+
 	setmodel (self, "progs/netsend_sentry_base.md3");
-	setsize (self, '-14 -14 0', '14 14 38');		// low enough to JUMP onto (a jump is 45): solid like the TF sentry, review 2026-11-01
-	setorigin (self, spot);
-	self.angles = '0 0 0';
-	self.angles_y = self.owner.v_angle_y + 180;		// its front (+X) looks back at whoever threw it
-	self.ns_yaw0 = self.angles_y;					// the middle of its sweep
+	// Orient axis-aligned collision hull out along the surface normal so wall/ceiling sentries are properly solid & shootable
+	bmin = '-14 -14 -14';
+	bmax = '14 14 14';
+	if (n_z > 0.7)		{ bmin_z = 0; bmax_z = 38; }
+	else if (n_z < -0.7) { bmin_z = -38; bmax_z = 0; }
+	else
+	{
+		if (n_x > 0.25) bmin_x = 0; if (n_x > 0.25) bmax_x = 38;
+		if (n_x < -0.25) bmin_x = -38; if (n_x < -0.25) bmax_x = 0;
+		if (n_y > 0.25) bmin_y = 0; if (n_y > 0.25) bmax_y = 38;
+		if (n_y < -0.25) bmin_y = -38; if (n_y < -0.25) bmax_y = 0;
+	}
+	setsize (self, bmin, bmax);
+	setorigin (self, spot + n * 1);
+	self.angles = vectoangles2 (fwd, n);
+	self.ns_yaw0 = self.angles_y;
 	self.solid = SOLID_BBOX;
 	self.takedamage = DAMAGE_AIM;
 	self.health = NS_HEALTH;
 	self.team = self.owner.team;		// teammates' stray shots no longer destroy it (T_Damage's team check)
 	self.th_die = NS_Die;
-	self.view_ofs = '0 0 50';		// where it looks from, for visible ()
+	self.view_ofs = n * 38;				// where it looks from along the surface normal, for visible ()
 	self.frame = 0;
 	self.skin = 0;
 
@@ -599,7 +702,7 @@ void(vector spot) NS_Stick =
 	setmodel (self.ns_scr, "progs/netsend_sentry_turret.md3");
 	NS_ScreenSync ();
 
-	pointparticles (particleeffectnum ("netsend_pop"), spot + '0 0 8', VEC_ORIGIN, 1);
+	pointparticles (particleeffectnum ("netsend_pop"), spot + n * 8, VEC_ORIGIN, 1);
 	self.ns_spott = time + 2.6;		// let the AOL dial-up deploy handshake finish before target klaxon
 	FG_Snd (self, CHAN_AUTO, "netsend/sentry_deploy.wav", 1, ATTN_NORM);
 };
@@ -620,8 +723,7 @@ void() NS_DiskThink =
 	}
 };
 
-// the disk hit something. Only the world takes it: a monster, a player or a door bounces it (the engine does that).
-// A floor is where it sticks; a wall or a ceiling is just another bounce
+// the disk hit something. Only the world takes it: sticks immediately to any floor, wall, or ceiling!
 void() NS_DiskTouch =
 {
 	local vector v, n, spot;
@@ -640,12 +742,17 @@ void() NS_DiskTouch =
 		return;
 	}
 	v = normalize (self.velocity);
-	traceline (self.origin - v * 8, self.origin + v * 24, TRUE, self);
+	if (v == VEC_ORIGIN)
+		v = '0 0 -1';
+	traceline (self.origin - v * 8, self.origin + v * 28, TRUE, self);
 	n = trace_plane_normal;
 	spot = trace_endpos;
-	if (trace_fraction == 1 || n_z < 0.7)
-		return;
-	NS_Stick (spot);
+	if (trace_fraction == 1 || n == VEC_ORIGIN)
+	{
+		n = '0 0 0' - v;
+		spot = self.origin;
+	}
+	NS_Stick (spot, n);
 };
 
 // sv_cheats test: impulse 80 stands a PC on the floor 70 units ahead of you, facing you (no throw needed); called from Jetpack_Frame
@@ -663,7 +770,7 @@ void() NS_Test =
 	d.classname = "netsend_disk";
 	me = self;
 	self = d;
-	NS_Stick (trace_endpos);
+	NS_Stick (trace_endpos, (trace_plane_normal != VEC_ORIGIN) ? trace_plane_normal : '0 0 1');
 	self = me;
 };
 
@@ -674,6 +781,7 @@ void() NS_Throw =
 	local vector m;
 
 	makevectors (self.v_angle);
+	TW_TriggerSequence ();
 	d = spawn ();
 	d.owner = self;
 	d.classname = "netsend_disk";

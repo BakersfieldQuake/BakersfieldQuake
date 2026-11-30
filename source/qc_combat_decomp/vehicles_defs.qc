@@ -231,3 +231,5 @@ void() misc_gokart_3;
 void() misc_gokart_4;
 void() misc_gokart_5;
 void() misc_gokart_6;
+float	gk_map_spawned;
+void() GK_MapSpawn;

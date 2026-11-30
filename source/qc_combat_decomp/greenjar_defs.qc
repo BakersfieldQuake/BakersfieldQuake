@@ -63,6 +63,8 @@ float	GJ_ORBITS_BEFORE_ATK	= 600;		// ~1.67 comical orbit laps around victim BEF
 .float	gj_ai_t;			// next AI tick (20 Hz)
 .float	gj_stuck_t;			// next "has it moved?" check
 .vector	gj_stuck_org;		// where it was at the last check
+.float	gj_steer_yaw;		// temporary obstacle-avoidance steering yaw
+.float	gj_steer_t;			// hold obstacle-avoidance yaw until this time
 
 void() GreenJar_Precache;
 void() GJ_Press;

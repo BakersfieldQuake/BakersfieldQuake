@@ -9,12 +9,12 @@ exec hook.cfg
 // mod defaults and clean modern binds/settings for a brand new player. AFTER q15_config_coop.cfg so the mod's own values
 // win over Combat+'s (it set r_coronas 0.4 and enforcer_defender_prox 1 over ours); still before config.cfg.
 exec default.cfg
-loadfont menu engine/fonts/Roboto-Medium.ttf 8 12 16 24 32
+loadfont menu fonts/menu_droid.ttf 10 12 14 16 18 20 24 32 48
 
 // client look/feel defaults (also before config.cfg, so the player's own choices win)
 sbar_alpha_bg "0"
 cl_decals "1"
-cl_decals_max "1024"
+cl_decals_max "1250"
 cl_decals_time "60"
 cl_decals_fadetime "15"
 cl_decals_models "0"
@@ -127,7 +127,8 @@ alias bm_up_22 "exec bm_up_23.cfg; bm_up_23"
 alias bm_up_23 "exec bm_up_24.cfg; bm_up_24"
 alias bm_up_24 "exec bm_up_25.cfg; bm_up_25"
 alias bm_up_25 "exec bm_up_26.cfg; bm_up_26"
-alias bm_up_26 "seta bm_defver 26"
+alias bm_up_26 "exec bm_up_27.cfg; bm_up_27"
+alias bm_up_27 "seta bm_defver 27"
 bm_up_$bm_defver
 
 // Always start in FPS bindmap 0, and re-apply user vehicle_binds.cfg if present (survives bm_binds.cfg unbindall)

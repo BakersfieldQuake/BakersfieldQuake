@@ -214,6 +214,37 @@ void() CSQC_Init =
 	precache_pic("gfx/inv2_rlaunch");
 	precache_pic("gfx/inv2_srlaunch");
 	precache_pic("gfx/inv2_lightng");
+	precache_pic("gfx/sb_armor1");
+	precache_pic("gfx/sb_armor2");
+	precache_pic("gfx/sb_armor3");
+	precache_pic("gfx/face1");
+	precache_pic("gfx/face2");
+	precache_pic("gfx/face3");
+	precache_pic("gfx/face4");
+	precache_pic("gfx/face5");
+	precache_pic("gfx/face_quad");
+	precache_pic("gfx/face_invis");
+	precache_pic("gfx/face_invul1");
+	precache_pic("gfx/num_0");
+	precache_pic("gfx/num_1");
+	precache_pic("gfx/num_2");
+	precache_pic("gfx/num_3");
+	precache_pic("gfx/num_4");
+	precache_pic("gfx/num_5");
+	precache_pic("gfx/num_6");
+	precache_pic("gfx/num_7");
+	precache_pic("gfx/num_8");
+	precache_pic("gfx/num_9");
+	precache_pic("gfx/anum_0");
+	precache_pic("gfx/anum_1");
+	precache_pic("gfx/anum_2");
+	precache_pic("gfx/anum_3");
+	precache_pic("gfx/anum_4");
+	precache_pic("gfx/anum_5");
+	precache_pic("gfx/anum_6");
+	precache_pic("gfx/anum_7");
+	precache_pic("gfx/anum_8");
+	precache_pic("gfx/anum_9");
 	precache_sound("misc/menu1.wav");
 	precache_sound("misc/menu2.wav");
 	precache_sound("misc/menu3.wav");
@@ -506,10 +537,7 @@ void(float w, float h) CSQC_UpdateView =
 				setproperty(VF_DRAWCROSSHAIR, FALSE);
 			else
 				setproperty(VF_DRAWCROSSHAIR, TRUE);
-			if (hud_style >= 1 && hud_style <= 4)
-				setproperty(VF_DRAWENGINESBAR, FALSE);
-			else
-				setproperty(VF_DRAWENGINESBAR, TRUE);
+			setproperty(VF_DRAWENGINESBAR, FALSE);		// CSQC draws all HUD styles (style 0 shows simplified Health + Armor only)
 		}
 	}
 	else

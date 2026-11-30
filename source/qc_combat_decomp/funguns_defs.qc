@@ -131,7 +131,7 @@ float	BN_ZOOM_START	= 5;
 // ammo: max, seconds per round recharged
 float	FG_DOB_MAX		= 1;	float	FG_DOB_REGEN	= 12;
 float	FG_PONG_MAX		= 2;	float	FG_PONG_REGEN	= 10;	// two Jars o' Green Guys; 10 s per jar recharge (greenjar.qc)
-float	FG_PICKLE_MAX	= 3;	float	FG_PICKLE_REGEN	= 4;
+float	FG_PICKLE_MAX	= 6;	float	FG_PICKLE_REGEN	= 3;
 float	FG_DOOKIE_MAX	= 3;	float	FG_DOOKIE_REGEN	= 6;	// three canisters; 6 s reload (dookie.qc)
 float	FG_WCANNON_MAX	= 1;	float	FG_WCANNON_REGEN	= 12;	// one Wheelman, 12 s to reload the next (wcannon_defs.qc)
 float	FG_M4_MAX	= 30;	float	FG_M4_REGEN	= 0.2;	// the M4's magazine; REGEN is only used with bm_reload 0 (m4_defs.qc)

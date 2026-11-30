@@ -788,7 +788,7 @@ void(entity shooter, entity targ, vector hit_org) Cyrax_Capture =
 	shooter.cy_pull_snd_t = time + 0.05;
 	shooter.cy_catch_t = time;
 	shooter.cy_tether_t = 0;
-	shooter.cy_click_ready = !shooter.button0;
+	shooter.cy_click_ready = TRUE;		// allow holding +attack through capture to swing the hammer immediately
 	shooter.cy_st_flash = shooter.cy_st_flash + 1;
 	shooter.cy_st_kind = kind;
 	shooter.cy_st_dist = floor (vlen (targ.origin - shooter.origin));
@@ -1030,8 +1030,8 @@ void(entity p, float weak) Cyrax_FireNet =
 	net.solid = SOLID_BBOX;
 	net.effects = EF_FULLBRIGHT;
 	setmodel (net, "progs/cyrax_net.md3");
-	// Small world hull: the big net model is only the visual; people are caught by proximity.
-	setsize (net, '-6 -6 -6', '6 6 6');
+	// Rocket-style point hull so hallway corners/walls don't snag it; targets are caught by proximity.
+	setsize (net, '0 0 0', '0 0 0');
 	setorigin (net, muz);
 	if (weak)
 	{
@@ -1475,6 +1475,12 @@ void() Cyrax_BonkFrame =
 			self.cy_bonk_phase = 0;
 			self.hm_ready = time + 0.12;
 			self.attack_finished = time + 0.12;
+			// Auto-switch straight back to the Triple-Barreled Chaingun (slot 4) after the hammer hit
+			if (self.items & IT_NAILGUN)
+			{
+				self.weapon = IT_NAILGUN;
+				W_SetCurrentAmmo ();
+			}
 		}
 	}
 };
