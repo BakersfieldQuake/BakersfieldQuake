@@ -1373,6 +1373,13 @@ jobs:
                       "progs/gib_id1_arm_r.mdl",
                       "progs/gib_id1_leg_l.mdl",
                       "progs/gib_id1_leg_r.mdl",
+                      "progs/gib_id1_torso.mdl",
+                      "progs/gib_id1_upper.mdl",
+                      "progs/gib_id1_pelvis_legs.mdl",
+                      "progs/gib_id1_half_l.mdl",
+                      "progs/gib_id1_half_r.mdl",
+                      "progs/gib_id1_head_half_l.mdl",
+                      "progs/gib_id1_head_half_r.mdl",
                   ):
                       if req not in pdnames:
                           errors.append(f"zz_player_deaths.pk3 lacks {req}")

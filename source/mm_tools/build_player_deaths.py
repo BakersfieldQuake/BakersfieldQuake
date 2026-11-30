@@ -47,6 +47,11 @@ DEFAULT_PICKS = {
     "head_off": "head_off_a",
     "backflip": "backflip_a",
     "spasm": "spasm_a",
+    "scream_fall": "scream_fall_a",
+    "cartwheel": "cartwheel_a",
+    "backflip_die": "backflip_die_a",
+    "waist_split": "waist_split_a",
+    "head_arm_rip": "head_arm_rip_a",
 }
 
 
@@ -299,114 +304,524 @@ def load_id1_head_gib():
     }
 
 
-def _find_blood_palette_index(pal_bytes):
-    """Find a rich dark crimson index (<224 non-fullbright) in Quake palette for stump caps."""
+GORE_PATCH_X = 120
+GORE_PATCH_Y = 120
+GORE_PATCH_SIZE = 32
+GORE_CENTER_U = GORE_PATCH_X + 16
+GORE_CENTER_V = GORE_PATCH_Y + 16
+GORE_RADIUS_PX = 12.0
+
+
+def _closest_quake_pal_idx(pal_bytes, rgb):
+    """Find closest non-fullbright (<224) Quake palette index for an (r,g,b) color."""
     best_i, best_d = 70, 1e18
-    target = (110, 10, 10)
+    tr, tg, tb = rgb
     for i in range(224):
         r, g, b = pal_bytes[3 * i], pal_bytes[3 * i + 1], pal_bytes[3 * i + 2]
-        d = (r - target[0]) ** 2 + (g - target[1]) ** 2 + (b - target[2]) ** 2
+        d = (r - tr) ** 2 + (g - tg) ** 2 + (b - tb) ** 2
         if d < best_d:
             best_d, best_i = d, i
     return best_i
+
+
+def _paint_gore_skin(mdl_info):
+    """Paint a deterministic 32x32 crimson/muscle/bone cross-section gore patch onto unused skin space."""
+    sw, sh = mdl_info["sw"], mdl_info["sh"]
+    pal = mdl_info["pal"]
+    gib_skin_arr = np.frombuffer(mdl_info["skin_idx"], dtype=np.uint8).reshape(sh, sw).copy()
+
+    # Deterministic Quake palette shades for flesh, muscle, and exposed bone/marrow
+    idx_outer = _closest_quake_pal_idx(pal, (78, 8, 8))
+    idx_dark_red = _closest_quake_pal_idx(pal, (112, 14, 12))
+    idx_muscle = _closest_quake_pal_idx(pal, (158, 28, 22))
+    idx_artery = _closest_quake_pal_idx(pal, (188, 36, 26))
+    idx_bone = _closest_quake_pal_idx(pal, (214, 194, 168))
+    idx_marrow = _closest_quake_pal_idx(pal, (104, 14, 14))
+
+    gib_skin_arr[0:8, 0:8] = idx_dark_red
+    for dy in range(GORE_PATCH_SIZE):
+        for dx in range(GORE_PATCH_SIZE):
+            nx = (dx - 15.5) / 14.0
+            ny = (dy - 15.5) / 14.0
+            r = math.sqrt(nx * nx + ny * ny)
+            ang = math.atan2(ny, nx)
+            ripple = 0.08 * math.sin(ang * 5.0 + r * 6.0) + 0.05 * math.cos(dx * 0.9 - dy * 0.7)
+            rr = r + ripple
+            if rr <= 0.16:
+                c = idx_marrow
+            elif rr <= 0.32:
+                c = idx_bone
+            elif rr <= 0.56:
+                c = idx_artery if (int(dx * 3 + dy * 5) % 5 == 0) else idx_muscle
+            elif rr <= 0.82:
+                c = idx_dark_red if (int(dx + dy * 2) % 3 != 0) else idx_muscle
+            else:
+                c = idx_outer
+            gib_skin_arr[GORE_PATCH_Y + dy, GORE_PATCH_X + dx] = c
+
+    im_p = Image.frombytes("P", (sw, sh), gib_skin_arr.tobytes())
+    im_p.putpalette(pal)
+    gib_skin_rgb = _dilate_rgb(np.array(im_p.convert("RGB"), dtype=np.uint8))
+    return gib_skin_arr, gib_skin_rgb
+
+
+def _pack_static_gib_mdl(gib_name, title, desc, category, pts, tris, st_list, gib_skin_arr, gib_skin_rgb, sw, sh, anorms):
+    """Center a static mesh around its CoM and pack it as a reproducible 1-frame IDPO v6 .mdl + WebGL dict."""
+    com = gd._avg(pts)
+    local_pts = [_vsub(p, com) for p in pts]
+
+    xs = [p[0] for p in local_pts]
+    ys = [p[1] for p in local_pts]
+    zs = [p[2] for p in local_pts]
+    mins = (min(xs) - 0.5, min(ys) - 0.5, min(zs) - 0.5)
+    maxs = (max(xs) + 0.5, max(ys) + 0.5, max(zs) + 0.5)
+    sc = tuple(max((maxs[k] - mins[k]) / 255.0, 1e-4) for k in range(3))
+    tr = mins
+
+    rad = max(math.sqrt(p[0] ** 2 + p[1] ** 2 + p[2] ** 2) for p in local_pts)
+    hdr = struct.pack(
+        "<4si3f3ff3f8if",
+        b"IDPO", 6,
+        sc[0], sc[1], sc[2],
+        tr[0], tr[1], tr[2],
+        rad,
+        0.0, 0.0, 0.0,
+        1, sw, sh, len(local_pts), len(tris), 1,
+        0, 0, 0.0,
+    )
+    skin_blob = struct.pack("<i", 0) + gib_skin_arr.tobytes()
+    st_blob = b"".join(struct.pack("<3i", *s) for s in st_list)
+    tri_blob = b"".join(struct.pack("<4i", *t) for t in tris)
+    fr_blob = _pack_mdl_frame("gib1", local_pts, tris, sc, tr, anorms)
+    raw_mdl = hdr + skin_blob + st_blob + tri_blob + fr_blob
+
+    return {
+        "name": gib_name,
+        "title": title,
+        "desc": desc,
+        "category": category,
+        "path": f"progs/{gib_name}.mdl",
+        "raw": raw_mdl,
+        "verts": local_pts,
+        "tris": tris,
+        "st": st_list,
+        "sw": sw,
+        "sh": sh,
+        "skin_rgb": gib_skin_rgb,
+    }
+
+
+def _unroll_body_mesh(verts_pose, body_tris, st_all, sw, sh, keep_fn=None):
+    """Unroll MDL onseam UVs into clean single-UV vertices (onseam=0, facesfront=0) for optional subset."""
+    vmap = {}
+    out_pts = []
+    out_st = []
+    out_tris = []
+
+    def add_v(orig_vi, s_eff, t_val):
+        key = (orig_vi, s_eff, t_val)
+        if key not in vmap:
+            vmap[key] = len(out_pts)
+            out_pts.append(verts_pose[orig_vi])
+            out_st.append((0, max(0, min(sw - 1, int(round(s_eff)))), max(0, min(sh - 1, int(round(t_val))))))
+        return vmap[key]
+
+    for ff, a, b, c in body_tris:
+        if keep_fn is not None and not keep_fn(a, b, c):
+            continue
+        idxs = []
+        for v in (a, b, c):
+            onseam, s, t = st_all[v]
+            s_eff = s + (sw // 2 if (onseam and ff == 0) else 0)
+            idxs.append(add_v(v, s_eff, t))
+        out_tris.append((0, idxs[0], idxs[1], idxs[2]))
+    return out_pts, out_st, out_tris
+
+
+def _find_geometric_open_edges(pts, tris):
+    """Find directed boundary edges (u, w) whose reverse 3D segment (pos_w, pos_u) is absent (ignores UV seams)."""
+    def pk(vi):
+        p = pts[vi]
+        return (round(p[0], 3), round(p[1], 3), round(p[2], 3))
+
+    dir_set = set()
+    all_edges = []
+    for _, a, b, c in tris:
+        for u, w in ((a, b), (b, c), (c, a)):
+            pu, pw = pk(u), pk(w)
+            if pu == pw:
+                continue
+            dir_set.add((pu, pw))
+            all_edges.append((u, w, pu, pw))
+
+    return [(u, w) for (u, w, pu, pw) in all_edges if (pw, pu) not in dir_set]
+
+
+def _cap_open_loops(pts, st_list, tris, open_edges, expected_outward_fn, bone_core=True):
+    """Group open boundary edges into loops (matching by 3D position across UV seams) and close with gore."""
+    if not open_edges:
+        return pts, st_list, tris
+
+    def pk(vi):
+        p = pts[vi]
+        return (round(p[0], 3), round(p[1], 3), round(p[2], 3))
+
+    out_pts = list(pts)
+    out_st = list(st_list)
+    out_tris = list(tris)
+
+    next_map = {}
+    for u, w in open_edges:
+        next_map.setdefault(pk(u), []).append((u, w))
+
+    used_edges = set()
+    loops = []
+    for u, w in open_edges:
+        if (u, w) in used_edges:
+            continue
+        loop = [(u, w)]
+        used_edges.add((u, w))
+        start_pk = pk(u)
+        cur_pk = pk(w)
+        for _ in range(len(open_edges) + 2):
+            cands = [ew for ew in next_map.get(cur_pk, []) if ew not in used_edges]
+            if not cands:
+                break
+            nu, nw = cands[0]
+            used_edges.add((nu, nw))
+            loop.append((nu, nw))
+            cur_pk = pk(nw)
+            if cur_pk == start_pk:
+                break
+        loops.append(loop)
+
+    r_uv = GORE_RADIUS_PX if bone_core else 5.5
+    for loop in loops:
+        lverts = []
+        seen_v = set()
+        for u, w in loop:
+            for x in (u, w):
+                if x not in seen_v:
+                    seen_v.add(x)
+                    lverts.append(x)
+        if len(lverts) < 3:
+            continue
+
+        ctr = gd._avg([out_pts[vi] for vi in lverts])
+        out_n = _vnorm(expected_outward_fn(ctr, lverts))
+
+        # Orthonormal basis on the cut plane for mapping loop vertices onto the 32x32 gore patch
+        ref = (1.0, 0.0, 0.0) if abs(out_n[0]) < 0.8 else (0.0, 1.0, 0.0)
+        b1 = _vnorm(_vcross(out_n, ref))
+        b2 = _vnorm(_vcross(out_n, b1))
+
+        # Subtle outward/inward recess so cap reads organically without Z-fighting
+        cap_ctr = _vadd(ctr, _vmul(out_n, 0.25))
+        cap_ctr_idx = len(out_pts)
+        out_pts.append(cap_ctr)
+        out_st.append((0, GORE_CENTER_U, GORE_CENTER_V))
+
+        max_rad = max(1e-4, max(math.sqrt(sum((out_pts[vi][k] - ctr[k]) ** 2 for k in range(3))) for vi in lverts))
+        ring_remap = {}
+        for vi in lverts:
+            dvec = _vsub(out_pts[vi], ctr)
+            px = (dvec[0] * b1[0] + dvec[1] * b1[1] + dvec[2] * b1[2]) / max_rad
+            py = (dvec[0] * b2[0] + dvec[1] * b2[1] + dvec[2] * b2[2]) / max_rad
+            su = int(round(GORE_CENTER_U + px * r_uv))
+            sv = int(round(GORE_CENTER_V + py * r_uv))
+            ring_remap[vi] = len(out_pts)
+            out_pts.append(out_pts[vi])
+            out_st.append((0, su, sv))
+
+        for u, w in loop:
+            ru, rw = ring_remap[u], ring_remap[w]
+            p0, p1, p2 = out_pts[rw], out_pts[ru], out_pts[cap_ctr_idx]
+            # Quake MDL front face normal is -cross(p1-p0, p2-p0)
+            fn = _vmul(_vcross(_vsub(p1, p0), _vsub(p2, p0)), -1.0)
+            if fn[0] * out_n[0] + fn[1] * out_n[1] + fn[2] * out_n[2] >= 0.0:
+                out_tris.append((0, rw, ru, cap_ctr_idx))
+            else:
+                out_tris.append((0, ru, rw, cap_ctr_idx))
+
+    return out_pts, out_st, out_tris
+
+
+def _clip_mesh_by_plane(pts, st_list, tris, normal, d):
+    """Clip a clean unrolled mesh to the half-space dot(p, normal) >= d, capping the cut plane with gore."""
+    n = _vnorm(normal)
+    sd = [p[0] * n[0] + p[1] * n[1] + p[2] * n[2] - d for p in pts]
+
+    out_pts = []
+    out_st = []
+    v_remap = {}
+    cut_cache = {}
+    out_tris = []
+    cut_edges = []
+
+    def copy_v(vi):
+        if vi not in v_remap:
+            v_remap[vi] = len(out_pts)
+            out_pts.append(pts[vi])
+            out_st.append(st_list[vi])
+        return v_remap[vi]
+
+    def interp_v(u, v):
+        key = (u, v) if u < v else (v, u)
+        if key not in cut_cache:
+            du, dv = sd[u], sd[v]
+            t = du / (du - dv) if abs(du - dv) > 1e-8 else 0.5
+            t = max(0.0, min(1.0, t))
+            pu, pv = pts[u], pts[v]
+            ip = (pu[0] + (pv[0] - pu[0]) * t, pu[1] + (pv[1] - pu[1]) * t, pu[2] + (pv[2] - pu[2]) * t)
+            _, su, tu = st_list[u]
+            _, sv, tv = st_list[v]
+            ist = (0, int(round(su + (sv - su) * t)), int(round(tu + (tv - tu) * t)))
+            cut_cache[key] = len(out_pts)
+            out_pts.append(ip)
+            out_st.append(ist)
+        return cut_cache[key]
+
+    eps = 1e-4
+    for _, a, b, c in tris:
+        ins = [sd[a] >= -eps, sd[b] >= -eps, sd[c] >= -eps]
+        cnt = sum(ins)
+        if cnt == 0:
+            continue
+        if cnt == 3:
+            out_tris.append((0, copy_v(a), copy_v(b), copy_v(c)))
+            continue
+
+        # Rotate triangle so kept vertices come first cleanly
+        verts_tri = [a, b, c]
+        if cnt == 1:
+            k = ins.index(True)
+            v0, v1, v2 = verts_tri[k], verts_tri[(k + 1) % 3], verts_tri[(k + 2) % 3]
+            i0 = copy_v(v0)
+            i1 = interp_v(v0, v1)
+            i2 = interp_v(v0, v2)
+            out_tris.append((0, i0, i1, i2))
+            cut_edges.append((i1, i2))
+        else:
+            k = ins.index(False)
+            v_out = verts_tri[k]
+            v1 = verts_tri[(k + 1) % 3]
+            v2 = verts_tri[(k + 2) % 3]
+            i1 = copy_v(v1)
+            i2 = copy_v(v2)
+            c1 = interp_v(v1, v_out)
+            c2 = interp_v(v2, v_out)
+            out_tris.append((0, i1, i2, c2))
+            out_tris.append((0, i1, c2, c1))
+            cut_edges.append((c2, c1))
+
+    out_pts, out_st, out_tris = _cap_open_loops(
+        out_pts, out_st, out_tris, cut_edges,
+        lambda _ctr, _lv: _vmul(n, -1.0),
+        bone_core=True,
+    )
+    return out_pts, out_st, out_tris
 
 
 def build_classic_limb_gibs(mdl_info, anorms, bakersfield_pk3=BAKER_PK3):
     """Build 4 classic-skinned severed limb .mdl binaries & WebGL geometry from id1/player.mdl."""
     sw, sh = mdl_info["sw"], mdl_info["sh"]
     st_all = mdl_info["st"]
-    tris_all = mdl_info["tris"]
     _, v17 = mdl_info["get_frame"](17)
-    _, _, _, body, _, _ = gd._parse_id1_body(bakersfield_pk3=bakersfield_pk3)
+    _, _, _, body, body_tris, _ = gd._parse_id1_body(bakersfield_pk3=bakersfield_pk3)
     part_of = {vi: gd._classify_vert(vi, st_all, sw, sh)[0] for vi in body}
-
-    # Paint a 6x6 blood patch at top-left corner (0..6, 0..6) of a copy of skin_idx for stump caps
-    blood_idx = _find_blood_palette_index(mdl_info["pal"])
-    gib_skin_arr = np.frombuffer(mdl_info["skin_idx"], dtype=np.uint8).reshape(sh, sw).copy()
-    gib_skin_arr[0:8, 0:8] = blood_idx
-    im_p = Image.frombytes("P", (sw, sh), gib_skin_arr.tobytes())
-    im_p.putpalette(mdl_info["pal"])
-    gib_skin_rgb = _dilate_rgb(np.array(im_p.convert("RGB"), dtype=np.uint8))
+    gib_skin_arr, gib_skin_rgb = _paint_gore_skin(mdl_info)
 
     gibs = {}
     name_map = {
-        "l_arm": "gib_id1_arm_l",
-        "r_arm": "gib_id1_arm_r",
-        "l_leg": "gib_id1_leg_l",
-        "r_leg": "gib_id1_leg_r",
+        "l_arm": ("gib_id1_arm_l", "Left Arm (Existing)", "Severed Ranger left arm & gauntleted hand with bloody shoulder stump."),
+        "r_arm": ("gib_id1_arm_r", "Right Arm (Existing)", "Severed Ranger right arm & gauntleted hand with bloody shoulder stump."),
+        "l_leg": ("gib_id1_leg_l", "Left Leg (Existing)", "Severed Ranger left leg & combat boot with bloody hip stump."),
+        "r_leg": ("gib_id1_leg_r", "Right Leg (Existing)", "Severed Ranger right leg & combat boot with bloody hip stump."),
     }
 
-    for part_key, gib_name in name_map.items():
-        pverts = sorted(vi for vi in body if part_of[vi] == part_key)
-        pset = set(pverts)
-        # Triangles purely inside this limb
-        ptris = [t for t in tris_all if t[1] in pset and t[2] in pset and t[3] in pset]
-        # Border vertices touching torso
-        cross = [t for t in tris_all if any(v in pset for v in t[1:]) and any(part_of.get(v) == "torso" for v in t[1:])]
-        border = sorted({v for t in cross for v in t[1:] if v in pset})
-        # Find boundary directed edges on the open cut ring
-        edge_counts = {}
-        for _, a, b, c in ptris:
-            for u, w in ((a, b), (b, c), (c, a)):
-                edge_counts[(u, w)] = edge_counts.get((u, w), 0) + 1
-        open_edges = [(u, w) for (u, w), cnt in edge_counts.items() if (w, u) not in edge_counts]
-
-        # Center limb around its CoM so MOVETYPE_BOUNCE spins cleanly
-        raw_pts = [v17[vi] for vi in pverts]
-        com = gd._avg(raw_pts)
-        local_pts = [_vsub(v17[vi], com) for vi in pverts]
-        # Cap center vertex at centroid of border vertices
-        cap_pt = _vsub(gd._avg([v17[vi] for vi in border]), com)
-        remap = {vi: idx for idx, vi in enumerate(pverts)}
-        cap_idx = len(local_pts)
-        local_pts.append(cap_pt)
-
-        # ST list: reuse original st for limb verts, blood patch (3, 3) for cap center
-        gib_st = [st_all[vi] for vi in pverts] + [(0, 3, 3)]
-        gib_tris = [(ff, remap[a], remap[b], remap[c]) for ff, a, b, c in ptris]
-        for u, w in open_edges:
-            if u in border or w in border:
-                # Reverse winding (w -> u -> cap_idx) to close the cut cleanly facing outward
-                gib_tris.append((0, remap[w], remap[u], cap_idx))
-
-        # Tight MDL bounding box for high precision on small limb gib
-        xs = [p[0] for p in local_pts]
-        ys = [p[1] for p in local_pts]
-        zs = [p[2] for p in local_pts]
-        mins = (min(xs) - 0.5, min(ys) - 0.5, min(zs) - 0.5)
-        maxs = (max(xs) + 0.5, max(ys) + 0.5, max(zs) + 0.5)
-        sc = tuple(max((maxs[k] - mins[k]) / 255.0, 1e-4) for k in range(3))
-        tr = mins
-
-        # Bounding radius & pack IDPO v6
-        rad = max(math.sqrt(p[0] ** 2 + p[1] ** 2 + p[2] ** 2) for p in local_pts)
-        hdr = struct.pack(
-            "<4si3f3ff3f8if",
-            b"IDPO", 6,
-            sc[0], sc[1], sc[2],
-            tr[0], tr[1], tr[2],
-            rad,
-            0.0, 0.0, 0.0,
-            1, sw, sh, len(local_pts), len(gib_tris), 1,
-            0, 0, 0.0,
+    for part_key, (gib_name, title, desc) in name_map.items():
+        pset = {vi for vi in body if part_of[vi] == part_key}
+        pts, st_list, tris = _unroll_body_mesh(
+            v17, body_tris, st_all, sw, sh,
+            keep_fn=lambda a, b, c: a in pset and b in pset and c in pset,
         )
-        skin_blob = struct.pack("<i", 0) + gib_skin_arr.tobytes()
-        st_blob = b"".join(struct.pack("<3i", *s) for s in gib_st)
-        tri_blob = b"".join(struct.pack("<4i", *t) for t in gib_tris)
-        fr_blob = _pack_mdl_frame("gib1", local_pts, gib_tris, sc, tr, anorms)
-        raw_mdl = hdr + skin_blob + st_blob + tri_blob + fr_blob
+        open_edges = _find_geometric_open_edges(pts, tris)
+        com_limb = gd._avg(pts)
+        pts, st_list, tris = _cap_open_loops(
+            pts, st_list, tris, open_edges,
+            lambda ctr, _lv: _vsub(ctr, com_limb),
+            bone_core=True,
+        )
+        gibs[part_key] = _pack_static_gib_mdl(
+            gib_name, title, desc, "existing",
+            pts, tris, st_list, gib_skin_arr, gib_skin_rgb, sw, sh, anorms,
+        )
+    return gibs
 
-        gibs[part_key] = {
-            "name": gib_name,
-            "path": f"progs/{gib_name}.mdl",
-            "raw": raw_mdl,
-            "verts": local_pts,
-            "tris": gib_tris,
-            "st": gib_st,
-            "sw": sw,
-            "sh": sh,
-            "skin_rgb": gib_skin_rgb,
-        }
+
+ANATOMICAL_GIB_KITS = [
+    {
+        "id": "kit_full",
+        "title": "Kit 1 · Full 6-Part Disassembly",
+        "desc": "1x Head + 1x Torso + 1x Left Arm + 1x Right Arm + 1x Left Leg + 1x Right Leg = 1 exact Ranger.",
+        "parts": ["head", "torso", "l_arm", "r_arm", "l_leg", "r_leg"],
+    },
+    {
+        "id": "kit_skull_split",
+        "title": "Kit 2 · Split-Skull 7-Part Disassembly",
+        "desc": "1x Left Half-Head + 1x Right Half-Head + 1x Torso + 2 Arms + 2 Legs = 1 exact Ranger.",
+        "parts": ["head_half_l", "head_half_r", "torso", "l_arm", "r_arm", "l_leg", "r_leg"],
+    },
+    {
+        "id": "kit_waist_halves",
+        "title": "Kit 3 · Clean Waist Bisection",
+        "desc": "1x Upper Half (Head+Torso+Arms) + 1x Lower Half (Pelvis+Legs) = 1 exact Ranger.",
+        "parts": ["upper", "pelvis_legs"],
+    },
+    {
+        "id": "kit_waist_plus_legs",
+        "title": "Kit 4 · Upper Half + Blown Legs",
+        "desc": "1x Upper Half + 1x Left Leg + 1x Right Leg (pelvis vaporized) = 1 exact Ranger.",
+        "parts": ["upper", "l_leg", "r_leg"],
+    },
+    {
+        "id": "kit_sagittal_halves",
+        "title": "Kit 5 · Split Down the Middle",
+        "desc": "1x Left Half-Body + 1x Right Half-Body = 1 exact Ranger.",
+        "parts": ["half_l", "half_r"],
+    },
+    {
+        "id": "kit_half_plus_limbs",
+        "title": "Kit 6 · Left Half + Shredded Right Side",
+        "desc": "1x Left Half-Body + 1x Right Half-Head + 1x Right Arm + 1x Right Leg = 1 exact Ranger.",
+        "parts": ["half_l", "head_half_r", "r_arm", "r_leg"],
+    },
+]
+
+
+def build_new_ranger_gibs(mdl_info, rig, anorms, bakersfield_pk3=BAKER_PK3):
+    """Build 7 brand-new anatomically partitioned Ranger gib .mdl binaries from player_id1.mdl."""
+    sw, sh = mdl_info["sw"], mdl_info["sh"]
+    st_all = mdl_info["st"]
+    _, _, _, body, body_tris, _ = gd._parse_id1_body(bakersfield_pk3=bakersfield_pk3)
+    part_of = {vi: gd._classify_vert(vi, st_all, sw, sh)[0] for vi in body}
+    gib_skin_arr, gib_skin_rgb = _paint_gore_skin(mdl_info)
+
+    # Symmetric neutral A-pose with raised arms (clear of waist cut) & centered head
+    canon_verts = rig.pose(_base_pose(la_abd=46.0, ra_abd=46.0, la_elbow=32.0, ra_elbow=32.0, ll_abd=10.0, rl_abd=10.0))
+    torso_ys = [canon_verts[vi][1] for vi in rig.parts["torso"]]
+    torso_ymid = 0.5 * (min(torso_ys) + max(torso_ys))
+    head_ys = [canon_verts[vi][1] for vi in rig.parts["head"]]
+    head_ymid = 0.5 * (min(head_ys) + max(head_ys))
+    dy_head = torso_ymid - head_ymid
+    aligned_verts = list(canon_verts)
+    for vi in rig.parts["head"]:
+        x, y, z = aligned_verts[vi]
+        aligned_verts[vi] = (x, y + dy_head, z)
+
+    gibs = {}
+
+    # 1. Severed Torso (chest + gut + pelvis, 5 open holes capped with gore)
+    torso_set = set(rig.parts["torso"])
+    t_pts, t_st, t_tris = _unroll_body_mesh(
+        aligned_verts, body_tris, st_all, sw, sh,
+        keep_fn=lambda a, b, c: a in torso_set and b in torso_set and c in torso_set,
+    )
+    t_open = _find_geometric_open_edges(t_pts, t_tris)
+    t_com = gd._avg(t_pts)
+    t_pts, t_st, t_tris = _cap_open_loops(
+        t_pts, t_st, t_tris, t_open,
+        lambda ctr, _lv: _vsub(ctr, t_com),
+        bone_core=True,
+    )
+    gibs["torso"] = _pack_static_gib_mdl(
+        "gib_id1_torso",
+        "Severed Torso",
+        "Armored Ranger chest, abdomen & pelvis with bloody neck, shoulder, and hip stumps.",
+        "new", t_pts, t_tris, t_st, gib_skin_arr, gib_skin_rgb, sw, sh, anorms,
+    )
+
+    # Full unrolled body mesh for clean planar bisections
+    full_pts, full_st, full_tris = _unroll_body_mesh(aligned_verts, body_tris, st_all, sw, sh)
+    waist_z = 7.5
+
+    # 2. Upper Half Body (head + upper torso + full arms, z >= waist_z)
+    upper_parts_set = set(rig.parts["head"]) | set(rig.parts["torso"]) | set(rig.parts["l_arm"]) | set(rig.parts["r_arm"])
+    up_raw_pts, up_raw_st, up_raw_tris = _unroll_body_mesh(
+        aligned_verts, body_tris, st_all, sw, sh,
+        keep_fn=lambda a, b, c: a in upper_parts_set and b in upper_parts_set and c in upper_parts_set,
+    )
+    u_pts, u_st, u_tris = _clip_mesh_by_plane(up_raw_pts, up_raw_st, up_raw_tris, (0.0, 0.0, 1.0), waist_z)
+    gibs["upper"] = _pack_static_gib_mdl(
+        "gib_id1_upper",
+        "Upper Half Body",
+        "Head, armored chest & both arms sliced cleanly across the waist with exposed spine & viscera.",
+        "new", u_pts, u_tris, u_st, gib_skin_arr, gib_skin_rgb, sw, sh, anorms,
+    )
+
+    # 3. Lower Half Body (pelvis + both legs, z <= waist_z, strictly excluding arms)
+    lower_parts_set = set(rig.parts["torso"]) | set(rig.parts["l_leg"]) | set(rig.parts["r_leg"])
+    lo_raw_pts, lo_raw_st, lo_raw_tris = _unroll_body_mesh(
+        aligned_verts, body_tris, st_all, sw, sh,
+        keep_fn=lambda a, b, c: a in lower_parts_set and b in lower_parts_set and c in lower_parts_set,
+    )
+    l_pts, l_st, l_tris = _clip_mesh_by_plane(lo_raw_pts, lo_raw_st, lo_raw_tris, (0.0, 0.0, -1.0), -waist_z)
+    gibs["pelvis_legs"] = _pack_static_gib_mdl(
+        "gib_id1_pelvis_legs",
+        "Lower Half (Pelvis & Legs)",
+        "Waist, pelvis & both booted legs severed at the belt line with a bloody waist stump.",
+        "new", l_pts, l_tris, l_st, gib_skin_arr, gib_skin_rgb, sw, sh, anorms,
+    )
+
+    # 4. Left Sagittal Half-Body (y >= torso_ymid)
+    hl_pts, hl_st, hl_tris = _clip_mesh_by_plane(full_pts, full_st, full_tris, (0.0, 1.0, 0.0), torso_ymid)
+    gibs["half_l"] = _pack_static_gib_mdl(
+        "gib_id1_half_l",
+        "Left Half-Body",
+        "Left vertical half of the Ranger (half-helmet, left chest, left arm & leg) with full sagittal gore slice.",
+        "new", hl_pts, hl_tris, hl_st, gib_skin_arr, gib_skin_rgb, sw, sh, anorms,
+    )
+
+    # 5. Right Sagittal Half-Body (y <= torso_ymid)
+    hr_pts, hr_st, hr_tris = _clip_mesh_by_plane(full_pts, full_st, full_tris, (0.0, -1.0, 0.0), -torso_ymid)
+    gibs["half_r"] = _pack_static_gib_mdl(
+        "gib_id1_half_r",
+        "Right Half-Body",
+        "Right vertical half of the Ranger (half-helmet, right chest, right arm & leg) with full sagittal gore slice.",
+        "new", hr_pts, hr_tris, hr_st, gib_skin_arr, gib_skin_rgb, sw, sh, anorms,
+    )
+
+    # Pure head mesh (with neck base capped cleanly) for left/right split skull halves
+    head_set = set(rig.parts["head"])
+    hd_pts, hd_st, hd_tris = _unroll_body_mesh(
+        aligned_verts, body_tris, st_all, sw, sh,
+        keep_fn=lambda a, b, c: a in head_set and b in head_set and c in head_set,
+    )
+    hd_open = _find_geometric_open_edges(hd_pts, hd_tris)
+    hd_pts, hd_st, hd_tris = _cap_open_loops(
+        hd_pts, hd_st, hd_tris, hd_open,
+        lambda _ctr, _lv: (0.0, 0.0, -1.0),
+        bone_core=True,
+    )
+
+    # 6. Left Half-Head
+    hhl_pts, hhl_st, hhl_tris = _clip_mesh_by_plane(hd_pts, hd_st, hd_tris, (0.0, 1.0, 0.0), torso_ymid)
+    gibs["head_half_l"] = _pack_static_gib_mdl(
+        "gib_id1_head_half_l",
+        "Left Half-Head",
+        "Left half of the Ranger's helmeted head split down the middle with exposed cranial marrow.",
+        "new", hhl_pts, hhl_tris, hhl_st, gib_skin_arr, gib_skin_rgb, sw, sh, anorms,
+    )
+
+    # 7. Right Half-Head
+    hhr_pts, hhr_st, hhr_tris = _clip_mesh_by_plane(hd_pts, hd_st, hd_tris, (0.0, -1.0, 0.0), -torso_ymid)
+    gibs["head_half_r"] = _pack_static_gib_mdl(
+        "gib_id1_head_half_r",
+        "Right Half-Head",
+        "Right half of the Ranger's helmeted head split down the middle with exposed cranial marrow.",
+        "new", hhr_pts, hhr_tris, hhr_st, gib_skin_arr, gib_skin_rgb, sw, sh, anorms,
+    )
+
     return gibs
 
 
@@ -494,8 +909,20 @@ class RangerRig:
             return out
 
         posed = {}
+        detach_upper = p.get("detach_upper", 0.0) > 0.5
         for vi in self.parts["torso"]:
             posed[vi] = xform_torso(vi)
+
+        if detach_upper:
+            waist_ring = [posed[vi] for vi in self.parts["torso"] if 5.5 <= self._canon_torso_vert(vi, self.v17[vi])[2] <= 8.6]
+            waist_ctr = gd._avg(waist_ring) if waist_ring else (0.0, 0.0, 7.2)
+            waist_sink = _vadd(waist_ctr, _vmul(_rot_y((0.0, 0.0, -1.0), pelv_p), 1.6))
+            for vi in self.parts["torso"]:
+                cz = self._canon_torso_vert(vi, self.v17[vi])[2]
+                if cz > 8.6:
+                    posed[vi] = waist_sink
+                elif cz >= 6.8:
+                    posed[vi] = _vlerp(posed[vi], waist_ctr, 0.35)
 
         # Neck anchor on bent chest
         q_neck = _rot_z(_vsub((-1.2, -0.4, 18.2), (-4.5, -0.6, -2.2)), 8.0)
@@ -503,8 +930,13 @@ class RangerRig:
         neck_world = (q_neck[0], q_neck[1], q_neck[2] + 6.0)
 
         # Head
-        detach_head = p.get("detach_head", 0.0) > 0.5
-        if detach_head:
+        detach_head = (p.get("detach_head", 0.0) > 0.5) or detach_upper
+        if detach_upper:
+            waist_ring = [posed[vi] for vi in self.parts["torso"] if 5.5 <= self._canon_torso_vert(vi, self.v17[vi])[2] <= 8.6]
+            waist_sink = _vadd(gd._avg(waist_ring) if waist_ring else (0.0, 0.0, 7.2), (0.0, 0.0, -1.2))
+            for vi in self.parts["head"]:
+                posed[vi] = waist_sink
+        elif detach_head:
             # Sunken collar stump
             collar_ctr = gd._avg([posed[vi] for vi in (34, 57, 60, 65, 91, 176, 198) if vi in posed])
             down_dir = _rot_zyx((0.0, 0.0, -1.0), sp_y, sp_p, sp_r)
@@ -534,7 +966,14 @@ class RangerRig:
             sh_rot = _rot_zyx((sh_canon[0], sh_canon[1], sh_canon[2] - 6.0), sp_y, sp_p, sp_r)
             t_sh = (sh_rot[0], sh_rot[1], sh_rot[2] + 6.0)
 
-            if detach_arms:
+            if detach_upper:
+                waist_ring = [posed[vi] for vi in self.parts["torso"] if 5.5 <= self._canon_torso_vert(vi, self.v17[vi])[2] <= 8.6]
+                waist_sink = _vadd(gd._avg(waist_ring) if waist_ring else (0.0, 0.0, 7.2), (0.0, 0.0, -1.2))
+                for vi in av:
+                    posed[vi] = waist_sink
+                continue
+
+            if detach_arms or (p.get(f"detach_{side_key}", 0.0) > 0.5):
                 out_dir = _rot_zyx((0.0, sign, -0.2), sp_y, sp_p, sp_r)
                 stump_tip = _vadd(t_sh, _vmul(_vnorm(out_dir), 1.6))
                 for vi in av:
@@ -588,7 +1027,7 @@ class RangerRig:
             hp_rot = _rot_y((0.5, sign * 4.0, -3.5 - 2.0), pelv_p)
             t_hip = (hp_rot[0], hp_rot[1], hp_rot[2] + 2.0)
 
-            if detach_legs:
+            if detach_legs or (p.get(f"detach_{side_key}", 0.0) > 0.5):
                 down_dir = _vnorm(_rot_y((0.0, sign * 0.15, -1.0), pelv_p))
                 stump_tip = _vadd(t_hip, _vmul(down_dir, 3.2))
                 for vi in lv:
@@ -700,6 +1139,9 @@ def _base_pose(**kw):
         "body_yaw": 0.0, "body_pitch": 0.0, "body_roll": 0.0,
         "body_x": 0.0, "body_y": 0.0, "body_z": 0.0,
         "detach_head": 0.0, "detach_arms": 0.0, "detach_legs": 0.0,
+        "detach_l_arm": 0.0, "detach_r_arm": 0.0,
+        "detach_l_leg": 0.0, "detach_r_leg": 0.0,
+        "detach_upper": 0.0,
         "floor_clamp": 0.0, "weapon_scale": 0.0, "blend_stand": 0.0,
     }
     d.update(kw)
@@ -1348,46 +1790,603 @@ def _gen_spasm(rig, variant):
     }
 
 
+def _gen_scream_fall(rig, variant):
+    """Category 7 (NEW): Screams in agony, clutches chest/flings arms, drops to knees and falls."""
+    if variant == "a":
+        n = 30
+        title = "Var A · Skyward Scream & Knee Drop"
+        desc = "Arches spine and throws head straight back screaming with arms flung wide, slams onto both knees, then pitches face-first onto the floor."
+    elif variant == "b":
+        n = 30
+        title = "Var B · Chest-Clutch Stagger Collapse"
+        desc = "Grabs chest/throat with both gauntlets while staggering backward screaming, twists 85 deg as knees give out, and slumps onto his side."
+    else:
+        n = 28
+        title = "Var C · Agony Scream & Stiff Timber"
+        desc = "Throws both hands skyward trembling in a long death scream before locking up and timbering flat onto his back."
+
+    frames = []
+    traj = []
+    for i in range(n):
+        t = i / float(n - 1)
+        blend_stand = max(0.0, 1.0 - t / 0.08)
+        shake = math.sin(i * 2.2) * (1.0 - _smoothstep((t - 0.42) / 0.16)) * _smoothstep(t / 0.08)
+
+        if variant == "a":
+            scream_u = math.sin(min(1.0, t / 0.45) * math.pi) if t < 0.45 else 0.0
+            kneel_u = _smoothstep((t - 0.34) / 0.24)
+            face_u = _smoothstep((t - 0.60) / 0.30)
+            sp_p = -32.0 * scream_u + 26.0 * kneel_u - 12.0 * face_u
+            sp_r = 6.0 * shake
+            sp_y = 8.0 * shake
+            hp = -54.0 * scream_u + 24.0 * kneel_u + 16.0 * face_u
+            hy = 16.0 * shake
+            la_p = 45.0 * scream_u + 20.0 * face_u
+            ra_p = 42.0 * scream_u + 24.0 * face_u
+            la_abd = 18.0 + 62.0 * scream_u - 30.0 * kneel_u + 34.0 * face_u
+            ra_abd = 18.0 + 64.0 * scream_u - 30.0 * kneel_u + 38.0 * face_u
+            el = 32.0 + 48.0 * scream_u - 25.0 * face_u
+            ll_p = 46.0 * kneel_u * (1.0 - 0.65 * face_u)
+            rl_p = 42.0 * kneel_u * (1.0 - 0.65 * face_u)
+            ll_k = 108.0 * kneel_u * (1.0 - 0.68 * face_u) + 12.0
+            rl_k = 102.0 * kneel_u * (1.0 - 0.68 * face_u) + 12.0
+            pitch = 88.0 * face_u
+            roll = 10.0 * face_u
+            byaw = 0.0
+            bz = -10.5 * kneel_u - 11.2 * face_u
+            wx = -14.0 * _smoothstep(t / 0.48) + 8.0 * face_u
+        elif variant == "b":
+            clutch_u = _smoothstep(t / 0.20) * (1.0 - 0.65 * _smoothstep((t - 0.62) / 0.30))
+            fall_u = _smoothstep((t - 0.46) / 0.44)
+            sp_p = -22.0 * (1.0 - fall_u) * _smoothstep(t / 0.16) + 22.0 * fall_u
+            sp_r = 14.0 * shake + 12.0 * fall_u
+            sp_y = -18.0 * fall_u
+            hp = -46.0 * (1.0 - fall_u) * _smoothstep(t / 0.15) + 18.0 * fall_u
+            hy = -22.0 * fall_u + 14.0 * shake
+            la_p = 74.0 * clutch_u + 20.0 * fall_u
+            ra_p = 78.0 * clutch_u + 16.0 * fall_u
+            la_abd = -18.0 * clutch_u + 38.0 * fall_u
+            ra_abd = -18.0 * clutch_u + 34.0 * fall_u
+            el = 118.0 * clutch_u + 24.0
+            ll_p = 28.0 * fall_u
+            rl_p = -14.0 * fall_u
+            ll_k = 18.0 + 48.0 * fall_u
+            rl_k = 18.0 + 34.0 * fall_u
+            pitch = 16.0 * fall_u
+            roll = 86.0 * fall_u
+            byaw = 82.0 * fall_u
+            bz = -21.2 * fall_u
+            wx = -24.0 * _smoothstep(t / 0.60)
+        else:
+            scream_u = _smoothstep(t / 0.18) * (1.0 - _smoothstep((t - 0.48) / 0.14))
+            timber_u = _smoothstep((t - 0.50) / 0.40)
+            bounce = math.sin(max(0.0, (t - 0.86) / 0.14) * math.pi) * (1.0 if t > 0.86 else 0.0)
+            sp_p = -34.0 * scream_u - 6.0 * timber_u
+            sp_r = 8.0 * shake
+            sp_y = 10.0 * shake
+            hp = -56.0 * scream_u - 12.0 * timber_u
+            hy = 18.0 * shake
+            la_p = 148.0 * scream_u + 15.0 * timber_u
+            ra_p = 144.0 * scream_u + 10.0 * timber_u
+            la_abd = 28.0 + 38.0 * timber_u
+            ra_abd = 28.0 + 42.0 * timber_u
+            el = 26.0 + 22.0 * scream_u
+            ll_p = 8.0 - 6.0 * timber_u
+            rl_p = -6.0
+            ll_k = 14.0 + 18.0 * bounce
+            rl_k = 14.0 + 14.0 * bounce
+            pitch = -90.0 * timber_u
+            roll = 0.0
+            byaw = 0.0
+            bz = -21.8 * timber_u + 1.4 * bounce
+            wx = -16.0 * _smoothstep(t / 0.55)
+
+        p = _base_pose(
+            spine_pitch=sp_p, spine_roll=sp_r, spine_yaw=sp_y,
+            head_pitch=hp, head_yaw=hy,
+            la_pitch=la_p, la_abd=la_abd, la_elbow=el,
+            ra_pitch=ra_p, ra_abd=ra_abd, ra_elbow=el,
+            ll_pitch=ll_p, ll_abd=10.0, ll_knee=ll_k,
+            rl_pitch=rl_p, rl_abd=10.0, rl_knee=rl_k,
+            body_yaw=byaw, body_pitch=pitch, body_roll=roll, body_z=bz,
+            floor_clamp=1.0 if t > 0.35 else 0.0,
+            blend_stand=blend_stand,
+            weapon_scale=max(0.0, 1.0 - t / 0.08),
+        )
+        frames.append(rig.pose(p))
+        traj.append({"x": round(wx, 2), "y": 0.0, "z": 0.0})
+
+    return {
+        "id": f"scream_fall_{variant}",
+        "cat": "scream_fall",
+        "title": title,
+        "desc": desc,
+        "fps": 20,
+        "frames": frames,
+        "traj": traj,
+        "gibs": [],
+        "qc": {"back": 35.0, "up": 20.0, "slide_friction": 0.85},
+    }
+
+
+def _gen_cartwheel(rig, variant):
+    """Category 8 (NEW): Blasted sideways into a dramatic airborne cartwheel & slam."""
+    if variant == "a":
+        n = 26
+        title = "Var A · Starfish Roll Cartwheel"
+        desc = "Sideways blast launches him into a full 360-deg cartwheel spin with arms and legs splayed like spokes before crashing onto his back."
+        roll_deg = 360.0
+        yaw_deg = 40.0
+        pitch_end = -86.0
+        qc_vel = {"back": 240.0, "up": 310.0, "slide_friction": 0.88}
+    elif variant == "b":
+        n = 28
+        title = "Var B · 1.5x Chaos Double-Wheel"
+        desc = "Explosive impact sends him into a fast 1.5-turn cartwheel spiral, bouncing off one hip on landing and sprawling flat."
+        roll_deg = 540.0
+        yaw_deg = 95.0
+        pitch_end = 18.0
+        qc_vel = {"back": 280.0, "up": 340.0, "slide_friction": 0.90}
+    else:
+        n = 26
+        title = "Var C · Whip-Leg Side Cartwheel"
+        desc = "Upper chest snaps sideways while trailing legs whip overhead through a full cartwheel arc, slamming face-down onto the asphalt."
+        roll_deg = -450.0
+        yaw_deg = -35.0
+        pitch_end = 84.0
+        qc_vel = {"back": 255.0, "up": 295.0, "slide_friction": 0.88}
+
+    frames = []
+    traj = []
+    for i in range(n):
+        t = i / float(n - 1)
+        blend_stand = max(0.0, 1.0 - t / 0.08)
+        land_t = 0.72
+        air_u = min(1.0, t / land_t)
+        land_u = max(0.0, (t - land_t) / (1.0 - land_t))
+        wheel_u = _smoothstep(air_u)
+
+        roll = roll_deg * wheel_u + (90.0 * _smoothstep(land_u) if variant == "b" else 0.0)
+        yaw = yaw_deg * wheel_u
+        pitch = pitch_end * _smoothstep((t - 0.36) / 0.44)
+        bz = -21.2 * _smoothstep((t - 0.58) / 0.16) + 2.5 * math.sin(land_u * math.pi) * (1.0 if t > land_t else 0.0)
+
+        splay = math.sin(min(1.0, t / 0.80) * math.pi * 0.65)
+        la_abd = 24.0 + 78.0 * splay - 20.0 * land_u
+        ra_abd = 24.0 + 82.0 * splay - 25.0 * land_u
+        la_p = 18.0 * math.sin(t * 9.0) * (1.0 - land_u) + (90.0 * land_u if variant == "c" else -12.0 * land_u)
+        ra_p = -18.0 * math.sin(t * 9.0) * (1.0 - land_u) + (75.0 * land_u if variant == "c" else -8.0 * land_u)
+        ll_k = 16.0 + 28.0 * (1.0 - land_u)
+        rl_k = 20.0 + 34.0 * (1.0 - land_u)
+
+        p = _base_pose(
+            spine_pitch=-14.0 * (1.0 - land_u),
+            spine_roll=18.0 * math.sin(air_u * math.pi),
+            head_pitch=-22.0 * (1.0 - land_u),
+            la_pitch=la_p, la_abd=la_abd, la_elbow=18.0,
+            ra_pitch=ra_p, ra_abd=ra_abd, ra_elbow=18.0,
+            ll_pitch=14.0 * (1.0 - land_u), ll_abd=24.0 * splay + 10.0, ll_knee=ll_k,
+            rl_pitch=-14.0 * (1.0 - land_u), rl_abd=24.0 * splay + 10.0, rl_knee=rl_k,
+            body_yaw=yaw, body_pitch=pitch, body_roll=roll, body_z=bz,
+            floor_clamp=1.0 if t > 0.56 else 0.0,
+            blend_stand=blend_stand,
+            weapon_scale=max(0.0, 1.0 - t / 0.08),
+        )
+        frames.append(rig.pose(p))
+
+        arc = math.sin(air_u * math.pi) if t < land_t else 0.0
+        wx = -110.0 * min(t, land_t + 0.14)
+        wy = (45.0 if variant != "c" else -45.0) * min(t, land_t + 0.14)
+        wz = 64.0 * arc
+        traj.append({"x": round(wx, 2), "y": round(wy, 2), "z": round(wz, 2)})
+
+    return {
+        "id": f"cartwheel_{variant}",
+        "cat": "cartwheel",
+        "title": title,
+        "desc": desc,
+        "fps": 20,
+        "frames": frames,
+        "traj": traj,
+        "gibs": [],
+        "qc": qc_vel,
+    }
+
+
+def _gen_backflip_die(rig, variant):
+    """Category 9 (NEW): Shot backward into a crisp backflip, slaps onto back/knees and dies."""
+    if variant == "a":
+        n = 28
+        title = "Var A · High-Arc Backflip & Back-Slap"
+        desc = "Shot launches him nearly straight up into a full 450-deg backflip, slapping hard onto his shoulders & back as his knees rebound and flop limp."
+        flip_deg = -450.0
+        qc_vel = {"back": 135.0, "up": 350.0, "slide_friction": 0.86}
+    elif variant == "b":
+        n = 28
+        title = "Var B · Under-Rotated Knees Neck-Drop"
+        desc = "Snappy tucked backflip stops short at 245 degrees, slamming him onto knees and forearms before collapsing limp onto his chest."
+        flip_deg = -265.0
+        qc_vel = {"back": 175.0, "up": 300.0, "slide_friction": 0.86}
+    else:
+        n = 30
+        title = "Var C · Stagger Back Into Backflip"
+        desc = "Reels backward waving arms for a beat after getting shot, then kicks off the ground into a sudden 450-deg backflip onto his back."
+        flip_deg = -450.0
+        qc_vel = {"back": 180.0, "up": 290.0, "slide_friction": 0.86}
+
+    frames = []
+    traj = []
+    for i in range(n):
+        t = i / float(n - 1)
+        blend_stand = max(0.0, 1.0 - t / 0.08)
+
+        if variant == "a":
+            land_t = 0.72
+            flip_u = _smoothstep(min(1.0, t / land_t))
+            land_u = max(0.0, (t - land_t) / (1.0 - land_t))
+            pitch = flip_deg * flip_u
+            rebound = math.sin(land_u * math.pi) if t > land_t else 0.0
+            bz = -21.2 * _smoothstep((t - 0.56) / 0.16) + 2.4 * rebound
+            tuck = math.sin(min(1.0, t / 0.55) * math.pi) if t < 0.55 else 0.0
+            sp_p = 28.0 * tuck - 8.0 * land_u
+            la_p = 55.0 * tuck - 15.0 * land_u
+            ra_p = 52.0 * tuck - 18.0 * land_u
+            la_abd = 28.0 + 48.0 * land_u
+            ra_abd = 28.0 + 52.0 * land_u
+            ll_k = 86.0 * tuck + 45.0 * rebound + 10.0 * land_u
+            rl_k = 78.0 * tuck + 38.0 * rebound + 12.0 * land_u
+            wx = -55.0 * min(t, land_t + 0.12)
+            wz = 68.0 * (math.sin(min(1.0, t / land_t) * math.pi) if t < land_t else 0.0)
+        elif variant == "b":
+            land_t = 0.66
+            flip_u = _smoothstep(min(1.0, t / land_t))
+            land_u = max(0.0, (t - land_t) / (1.0 - land_t))
+            pitch = flip_deg * flip_u
+            bz = -20.8 * _smoothstep((t - 0.52) / 0.16) + 2.0 * math.sin(land_u * math.pi) * (1.0 if t > land_t else 0.0)
+            tuck = math.sin(min(1.0, t / 0.50) * math.pi) if t < 0.50 else 0.0
+            sp_p = 36.0 * tuck - 10.0 * land_u
+            la_p = 80.0 * tuck + 95.0 * land_u
+            ra_p = 80.0 * tuck + 88.0 * land_u
+            la_abd = 22.0 + 34.0 * land_u
+            ra_abd = 22.0 + 38.0 * land_u
+            ll_k = 98.0 * tuck + 22.0 * (1.0 - land_u)
+            rl_k = 94.0 * tuck + 18.0 * (1.0 - land_u)
+            wx = -72.0 * min(t, land_t + 0.12)
+            wz = 56.0 * (math.sin(min(1.0, t / land_t) * math.pi) if t < land_t else 0.0)
+        else:
+            stagger_end = 0.28
+            land_t = 0.80
+            if t < stagger_end:
+                u = t / stagger_end
+                pitch = -20.0 * math.sin(u * math.pi * 0.5)
+                bz = -2.0 * math.sin(u * math.pi)
+                sp_p = -16.0 * u
+                la_p = 55.0 * math.sin(u * 8.0)
+                ra_p = -45.0 * math.sin(u * 8.0)
+                la_abd = 42.0
+                ra_abd = 42.0
+                ll_k = 24.0
+                rl_k = 28.0
+                wx = -16.0 * u
+                wz = 0.0
+            else:
+                au = min(1.0, (t - stagger_end) / (land_t - stagger_end))
+                land_u = max(0.0, (t - land_t) / (1.0 - land_t))
+                pitch = -20.0 + (flip_deg + 20.0) * _smoothstep(au)
+                bz = -21.2 * _smoothstep((t - 0.66) / 0.14) + 2.0 * math.sin(land_u * math.pi) * (1.0 if t > land_t else 0.0)
+                tuck = math.sin(au * math.pi)
+                sp_p = 26.0 * tuck - 8.0 * land_u
+                la_p = 48.0 * tuck - 12.0 * land_u
+                ra_p = 44.0 * tuck - 16.0 * land_u
+                la_abd = 34.0 + 42.0 * land_u
+                ra_abd = 34.0 + 46.0 * land_u
+                ll_k = 72.0 * tuck + 14.0
+                rl_k = 68.0 * tuck + 14.0
+                wx = -16.0 - 60.0 * au
+                wz = 52.0 * math.sin(au * math.pi)
+
+        p = _base_pose(
+            spine_pitch=sp_p,
+            head_pitch=-24.0 * (1.0 - max(0.0, (t - 0.72) / 0.28)),
+            la_pitch=la_p, la_abd=la_abd, la_elbow=26.0,
+            ra_pitch=ra_p, ra_abd=ra_abd, ra_elbow=26.0,
+            ll_pitch=14.0, ll_abd=12.0, ll_knee=ll_k,
+            rl_pitch=-10.0, rl_abd=12.0, rl_knee=rl_k,
+            body_pitch=pitch, body_z=bz,
+            floor_clamp=1.0 if t > 0.52 else 0.0,
+            blend_stand=blend_stand,
+            weapon_scale=max(0.0, 1.0 - t / 0.08),
+        )
+        frames.append(rig.pose(p))
+        traj.append({"x": round(wx, 2), "y": 0.0, "z": round(wz, 2)})
+
+    return {
+        "id": f"backflip_die_{variant}",
+        "cat": "backflip_die",
+        "title": title,
+        "desc": desc,
+        "fps": 20,
+        "frames": frames,
+        "traj": traj,
+        "gibs": [],
+        "qc": qc_vel,
+    }
+
+
+def _gen_waist_split(rig, variant):
+    """Category 10 (NEW - In-Between): Blown in half at the waist; upper body rockets off while legs collapse."""
+    if variant == "a":
+        n = 24
+        title = "Var A · Waist Rocket Split (Legs Buckle)"
+        desc = "Upper half (head, chest & arms) blasts skyward at the waist while the severed pelvis & boots stagger a beat, buckle at the knees, and drop."
+        u_vel = [-95.0, 35.0, 270.0]
+    elif variant == "b":
+        n = 24
+        title = "Var B · Horizontal Waist Shear (Legs Timber)"
+        desc = "Explosive blast shears the upper torso backward across the room while the severed lower legs lock upright and timber sideways."
+        u_vel = [-210.0, -40.0, 195.0]
+    else:
+        n = 24
+        title = "Var C · Kneel-Split Blast"
+        desc = "Upper body detonates straight off the spine as the pelvis & boots drop onto one knee before toppling flat."
+        u_vel = [50.0, 115.0, 245.0]
+
+    frames = []
+    traj = []
+    split_t = 0.06
+    for i in range(n):
+        t = i / float(n - 1)
+        blend_stand = max(0.0, 1.0 - t / 0.06)
+        d_upper = 1.0 if t >= split_t else 0.0
+
+        if variant == "a":
+            kneel_u = _smoothstep((t - 0.16) / 0.28)
+            fall_u = _smoothstep((t - 0.44) / 0.42)
+            pitch = 88.0 * fall_u
+            roll = 16.0 * fall_u
+            byaw = -18.0 * fall_u
+            bz = -6.0 * kneel_u - 16.0 * fall_u
+            ll_p = 36.0 * kneel_u * (1.0 - 0.5 * fall_u)
+            rl_p = 28.0 * kneel_u * (1.0 - 0.5 * fall_u)
+            ll_k = 92.0 * kneel_u * (1.0 - 0.55 * fall_u) + 14.0
+            rl_k = 86.0 * kneel_u * (1.0 - 0.55 * fall_u) + 14.0
+        elif variant == "b":
+            fall_u = _smoothstep((t - 0.24) / 0.52)
+            bounce = math.sin(max(0.0, (t - 0.76) / 0.24) * math.pi) * (1.0 if t > 0.76 else 0.0)
+            pitch = 10.0 * fall_u
+            roll = 88.0 * fall_u
+            byaw = 12.0 * fall_u
+            bz = -21.5 * fall_u + 1.5 * bounce
+            ll_p = 8.0
+            rl_p = -8.0
+            ll_k = 14.0 + 18.0 * bounce
+            rl_k = 16.0 + 14.0 * bounce
+        else:
+            kneel_u = _smoothstep((t - 0.10) / 0.26)
+            fall_u = _smoothstep((t - 0.42) / 0.46)
+            pitch = -18.0 * fall_u
+            roll = -88.0 * fall_u
+            byaw = 24.0 * fall_u
+            bz = -8.0 * kneel_u - 13.5 * fall_u
+            ll_p = 44.0 * kneel_u * (1.0 - 0.6 * fall_u)
+            rl_p = -18.0 * kneel_u
+            ll_k = 104.0 * kneel_u * (1.0 - 0.5 * fall_u) + 14.0
+            rl_k = 62.0 * kneel_u * (1.0 - 0.5 * fall_u) + 14.0
+
+        p = _base_pose(
+            ll_pitch=ll_p, ll_abd=12.0, ll_knee=ll_k,
+            rl_pitch=rl_p, rl_abd=12.0, rl_knee=rl_k,
+            body_yaw=byaw, body_pitch=pitch, body_roll=roll, body_z=bz,
+            detach_upper=d_upper,
+            floor_clamp=1.0 if t > 0.22 else 0.0,
+            blend_stand=blend_stand,
+            weapon_scale=max(0.0, 1.0 - t / 0.06),
+        )
+        frames.append(rig.pose(p))
+        traj.append({"x": 0.0, "y": 0.0, "z": 0.0})
+
+    gibs = [
+        {"part": "upper", "start_t": split_t, "pos": [0.0, 0.0, 14.0], "vel": u_vel, "avel": [410, -320, 240]},
+    ]
+    return {
+        "id": f"waist_split_{variant}",
+        "cat": "waist_split",
+        "title": title,
+        "desc": desc,
+        "fps": 20,
+        "frames": frames,
+        "traj": traj,
+        "gibs": gibs,
+        "qc": {"back": 65.0, "up": 70.0, "slide_friction": 0.85, "gib_mode": "waist_split"},
+    }
+
+
+def _gen_head_arm_rip(rig, variant):
+    """Category 11 (NEW - In-Between): Partial blast tears off 2-3 specific parts while he staggers & falls."""
+    if variant == "a":
+        n = 26
+        title = "Var A · Right Arm & Head Blown Off"
+        desc = "Right arm and helmeted head detonate away while his surviving left arm clutches the chest stump, spinning 140 deg before collapsing."
+        d_head, d_la, d_ra, d_ll, d_rl = 1.0, 0.0, 1.0, 0.0, 0.0
+        gibs = [
+            {"part": "head", "start_t": 0.06, "pos": [0.0, 0.0, 22.0], "vel": [40.0, 30.0, 265.0], "avel": [480, -360, 260]},
+            {"part": "r_arm", "start_t": 0.06, "pos": [-2.0, -9.0, 12.0], "vel": [-45.0, -155.0, 215.0], "avel": [-390, 320, -280]},
+        ]
+    elif variant == "b":
+        n = 26
+        title = "Var B · Split Skull & Left Arm Rip"
+        desc = "Head splits cleanly into left & right half-head gibs alongside the severed left arm as his body staggers backward and crumples."
+        d_head, d_la, d_ra, d_ll, d_rl = 1.0, 1.0, 0.0, 0.0, 0.0
+        gibs = [
+            {"part": "head_half_l", "start_t": 0.06, "pos": [0.0, 3.0, 22.0], "vel": [25.0, 120.0, 255.0], "avel": [510, 290, -240]},
+            {"part": "head_half_r", "start_t": 0.06, "pos": [0.0, -3.0, 22.0], "vel": [-30.0, -115.0, 240.0], "avel": [-480, -310, 270]},
+            {"part": "l_arm", "start_t": 0.06, "pos": [-2.0, 9.0, 12.0], "vel": [45.0, 145.0, 205.0], "avel": [420, -260, 310]},
+        ]
+    else:
+        n = 26
+        title = "Var C · Diagonal Blast (R-Arm & L-Leg Off)"
+        desc = "Diagonal blast rips off right arm and left leg; he hops once in shock on his remaining leg before crashing hard onto his right side."
+        d_head, d_la, d_ra, d_ll, d_rl = 0.0, 0.0, 1.0, 1.0, 0.0
+        gibs = [
+            {"part": "r_arm", "start_t": 0.06, "pos": [-2.0, -9.0, 12.0], "vel": [-40.0, -150.0, 210.0], "avel": [-380, 300, -260]},
+            {"part": "l_leg", "start_t": 0.06, "pos": [1.0, 4.5, -10.0], "vel": [110.0, 95.0, 175.0], "avel": [340, 410, -180]},
+        ]
+
+    frames = []
+    traj = []
+    for i in range(n):
+        t = i / float(n - 1)
+        blend_stand = max(0.0, 1.0 - t / 0.06)
+        hit = 1.0 if t >= 0.06 else 0.0
+        spin_u = _smoothstep((t - 0.10) / 0.44)
+        fall_u = _smoothstep((t - 0.44) / 0.46)
+
+        if variant == "a":
+            byaw = 140.0 * spin_u
+            pitch = -86.0 * fall_u
+            roll = -14.0 * fall_u
+            bz = -21.2 * fall_u
+            la_p = 70.0 * (1.0 - 0.5 * fall_u)
+            la_abd = -18.0 * (1.0 - fall_u) + 38.0 * fall_u
+            ra_p, ra_abd = 8.0, 14.0
+            el = 110.0 * (1.0 - 0.6 * fall_u)
+            ll_k = 20.0 + 30.0 * math.sin(fall_u * math.pi)
+            rl_k = 18.0 + 25.0 * math.sin(fall_u * math.pi)
+            hp = 0.0
+        elif variant == "b":
+            byaw = -65.0 * spin_u
+            pitch = 78.0 * fall_u
+            roll = 22.0 * fall_u
+            bz = -21.0 * fall_u
+            la_p, la_abd = 8.0, 14.0
+            ra_p = 45.0 * (1.0 - fall_u) + 20.0 * fall_u
+            ra_abd = 38.0 + 28.0 * fall_u
+            el = 55.0 * (1.0 - 0.5 * fall_u)
+            ll_k = 24.0 + 70.0 * fall_u
+            rl_k = 24.0 + 62.0 * fall_u
+            hp = 0.0
+        else:
+            hop = math.sin(min(1.0, max(0.0, (t - 0.10) / 0.30)) * math.pi) if 0.10 <= t <= 0.40 else 0.0
+            byaw = -95.0 * spin_u
+            pitch = 16.0 * fall_u
+            roll = -88.0 * fall_u
+            bz = 4.0 * hop - 21.0 * fall_u
+            la_p = 52.0 * (1.0 - 0.4 * fall_u)
+            la_abd = 54.0
+            ra_p, ra_abd = 8.0, 14.0
+            el = 38.0
+            ll_k = 18.0
+            rl_k = 28.0 * hop + 35.0 * fall_u
+            hp = -32.0 * (1.0 - fall_u) + 20.0 * fall_u
+
+        p = _base_pose(
+            spine_pitch=16.0 * fall_u,
+            head_pitch=hp,
+            la_pitch=la_p, la_abd=la_abd, la_elbow=el,
+            ra_pitch=ra_p, ra_abd=ra_abd, ra_elbow=el,
+            ll_pitch=14.0 * (1.0 - fall_u), ll_abd=12.0, ll_knee=ll_k,
+            rl_pitch=-10.0 * (1.0 - fall_u), rl_abd=12.0, rl_knee=rl_k,
+            body_yaw=byaw, body_pitch=pitch, body_roll=roll, body_z=bz,
+            detach_head=d_head * hit,
+            detach_l_arm=d_la * hit,
+            detach_r_arm=d_ra * hit,
+            detach_l_leg=d_ll * hit,
+            detach_r_leg=d_rl * hit,
+            floor_clamp=1.0 if t > 0.25 else 0.0,
+            blend_stand=blend_stand,
+            weapon_scale=max(0.0, 1.0 - t / 0.06),
+        )
+        frames.append(rig.pose(p))
+        traj.append({"x": round(-22.0 * _smoothstep(t / 0.65), 2), "y": 0.0, "z": 0.0})
+
+    return {
+        "id": f"head_arm_rip_{variant}",
+        "cat": "head_arm_rip",
+        "title": title,
+        "desc": desc,
+        "fps": 20,
+        "frames": frames,
+        "traj": traj,
+        "gibs": gibs,
+        "qc": {"back": 90.0, "up": 95.0, "slide_friction": 0.85, "gib_mode": "head_arm_rip"},
+    }
+
+
 CATEGORIES = [
     {
+        "cat": "scream_fall",
+        "label": "1 · Scream & Knee-Collapse (NEW)",
+        "badge": "NEW",
+        "summary": "Throws head back screaming in agony, clutches chest, drops to knees and collapses.",
+        "gen": _gen_scream_fall,
+    },
+    {
+        "cat": "cartwheel",
+        "label": "2 · Sideways Cartwheel Launch (NEW)",
+        "badge": "NEW",
+        "summary": "Side blast launches him into a full airborne cartwheel spin before slamming flat.",
+        "gen": _gen_cartwheel,
+    },
+    {
+        "cat": "backflip_die",
+        "label": "3 · Shot Backflip & Ragdoll Slam (NEW)",
+        "badge": "NEW",
+        "summary": "Shot blasts him into a high backflip, slapping onto his back or knees before dying.",
+        "gen": _gen_backflip_die,
+    },
+    {
+        "cat": "waist_split",
+        "label": "4 · Waist Bisection Split (NEW · In-Between)",
+        "badge": "NEW",
+        "summary": "Cleanly blown in half at the waist: upper body rockets off while severed legs buckle and drop.",
+        "gen": _gen_waist_split,
+    },
+    {
+        "cat": "head_arm_rip",
+        "label": "5 · Head & Arm Dismemberment (NEW · In-Between)",
+        "badge": "NEW",
+        "summary": "Partial rocket/SSG blast rips off 2-3 exact body parts (or split skull) while he staggers & falls.",
+        "gen": _gen_head_arm_rip,
+    },
+    {
         "cat": "ko_spin",
-        "label": "1 · KO Air Spin",
-        "badge": "REQUESTED",
+        "label": "6 · KO Air Spin",
+        "badge": "EXISTING",
         "summary": "Goes spinning in the air as if knocked out really hard, then falls to the ground.",
         "gen": _gen_ko_spin,
     },
     {
         "cat": "gut_slide",
-        "label": "2 · Gut-Fold Fly & Slide",
-        "badge": "REQUESTED",
+        "label": "7 · Gut-Fold Fly & Slide",
+        "badge": "EXISTING",
         "summary": "Gets pushed back with arms & legs folded up like a stomach hit, flies across the map, and slides.",
         "gen": _gen_gut_slide,
     },
     {
         "cat": "limbs_off",
-        "label": "3 · Limbs Blow Off",
-        "badge": "REQUESTED",
+        "label": "8 · Limbs Blow Off",
+        "badge": "EXISTING",
         "summary": "Both arms and both legs blow off as classic-skinned gibs while the stump torso drops.",
         "gen": _gen_limbs_off,
     },
     {
         "cat": "head_off",
-        "label": "4 · Head Blows Off",
-        "badge": "REQUESTED",
+        "label": "9 · Head Blows Off",
+        "badge": "EXISTING",
         "summary": "Head rockets off with blood spray while the headless classic Ranger collapses.",
         "gen": _gen_head_off,
     },
     {
         "cat": "backflip",
-        "label": "5 · Wild Backflip Pancake",
-        "badge": "AI PICK #1",
+        "label": "10 · Wild Backflip Pancake",
+        "badge": "EXISTING",
         "summary": "Blasted upward into a loose ragdoll backflip and slams face-first onto the floor.",
         "gen": _gen_backflip,
     },
     {
         "cat": "spasm",
-        "label": "6 · Violent Jitter-Spasm",
-        "badge": "AI PICK #2",
+        "label": "11 · Violent Jitter-Spasm",
+        "badge": "EXISTING",
         "summary": "High-voltage shock convulsions shake every limb before dropping limp into a heap.",
         "gen": _gen_spasm,
     },
@@ -1645,6 +2644,64 @@ def _png_b64(rgb_arr):
     return base64.b64encode(bio.getvalue()).decode("ascii")
 
 
+def render_gibs_diagnostic_png(gibs_dict, out_path=os.path.join(HERE, "out", "player_gibs_check.png")):
+    """Render 3 orthographic angles (front-3/4, side, rear-3/4) for every gib model."""
+    items = list(gibs_dict.items())
+    cols = 3
+    rows = len(items)
+    cw, ch = 260, 220
+    im = Image.new("RGB", (cols * cw, rows * ch), (14, 18, 28))
+    dr = ImageDraw.Draw(im)
+
+    views = [(-125.0, 18.0, "3/4 Front"), (-35.0, 12.0, "3/4 Cut/Side"), (55.0, 22.0, "3/4 Rear")]
+    for r_idx, (gk, g) in enumerate(items):
+        verts = g["verts"]
+        tris = g["tris"]
+        max_r = max(12.0, max(math.sqrt(x*x + y*y + z*z) for x, y, z in verts))
+        sc = 72.0 / max_r
+        for c_idx, (ydeg, pdeg, vlabel) in enumerate(views):
+            yr, pr = math.radians(ydeg), math.radians(pdeg)
+            cyw, syw = math.cos(yr), math.sin(yr)
+            cpt, spt = math.cos(pr), math.sin(pr)
+            ox = c_idx * cw + cw // 2
+            oy = r_idx * ch + ch // 2 + 12
+            proj = []
+            for x, y, z in verts:
+                rx = x * cyw - y * syw
+                ry = x * syw + y * cyw
+                px = rx * cpt + z * spt
+                pz = -rx * spt + z * cpt
+                proj.append((ox + ry * sc, oy - pz * sc, px))
+            draw_tris = []
+            for _, v0, v1, v2 in tris:
+                p0, p1, p2 = verts[v0], verts[v1], verts[v2]
+                fn = _vcross(_vsub(p1, p0), _vsub(p2, p0))
+                if math.sqrt(fn[0]**2 + fn[1]**2 + fn[2]**2) < 1e-4:
+                    continue
+                zavg = (proj[v0][2] + proj[v1][2] + proj[v2][2]) / 3.0
+                shade = max(0.30, min(1.0, 0.55 + 0.45 * _vnorm(fn)[2]))
+                is_gore = all(
+                    GORE_PATCH_X <= g["st"][vv][1] <= GORE_PATCH_X + GORE_PATCH_SIZE
+                    and GORE_PATCH_Y <= g["st"][vv][2] <= GORE_PATCH_Y + GORE_PATCH_SIZE
+                    for vv in (v0, v1, v2)
+                )
+                draw_tris.append((zavg, v0, v1, v2, shade, is_gore))
+            draw_tris.sort(key=lambda t: t[0])
+            for _, v0, v1, v2, shade, is_gore in draw_tris:
+                if is_gore:
+                    col = (int(195 * shade), int(35 * shade), int(30 * shade))
+                else:
+                    col = (int(195 * shade), int(150 * shade), int(112 * shade))
+                pts = [(proj[v0][0], proj[v0][1]), (proj[v1][0], proj[v1][1]), (proj[v2][0], proj[v2][1])]
+                dr.polygon(pts, fill=col, outline=(30, 34, 46))
+            dr.rectangle([c_idx * cw, r_idx * ch, (c_idx + 1) * cw - 1, (r_idx + 1) * ch - 1], outline=(40, 48, 68))
+            dr.text((c_idx * cw + 8, r_idx * ch + 6), f"{g['name']} · {vlabel}", fill=(255, 196, 108))
+
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    im.save(out_path)
+    print(f"Wrote gibs diagnostic sheet: {out_path}")
+
+
 def _pack_mesh_for_js(tris, st, sw, sh, flip_tri_winding=True):
     """Unroll indexed tris into flat triangle vertex indices + UV floats for WebGL2."""
     # Note: Quake MDL tris are CW when seen from outside; reversing (v0,v2,v1) gives CCW for WebGL front-face.
@@ -1662,35 +2719,61 @@ def _pack_mesh_for_js(tris, st, sw, sh, flip_tri_winding=True):
     return tri_idx, uv
 
 
-def build_voting_html(mdl_info, rig, head_gib, limb_gibs, all_anims, picks, out_html=OUT_HTML):
+def build_voting_html(mdl_info, rig, head_gib, limb_gibs, new_gibs, all_anims, picks, out_html=OUT_HTML):
     if not os.path.isfile(TEMPLATE_HTML):
         raise FileNotFoundError(f"Missing HTML template: {TEMPLATE_HTML}")
 
     tri_idx, uv = _pack_mesh_for_js(mdl_info["tris"], mdl_info["st"], mdl_info["sw"], mdl_info["sh"])
-    head_tri, head_uv = _pack_mesh_for_js(head_gib["tris"], head_gib["st"], head_gib["sw"], head_gib["sh"])
+    # Unroll head_gib onseam UVs cleanly for WebGL2 viewer
+    h_pts, h_st, h_tris = _unroll_body_mesh(head_gib["verts"], head_gib["tris"], head_gib["st"], head_gib["sw"], head_gib["sh"])
+    head_tri, head_uv = _pack_mesh_for_js(h_tris, h_st, head_gib["sw"], head_gib["sh"])
 
     gibs_js = {
         "head": {
+            "name": "h_player_id1",
+            "title": "Severed Head (Existing)",
+            "desc": "Classic 1996 Quake Ranger severed helmeted head (progs/h_player_id1.mdl).",
+            "category": "existing",
             "tris": head_tri,
             "uv": head_uv,
-            "verts": [round(c, 3) for p in head_gib["verts"] for c in p],
+            "verts": [round(c, 2) for p in h_pts for c in p],
             "skin": "data:image/png;base64," + _png_b64(head_gib["skin_rgb"]),
         }
     }
+    all_gibs_ordered = []
+    for pk, g in new_gibs.items():
+        gtri, guv = _pack_mesh_for_js(g["tris"], g["st"], g["sw"], g["sh"])
+        gibs_js[pk] = {
+            "name": g["name"],
+            "title": g["title"],
+            "desc": g["desc"],
+            "category": "new",
+            "tris": gtri,
+            "uv": guv,
+            "verts": [round(c, 2) for p in g["verts"] for c in p],
+            "skin": "data:image/png;base64," + _png_b64(g["skin_rgb"]),
+        }
+        all_gibs_ordered.append(pk)
+    all_gibs_ordered.append("head")
     for pk, g in limb_gibs.items():
         gtri, guv = _pack_mesh_for_js(g["tris"], g["st"], g["sw"], g["sh"])
         gibs_js[pk] = {
+            "name": g["name"],
+            "title": g["title"],
+            "desc": g["desc"],
+            "category": "existing",
             "tris": gtri,
             "uv": guv,
-            "verts": [round(c, 3) for p in g["verts"] for c in p],
+            "verts": [round(c, 2) for p in g["verts"] for c in p],
             "skin": "data:image/png;base64," + _png_b64(g["skin_rgb"]),
         }
+        all_gibs_ordered.append(pk)
 
     anims_js = []
     for anim in all_anims:
         flat_frames = []
         for fr in anim["frames"]:
-            flat_frames.append([round(c, 3) for p in fr for c in p])
+            flat_frames.append([round(c, 2) for p in fr for c in p])
         anims_js.append({
             "id": anim["id"],
             "cat": anim["cat"],
@@ -1715,10 +2798,12 @@ def build_voting_html(mdl_info, rig, head_gib, limb_gibs, all_anims, picks, out_
             "nverts": 212,
             "tris": tri_idx,
             "uv": uv,
-            "stand1": [round(c, 3) for p in rig.stand1 for c in p],
+            "stand1": [round(c, 2) for p in rig.stand1 for c in p],
             "skin": "data:image/png;base64," + _png_b64(mdl_info["skin_rgb"]),
         },
         "gibs": gibs_js,
+        "gib_order": all_gibs_ordered,
+        "gib_kits": ANATOMICAL_GIB_KITS,
         "anims": anims_js,
     }
 
@@ -1791,11 +2876,13 @@ def main():
     rig = RangerRig(mdl_info, bakersfield_pk3=args.bakersfield_pk3)
     head_gib = load_id1_head_gib()
     limb_gibs = build_classic_limb_gibs(mdl_info, anorms, bakersfield_pk3=args.bakersfield_pk3)
+    new_gibs = build_new_ranger_gibs(mdl_info, rig, anorms, bakersfield_pk3=args.bakersfield_pk3)
     all_anims = generate_all_candidates(mdl_info, rig)
     all_actions = bpa.generate_all_action_candidates(mdl_info, rig)
 
     if args.render_check:
         render_diagnostic_png(mdl_info, all_anims, picks)
+        render_gibs_diagnostic_png({**new_gibs, **limb_gibs})
         bpa.render_diagnostic_png(mdl_info, all_actions, action_picks)
 
     by_id = {a["id"]: a for a in all_anims}
@@ -1810,6 +2897,8 @@ def main():
         ("progs/h_player_id1.mdl", head_gib["raw"]),
     ]
     for g in limb_gibs.values():
+        pk3_entries.append((g["path"], g["raw"]))
+    for g in new_gibs.values():
         pk3_entries.append((g["path"], g["raw"]))
 
     _write_deterministic_pk3(args.out_pk3, pk3_entries)
@@ -1848,7 +2937,7 @@ def main():
         print(f"  {cat:10s} -> {info['id']:14s} frames {info['start_frame']}..{info['end_frame']} ({info['num_frames']}f @ {info['fps']}fps)")
 
     if not args.skip_html and os.path.isfile(TEMPLATE_HTML):
-        build_voting_html(mdl_info, rig, head_gib, limb_gibs, all_anims, picks)
+        build_voting_html(mdl_info, rig, head_gib, limb_gibs, new_gibs, all_anims, picks)
     if not args.skip_html and os.path.isfile(bpa.TEMPLATE_HTML):
         bpa.build_actions_html(mdl_info, rig, all_actions, action_picks)
 

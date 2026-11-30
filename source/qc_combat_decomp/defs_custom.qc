@@ -11993,6 +11993,7 @@ void(entity inflictor, entity attacker, float damage, entity direct_other) Spruc
 // ---- Classic Ranger custom death & action animations (player_deaths.qc)
 void() PD_Precache;
 void() PD_Reset;
+void() PD_GibClassicPlayer;
 float() PD_TryCustomPlayerDeath;
 void() PD_PlayerCorpseWait;
 void(float act) PD_TryCustomAction;
