@@ -522,8 +522,15 @@ jobs:
           path: pk3cache/zz_practice.pk3
           key: zz_practice-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/build_practice_pk3.py') }}
 
+      - name: Cache zz_balloon.pk3
+        id: cache_balloon
+        uses: actions/cache/restore@v6
+        with:
+          path: pk3cache/zz_balloon.pk3
+          key: zz_balloon-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/balloon/build_balloon_pk3.py', 'repo/source/mm_tools/md3lib.py', 'repo/source/mm_tools/menufont/assets/DroidSans-Bold.ttf') }}
+
       - name: Install pk3 build dependencies
-        if: steps.cache_bakovan.outputs.cache-hit != 'true' || steps.cache_karts.outputs.cache-hit != 'true' || steps.cache_minimap.outputs.cache-hit != 'true' || steps.cache_pinklady.outputs.cache-hit != 'true' || steps.cache_kyle.outputs.cache-hit != 'true' || steps.cache_rocketrider.outputs.cache-hit != 'true' || steps.cache_johnbird.outputs.cache-hit != 'true' || steps.cache_dn3shotgun.outputs.cache-hit != 'true' || steps.cache_dn3chaingun.outputs.cache-hit != 'true' || steps.cache_triple_wheeled.outputs.cache-hit != 'true' || steps.cache_dn3fx.outputs.cache-hit != 'true' || steps.cache_loading.outputs.cache-hit != 'true' || steps.cache_player_deaths.outputs.cache-hit != 'true' || steps.cache_robdrone.outputs.cache-hit != 'true' || steps.cache_jumppads.outputs.cache-hit != 'true' || steps.cache_m4.outputs.cache-hit != 'true' || steps.cache_netsend_sentry.outputs.cache-hit != 'true' || steps.cache_cyrax.outputs.cache-hit != 'true' || steps.cache_practice.outputs.cache-hit != 'true'
+        if: steps.cache_bakovan.outputs.cache-hit != 'true' || steps.cache_karts.outputs.cache-hit != 'true' || steps.cache_minimap.outputs.cache-hit != 'true' || steps.cache_pinklady.outputs.cache-hit != 'true' || steps.cache_kyle.outputs.cache-hit != 'true' || steps.cache_rocketrider.outputs.cache-hit != 'true' || steps.cache_johnbird.outputs.cache-hit != 'true' || steps.cache_dn3shotgun.outputs.cache-hit != 'true' || steps.cache_dn3chaingun.outputs.cache-hit != 'true' || steps.cache_triple_wheeled.outputs.cache-hit != 'true' || steps.cache_dn3fx.outputs.cache-hit != 'true' || steps.cache_loading.outputs.cache-hit != 'true' || steps.cache_player_deaths.outputs.cache-hit != 'true' || steps.cache_robdrone.outputs.cache-hit != 'true' || steps.cache_jumppads.outputs.cache-hit != 'true' || steps.cache_m4.outputs.cache-hit != 'true' || steps.cache_netsend_sentry.outputs.cache-hit != 'true' || steps.cache_cyrax.outputs.cache-hit != 'true' || steps.cache_practice.outputs.cache-hit != 'true' || steps.cache_balloon.outputs.cache-hit != 'true'
         run: python -m pip install --quiet numpy==2.5.4 pillow==13.0.0   # pinned: a pillow change alters PNG bytes and the pk3 hash
 
       - name: Build zz_bakovan.pk3
@@ -890,9 +897,17 @@ jobs:
 
       - name: Build zz_balloon.pk3
         # Floating "FIRST PLACE" balloon and tether assets for dominant deathmatch leaders.
+        if: steps.cache_balloon.outputs.cache-hit != 'true'
         run: |
           mkdir -p pk3cache
           python -I repo/source/mm_tools/balloon/build_balloon_pk3.py pk3cache/zz_balloon.pk3 --verify-repro
+
+      - name: Save zz_balloon.pk3 cache
+        if: steps.cache_balloon.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: pk3cache/zz_balloon.pk3
+          key: ${{ steps.cache_balloon.outputs.cache-primary-key }}
 
       - name: Build zz_practice.pk3
         # Dark space skybox (pracspace_*) and dark metallic deck textures for maps/practice.bsp.
