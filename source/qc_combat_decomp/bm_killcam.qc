@@ -89,6 +89,7 @@ string(entity killer, entity inflictor) KC_WeaponLabel =
 		if (g == FG_WCANNON)		return "Wheelman Cannon";
 		if (g == FG_KYLE)			return "The Pocket Kyle";
 		if (g == FG_CYRAX)			return "Cyrax Net";
+		if (g == FG_JOHNBOMB)		return "John Bomb";
 	}
 	return "Weapon";
 };

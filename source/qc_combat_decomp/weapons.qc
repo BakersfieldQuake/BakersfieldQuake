@@ -6364,6 +6364,9 @@ void() ImpulseCommands =
 	TW_Impulse();
 	if (!self.impulse)
 		return;
+	JBM_Impulse();
+	if (!self.impulse)
+		return;
 	LanProps_Impulse();
 	Bicycles_Impulse();
 	if ((self.impulse == MM_IMPULSE))

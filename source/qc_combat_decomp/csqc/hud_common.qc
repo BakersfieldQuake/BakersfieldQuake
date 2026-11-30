@@ -419,6 +419,8 @@ string(float slot, float active_weap) HUD_GetWeaponName =
 		return "M4A1";
 	if (slot == 17)
 		return "POCKET KYLE";
+	if (slot == 18)
+		return "JOHN BOMB";
 	if (slot == 19)
 		return "CYRAX NET";
 	if (active_weap == IT_CHAINSAW)

@@ -1069,6 +1069,7 @@ void() BM_StartFrame =
 	RocketRider_MapTick ();
 	MMTank_StartFrame ();
 	TW_MapSpawn ();
+	JBM_MapSpawn ();		// John Bomb pickups (johnbomb.qc)
 	BM_VoteTick ();
 	BM_BotStartFrame ();
 	BM_ObsCheckDiscard ();

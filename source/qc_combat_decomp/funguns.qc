@@ -17,6 +17,7 @@ void() FunGun_Precache =
 	WC_Precache ();
 	M4_Precache ();
 	Cyrax_Precache ();
+	JBM_Precache ();		// the John Bomb powerup (johnbomb.qc)
 	if (autocvar_bm_preload && deathmatch)
 	{
 		WC_PrecacheSprites ();
@@ -46,6 +47,13 @@ string(float g) FunGun_VModel =
 	}
 	if (g == FG_M4)
 		return M4_VModel ();
+	if (g == FG_JOHNBOMB)
+	{
+		p = self;
+		if (!(self.flags & FL_CLIENT) && self.owner)
+			p = self.owner;
+		return JBM_VModel (p);		// progs/v_johnbomb_<set>.md3, skins driven by JBM_ViewFrame (johnbomb.qc)
+	}
 	if (g == FG_CYRAX)
 		return "";		// progs/v_cyrax.md3 skins 0..55 are driven by cyrax.qc Cyrax_EnsureVM
 	if (g == FG_PONG)
@@ -77,6 +85,8 @@ string(float g) FunGun_VModel =
 
 string(float g) FunGun_ShortName =
 {
+	if (g == FG_JOHNBOMB)
+		return "John Bomb";
 	if (g == FG_DOB)
 		return "Rob Dob";
 	if (g == FG_PONG)
@@ -98,6 +108,8 @@ string(float g) FunGun_ShortName =
 
 string(float g) FunGun_Name =
 {
+	if (g == FG_JOHNBOMB)
+		return "John Bomb - hold fire to light the wick, let go to throw";
 	if (g == FG_DOB)
 		return "Rob Dob - steer head, fire to dash/detonate";
 	if (g == FG_PONG)
@@ -120,6 +132,8 @@ string(float g) FunGun_Name =
 // obituary: victim + FunGun_Death1 + attacker + FunGun_Death2
 string(float g) FunGun_Death1 =
 {
+	if (g == FG_JOHNBOMB)
+		return " got SUPERWAVED by ";
 	if (g == FG_DOB)
 		return " got a big wet kiss from ";
 	if (g == FG_PONG)
@@ -141,6 +155,8 @@ string(float g) FunGun_Death1 =
 
 string(float g) FunGun_Death2 =
 {
+	if (g == FG_JOHNBOMB)
+		return "'s John Bomb\n";
 	if (g == FG_PICKLE)
 		return "'s Pickle Surprise\n";
 	if (g == FG_PONG)
@@ -164,6 +180,8 @@ string(float g) FunGun_Death2 =
 
 float(float g) FunGun_Max =
 {
+	if (g == FG_JOHNBOMB)
+		return 1;		// a pickup: one at a time, never recharges
 	if (g == FG_DOB)
 		return FG_DOB_MAX;
 	if (g == FG_PONG)
@@ -185,6 +203,8 @@ float(float g) FunGun_Max =
 
 float(float g) FunGun_RegenTime =
 {
+	if (g == FG_JOHNBOMB)
+		return 0;
 	if (g == FG_DOB)
 		return FG_DOB_REGEN;
 	if (g == FG_PONG)
@@ -206,6 +226,8 @@ float(float g) FunGun_RegenTime =
 
 float(entity p, float g) FunGun_Ammo =
 {
+	if (g == FG_JOHNBOMB)
+		return p.fg_ammo9;
 	if (g == FG_DOB)
 		return p.fg_ammo1;
 	if (g == FG_PONG)
@@ -227,7 +249,9 @@ float(entity p, float g) FunGun_Ammo =
 
 void(entity p, float g, float v) FunGun_SetAmmo =
 {
-	if (g == FG_DOB)
+	if (g == FG_JOHNBOMB)
+		p.fg_ammo9 = v;
+	else if (g == FG_DOB)
 		p.fg_ammo1 = v;
 	else if (g == FG_PONG)
 		p.fg_ammo2 = v;
@@ -251,6 +275,8 @@ void(entity p, float g, float v) FunGun_SetAmmo =
 
 float(entity p, float g) FunGun_RegenT =
 {
+	if (g == FG_JOHNBOMB)
+		return p.fg_regen9;
 	if (g == FG_DOB)
 		return p.fg_regen1;
 	if (g == FG_PONG)
@@ -272,7 +298,9 @@ float(entity p, float g) FunGun_RegenT =
 
 void(entity p, float g, float v) FunGun_SetRegenT =
 {
-	if (g == FG_DOB)
+	if (g == FG_JOHNBOMB)
+		p.fg_regen9 = v;
+	else if (g == FG_DOB)
 		p.fg_regen1 = v;
 	else if (g == FG_PONG)
 		p.fg_regen2 = v;
@@ -335,6 +363,12 @@ void() FunGun_Attack =
 		else
 			self.fg_dry_held = FALSE;
 		M4_Press ();		// stand-alone automatic rifle: exempt from bm_fg_lock (m4.qc)
+		return;
+	}
+	if (g == FG_JOHNBOMB)
+	{
+		self.fg_dry_held = FALSE;
+		JBM_Press ();		// a powerup: exempt from bm_fg_lock; hold to light, JBM_Frame throws on release (johnbomb.qc)
 		return;
 	}
 	if (g == FG_CYRAX)
@@ -455,8 +489,8 @@ float(float g) FunGun_Available =
 {
 	if (g == FG_M4)
 		return m4_ok;
-	if (g == 9)
-		return FALSE;
+	if (g == FG_JOHNBOMB)
+		return JBM_HasBomb (self);		// only while you carry one (the pickup, johnbomb.qc)
 	return (g >= 1 && g <= FG_COUNT);
 };
 
@@ -491,10 +525,11 @@ void(entity p) FunGun_Give =
 {
 	local float g, ct;
 
+	JBM_ResetPlayer (p);		// a new life starts without a John Bomb
 	g = 1;
 	while (g <= FG_COUNT)
 	{
-		if (FunGun_Available (g) && FunGun_Ammo (p, g) < FunGun_Max (g))
+		if (g != FG_JOHNBOMB && FunGun_Available (g) && FunGun_Ammo (p, g) < FunGun_Max (g))
 			FunGun_SetAmmo (p, g, FunGun_Max (g));
 		FunGun_SetRegenT (p, g, 0);
 		g = g + 1;
@@ -650,6 +685,8 @@ void(float g) FunGun_Regen =
 {
 	local float a, m, r, rt;
 
+	if (g == FG_JOHNBOMB)
+		return;		// a pickup, never recharges
 	a = FunGun_Ammo (self, g);
 	m = FunGun_Max (g);
 	r = FunGun_RegenT (self, g);
@@ -769,6 +806,7 @@ void() FunGun_ViewFrame =
 		self.pk_threw_t = time;
 		Pk_Launch ();
 	}
+	JBM_PlayerFrame ();	// the John Bomb: light, hold, throw; rider suction and the tornado ride (johnbomb.qc)
 	Binoc_Frame ();		// hold the key: look through the binoculars
 	WC_Frame ();		// the Wheelman Cannon charges and launches (wcannon.qc)
 	GJ_Frame ();		// the Jar o' Green Guys cocktail-shakes and launches (greenjar.qc)
@@ -798,7 +836,7 @@ void() FunGun_ViewFrame =
 	t = time - self.fg_fire_t;
 	f = floor (time * 10);
 	f = f - 16 * floor (f / 16);		// idle
-	if (g == FG_PICKLE || g == FG_PONG || g == FG_DOOKIE || g == FG_KYLE || g == FG_DOB)
+	if (g == FG_PICKLE || g == FG_PONG || g == FG_DOOKIE || g == FG_KYLE || g == FG_DOB || g == FG_JOHNBOMB)
 	{
 		f = 0;			// 1-frame card MD3s: their animation frames come from .skin shaders
 		if (self.weaponmodel != FunGun_VModel (g))		// the hand goes when the last charge is thrown, and comes back with the next
@@ -834,6 +872,7 @@ void() FunGun_ViewFrame =
 // PlayerDie: the frame hooks don't run once you are dead, so anything still playing or set stops here
 void() FunGun_PlayerDie =
 {
+	JBM_PlayerDie (self);		// a lit John Bomb rolls out of the hand
 	DK_ResetPlayer (self);
 	GJ_ResetPlayer (self);
 	KY_ResetPlayer (self);
