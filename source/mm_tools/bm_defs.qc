@@ -393,6 +393,12 @@ entity() BM_BotPickSpawn;
 .float	bm_obs_frags_last;	// last seen frag count on watched players (action-switch scoring)
 float	bm_obs_count;		// live observer count (subtracted from bot-reserve free-slot math)
 float	bm_obs_qualify_t;	// cumulative seconds with >= 2 humans in this map
+
+// ---------------------------------------------------------------- scoreboard sync entity & balloon stat (bm_match.qc)
+float	ENT_BM_SCORES	= 12;	// CSQC SendEntity type (matches csqc/csqc.main.qc)
+.float	bm_st_balloon;		// clientstat 160: 1 while local player wears First-Place Balloon
+.entity	bm_scores_ent;		// per-human scoreboard sync relay entity
+float	bm_scores_next_t;	// next scoreboard sync check timestamp
 entity	bm_obs_targ;		// player currently watched by the auto-director
 float	bm_obs_switch_t;	// earliest time auto-director may switch targets
 float	bm_obs_force_t;		// latest time before auto-director rotates to another player

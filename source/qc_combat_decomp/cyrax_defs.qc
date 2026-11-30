@@ -35,8 +35,9 @@ float	CY_SPLAT_TIME		= 0.5;		// a missed net stays stuck to the wall this long
 float	CY_HOLD_MAX			= 8.0;		// default capture/pull/hold duration (cvar cyrax_hold_time)
 float	CY_PULL_SPEED_FAR	= 320;		// pull speed u/s when far away
 float	CY_PULL_SPEED_NEAR	= 150;		// pull speed u/s when arriving
-float	CY_HOLD_DIST		= 72;		// suspended distance in front of shooter's aim
-float	CY_HOLD_ENTER_DIST	= 88;		// distance from hold point to switch pull -> hold
+float	CY_HOLD_DIST		= 54;		// suspended distance in front of shooter's aim (super close)
+float	CY_HOLD_ENTER_DIST	= 68;		// distance from hold point to switch pull -> hold
+float	CY_BONK_RANGE		= 88;		// max distance from caster before netted target can be damaged/bonked
 float	CY_CRUMB_STEP		= 40;		// shooter breadcrumb spacing
 float	CY_CRUMB_MAX		= 24;		// max breadcrumbs kept per shooter
 float	CY_STUCK_TIME		= 0.3;		// no progress for this long -> hop forward along the route
@@ -144,4 +145,5 @@ void(entity p) Cyrax_ClientGone;
 void(entity targ) Cyrax_ReleaseTargetEntity;
 float() Cyrax_VictimWeaponFrame;
 void() Cyrax_VictimPreThink;
+void(entity holder, entity dest) Cyrax_FollowTeleporter;
 void() Hammer_Body1;

@@ -109,10 +109,10 @@ float(float sz) BM_MenuScaleSz =
 	if (BM_MenuFont() <= 0)
 		return sz;
 	if (sz <= 8)
-		return sz * 1.35;
+		return sz * 1.10;
 	if (sz <= 11)
-		return sz * 1.25;
-	return sz * 1.15;
+		return sz * 1.04;
+	return sz * 0.96;
 };
 
 void(float x, float y, string s, float sz, vector rgb, float a) BM_DrawText =

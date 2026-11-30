@@ -628,6 +628,7 @@ void() BM_Stats =
 	clientstat (154, 2, tw_st_wep1);		// Dual Wield Slot 1 (left) code
 	clientstat (157, 2, tw_st_step);		// Dual Wield flash bitmask + active cascade step
 	clientstat (158, 2, bm_st_hitsnd);		// Unreliable CSQC hit-sound counter (hitsound.qc / proj_collide.qc)
+	clientstat (160, 2, bm_st_balloon);		// 1 while local player wears the First-Place Balloon
 	KC_Stats ();
 };
 
@@ -644,6 +645,93 @@ float() BM_CountPlayers =
 		e = e.bm_player_next;
 	}
 	return n;
+};
+
+float(entity to, float sendflags) BM_Scores_Send =
+{
+	local entity e;
+	local float n, slot, flg, fr, kl, dth, bst;
+
+	if (to != self.owner || to.bm_obs)
+		return FALSE;
+
+	n = 0;
+	e = bm_player_head;
+	while (e && n < 32)
+	{
+		n = n + 1;
+		e = e.bm_player_next;
+	}
+
+	WriteByte (MSG_ENTITY, ENT_BM_SCORES);
+	WriteByte (MSG_ENTITY, n);
+	e = bm_player_head;
+	while (e && n > 0)
+	{
+		slot = num_for_edict (e);
+		slot = slot - 1;
+		if (slot >= 0 && slot < 32)
+		{
+			fr = bound (-30000, rint (e.frags), 30000);
+			kl = bound (0, rint (e.ud_kills), 65000);
+			dth = bound (0, rint (e.ud_deaths), 65000);
+			bst = bound (0, rint (e.ud_boost * 100), 100);
+			flg = 0;
+			if (e.ud_balloon > 0)
+				flg = flg | 1;
+			if (e.ishuman != 1)
+				flg = flg | 2;
+			if (e.ud_tier >= 3)
+				flg = flg | 4;
+			if (e.ud_laststand || e.ud_blueshell)
+				flg = flg | 8;
+			if (e.ud_lead)
+				flg = flg | 16;
+			WriteByte (MSG_ENTITY, slot);
+			WriteShort (MSG_ENTITY, fr);
+			WriteShort (MSG_ENTITY, kl);
+			WriteShort (MSG_ENTITY, dth);
+			WriteByte (MSG_ENTITY, bst);
+			WriteByte (MSG_ENTITY, flg);
+			n = n - 1;
+		}
+		e = e.bm_player_next;
+	}
+	return TRUE;
+};
+
+void() BM_Scores_Tick =
+{
+	local entity p, s;
+
+	if (!deathmatch && !coop)
+		return;
+	if (time < bm_scores_next_t)
+		return;
+	bm_scores_next_t = time + 0.25;
+
+	p = bm_player_head;
+	while (p)
+	{
+		if (p.ishuman == 1 && !p.bm_obs)
+		{
+			s = p.bm_scores_ent;
+			if (!s || bm_wasfreed (s) || s.classname != "bm_scores_relay" || s.owner != p)
+			{
+				s = spawn ();
+				s.classname = "bm_scores_relay";
+				s.owner = p;
+				setmodel (s, "progs/s_bubble.spr");
+				setsize (s, '0 0 0', '0 0 0');
+				s.alpha = 0.0001;
+				s.SendEntity = BM_Scores_Send;
+				p.bm_scores_ent = s;
+			}
+			setorigin (s, p.origin);
+			s.SendFlags = 1;
+		}
+		p = p.bm_player_next;
+	}
 };
 
 // bm_debug 1: one line per player every 2 s on the server console
@@ -1065,6 +1153,7 @@ void() BM_StartFrame =
 	bm_playermask_cache = pmask;
 
 	Underdog_Update ();
+	BM_Scores_Tick ();
 	Crowd_Tick ();
 	Soi6_Tick ();
 	RocketRider_MapTick ();

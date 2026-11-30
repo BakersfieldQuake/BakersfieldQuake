@@ -172,6 +172,8 @@ void() CSQC_Init =
 	registercommand("+gunwheel");
 	registercommand("-gunwheel");
 	registercommand("gunwheel_move");
+	registercommand("+showscores");
+	registercommand("-showscores");
 	registercvar("bm_gunwheel_sens", "1");
 	gw_open = FALSE;
 	setsensitivityscale(1);		// a map change with the wheel open must not leave the view frozen
@@ -646,6 +648,8 @@ void(float w, float h) CSQC_UpdateView =
 					}
 				}
 				if (!intermission && !finale && !inMenu)
+					BM_DrawCompactFPS(cw, ch);
+				if (!intermission && !finale && !inMenu)
 				{
 					KY_DrawHUD(cw, ch);
 					GK_DrawHUD(cw, ch);
@@ -657,7 +661,7 @@ void(float w, float h) CSQC_UpdateView =
 			}
 		}
 	}
-	if (!bm_intro && !kc_on)
+	if (!bm_intro && !kc_on && !inMenu)
 	{
 		DrawScoreboard();
 		BM_DrawScoreKeys();
@@ -729,6 +733,10 @@ void(float isnew) CSQC_Ent_Update =
 			{
 				BM_Killcam_EntUpdate(isnew);
 			}
+			else if ((self.enttype == ENT_BM_SCORES))
+			{
+				BM_Scores_EntUpdate(isnew);
+			}
 			else
 			{
 				print(/*11460i*/"ERR: Unhandled CSQC entity\n");
@@ -759,7 +767,7 @@ void() CSQC_Ent_Remove =
 		remove(self);
 		return;
 	}
-	if ((self.enttype == ENT_BM_KILLCAM))
+	if ((self.enttype == ENT_BM_KILLCAM) || (self.enttype == ENT_BM_SCORES))
 	{
 		remove(self);
 		return;
@@ -789,6 +797,16 @@ float(string strCommand) CSQC_ConsoleCommand =
 	{
 		GW_Pick();
 		return (1);
+	}
+	if (n >= 1 && argv(0) == "+showscores")
+	{
+		showscores = TRUE;
+		return (0);
+	}
+	if (n >= 1 && argv(0) == "-showscores")
+	{
+		showscores = 0;
+		return (0);
 	}
 	if (n >= 3 && argv(0) == "gunwheel_move")		// move the pointer from a config (scripted tests)
 	{

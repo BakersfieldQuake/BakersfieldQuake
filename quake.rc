@@ -19,8 +19,12 @@ cl_decals_time "60"
 cl_decals_fadetime "15"
 cl_decals_models "0"
 cl_stainmaps "0"
-showfps "1"
-showdate "1"				// bottom right: the release this game data comes from (version.cfg below). showdate 0 hides it
+con_textsize "6"
+con_notify "6"
+showfps "0"
+sbar_showprotocol "0"
+seta bm_showfps "1"
+showdate "0"				// release string via CSQC/menu; engine showdate/showfps bitmap is oversized on 640x360
 scr_loadingscreen_maxfps "30"
 scr_loadingscreen_barcolor "0.96 0.68 0.18"
 scr_loadingscreen_barheight "8"
@@ -128,7 +132,8 @@ alias bm_up_23 "exec bm_up_24.cfg; bm_up_24"
 alias bm_up_24 "exec bm_up_25.cfg; bm_up_25"
 alias bm_up_25 "exec bm_up_26.cfg; bm_up_26"
 alias bm_up_26 "exec bm_up_27.cfg; bm_up_27"
-alias bm_up_27 "seta bm_defver 27"
+alias bm_up_27 "exec bm_up_28.cfg; bm_up_28"
+alias bm_up_28 "seta bm_defver 28"
 bm_up_$bm_defver
 
 // Always start in FPS bindmap 0, and re-apply user vehicle_binds.cfg if present (survives bm_binds.cfg unbindall)

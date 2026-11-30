@@ -813,14 +813,35 @@ void() Cyrax_SplatThink =
 
 void() Cyrax_NetSplat =
 {
-	local vector back;
+	local vector dir, n, spot, up_ref;
 
-	if (vlen (self.cy_vel) > 1)
-		back = normalize (self.cy_vel) * 4;
+	dir = (vlen (self.cy_vel) > 1) ? normalize (self.cy_vel) : '0 0 -1';
+	tracebox (self.origin - dir * 18, '-2 -2 -2', '2 2 2', self.origin + dir * 24, TRUE, self);
+	if (trace_fraction >= 1 || trace_plane_normal == VEC_ORIGIN)
+		traceline (self.origin - dir * 18, self.origin + dir * 24, TRUE, self);
+	if (trace_fraction < 1 && trace_plane_normal != VEC_ORIGIN)
+	{
+		n = normalize (trace_plane_normal);
+		spot = trace_endpos;
+		traceline (spot + n * 6, spot - n * 18, TRUE, self);
+		if (trace_fraction < 1 && trace_plane_normal != VEC_ORIGIN)
+			spot = trace_endpos;
+	}
 	else
-		back = '0 0 0';
-	setorigin (self, self.origin - back);
-	Cyrax_Fx (cy_fx_muzzle_dust, self.origin, '0 0 24', 1);
+	{
+		n = '0 0 0' - dir;
+		spot = self.origin;
+	}
+
+	// cyrax_net.md3 apex is at local X=+18, outer rim at X=-12: orient +X out along normal n
+	// and offset by +11.5 * scale so the outer rim presses flush onto floors, walls, and ceilings.
+	up_ref = (fabs (n_z) < 0.9) ? '0 0 1' : '1 0 0';
+	up_ref = normalize (up_ref - n * (up_ref * n));
+	self.angles = vectoangles2 (n, up_ref);
+	self.scale = (self.cy_scale_full > 0) ? self.cy_scale_full : CY_NET_SCALE;
+	setorigin (self, spot + n * (11.5 * self.scale));
+
+	Cyrax_Fx (cy_fx_muzzle_dust, spot + n * 4, n * 24, 1);
 	sound7 (self, CHAN_AUTO, "cyrax/vent.wav", 0.55, ATTN_NORM, SNDSPD);
 	if (self.owner != world && !bm_wasfreed (self.owner) && self.owner.cy_net == self)
 		self.owner.cy_net = world;
@@ -1396,6 +1417,8 @@ void(entity p) Cyrax_StartBonkWindup =
 
 	if (p.cy_hold_targ == world || p.cy_bonk_phase > 0)
 		return;
+	if (p.cy_hold_targ != p && vlen (p.cy_hold_targ.origin - p.origin) > CY_BONK_RANGE)
+		return;
 	Cyrax_StopCharge (p);
 	p.bm_rl_slot = 0;
 	p.bm_rl_quiet = FALSE;
@@ -1487,6 +1510,58 @@ void() Cyrax_BonkFrame =
 };
 
 // ---------------------------------------------------------------- per-frame player & victim ticks
+
+void(entity holder, entity dest) Cyrax_FollowTeleporter =
+{
+	local entity targ;
+	local vector spot, bmin, bmax, try_pt;
+
+	targ = holder.cy_hold_targ;
+	if (targ == world || bm_wasfreed (targ) || dest == world || targ == holder)
+		return;
+
+	bmin = Cyrax_HullMins (targ);
+	bmax = Cyrax_HullMaxs (targ);
+	makevectors (dest.mangle);
+
+	// Prefer ahead of the caster at the exit pad so the victim stays visible and ready to bonk
+	spot = dest.origin;
+	try_pt = dest.origin + v_forward * 52;
+	tracebox (dest.origin, bmin, bmax, try_pt, TRUE, targ);
+	if (!trace_startsolid && !trace_allsolid)
+		spot = trace_endpos;
+	else
+	{
+		tracebox (dest.origin, bmin, bmax, dest.origin - v_forward * 44, TRUE, targ);
+		if (!trace_startsolid && !trace_allsolid)
+			spot = trace_endpos;
+	}
+
+	setorigin (targ, spot);
+	spawn_tfog (spot);
+	if (targ.classname == "player")
+	{
+		targ.angles = dest.mangle;
+		targ.fixangle = 1;
+		targ.teleport_time = time + 0.7;
+	}
+	targ.flags = targ.flags - (targ.flags & FL_ONGROUND);
+	targ.velocity = '0 0 0';
+	targ.cy_last_prog_org = spot;
+	targ.cy_prog_t = time;
+
+	Cyrax_ClearCrumbs (holder);
+	holder.cy_fire_org = holder.origin;
+	holder.cy_route_i = 0;
+	holder.cy_route_t = 0;
+	if (holder.cy_hold_end < time + 1.5)
+	{
+		holder.cy_hold_end = time + 1.5;
+		targ.cy_trapped_end = holder.cy_hold_end + 0.5;
+	}
+	if (holder.cy_hold_wrap != world && !bm_wasfreed (holder.cy_hold_wrap))
+		Cyrax_PositionWrap (holder.cy_hold_wrap, targ);
+};
 
 // The hold ran out: the net breaks and the victim drops free in front of the shooter.
 void(entity p) Cyrax_BreakNet =
@@ -1699,7 +1774,8 @@ void() Cyrax_Frame =
 	if (self.cy_hold_targ != world)
 	{
 		Cyrax_HoldTick (self);
-		if (self.cy_hold_targ != world && self.cy_bonk_phase == 0 && self.cy_click_ready && self.button0)
+		if (self.cy_hold_targ != world && self.cy_bonk_phase == 0 && self.cy_click_ready && self.button0
+			&& (self.cy_hold_targ == self || (self.cy_hold_phase == 2 && vlen (self.cy_hold_targ.origin - self.origin) <= CY_BONK_RANGE)))
 		{
 			if (self.health > 0 && !self.deadflag && !intermission_running
 				&& !self.meleeing && !self.throwing && self.cy_trapped_by == world

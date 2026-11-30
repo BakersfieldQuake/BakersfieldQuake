@@ -57,18 +57,14 @@ void() BM_Precache =
 	precache_sound ("jetpack/swoosh.wav");
 	precache_model ("progs/aura.md3");
 	precache_model ("progs/quaddama.mdl");
-	// a map with sky pads raised sv_maxvelocity (SkyPad_RaiseMaxVel); the next map gets the value from before that back
-	registercvar ("bm_maxvel_saved", "0");
-	if (cvar ("bm_maxvel_saved") > 0)
-	{
-		cvar_set ("sv_maxvelocity", cvar_string ("bm_maxvel_saved"));
-		cvar_set ("bm_maxvel_saved", "0");
-	}
-	// Unconditionally precache jetpack, newbie, and announcer clips in worldspawn so bots on maps without
+	precache_model ("progs/firstplace_balloon.md3");
+	precache_model ("progs/firstplace_tether.md3");
+	// Keep sv_maxvelocity >= 6500 uniformly across maps so client prediction & server never desync on map changes
+	if (cvar ("sv_maxvelocity") < 6500)
+		cvar_set ("sv_maxvelocity", "6500");
+	// Unconditionally precache the jetpack in worldspawn so bots on maps without
 	// item_jetpack/item_armor2 (e.g. terminal21, ooika_lawrenceville) and mid-map cvar toggles never precache post-spawn
 	Jetpack_Precache ();
-	precache_sound ("funny/newbie.wav");
-	BM_Fun_Precache ();
 	// Lazy sprite loading: David, Daniel, GreenSuit, RobeGuy and the crowd are about 1 GB of 32-bit sprites. Each of them
 	// precaches itself where it is used (summon impulses, map entities, npc_crowd), so a map that never shows them no longer
 	// loads them. Only the fox crowd is spawned by code after load, so fox still loads its crowd here.
@@ -81,13 +77,19 @@ void() BM_Precache =
 	Soi6_Precache ();
 	JohnBird_Precache ();
 	RocketRider_Precache ();
+	KC_Precache ();
 	precache_sound ("items/r_item1.wav");	// skeet reward sound (proj_collide.qc); maps without health items never precached it
+	// spawn karts (client.qc Spawn_CheckKart) and per-map DM karts (GK_MapSpawn) precache the two lightest kart kinds
+	if (autocvar_bm_kartspawn > 0 || deathmatch)
+	{
+		Veh_PrecacheKind (VEH_GOKART_1);
+		Veh_PrecacheKind (VEH_GOKART_2);
+	}
 };
 
-// T_Damage, after Underdog_Damage: returns the damage to apply; bm_kb keeps the full push
+// T_Damage, after Underdog_Damage: returns the damage to apply; bm_kb keeps self-push full
 float(entity targ, entity inflictor, entity attacker, float damage) BM_Damage =
 {
-	bm_kb = damage;
 	bm_blocked = FALSE;
 	if (targ.classname != "player")
 	{
@@ -105,7 +107,7 @@ float(entity targ, entity inflictor, entity attacker, float damage) BM_Damage =
 				|| inflictor.classname == "milky" || inflictor.classname == "jwwave"
 				|| inflictor.classname == "veh_blast_inflictor" || inflictor.classname == "lan_blast_inflictor"
 				|| inflictor.classname == "eric_cannon_blast"
-				|| inflictor.classname == "mm_tank_bar" || inflictor.classname == "mm_tank_blast"
+				|| inflictor.classname == "mm_tank_bar" || inflictor.classname == "mm_tank_blast" || inflictor.classname == "mm_tank_eject"
 				|| (inflictor.classname == "building_sentrygun" && inflictor.health <= 0)
 				|| inflictor.classname == "misc_vehicle_johnbird" || inflictor.classname == "misc_vehicle_rocketrider" || inflictor.veh_kind > 0)
 			{
@@ -114,6 +116,8 @@ float(entity targ, entity inflictor, entity attacker, float damage) BM_Damage =
 		}
 		return damage;
 	}
+	if (attacker != targ && attacker.classname == "player" && attacker.ishuman != 1 && autocvar_bm_bot_dmg > 0)
+		bm_kb = bm_kb * autocvar_bm_bot_dmg;
 	if (targ.bm_prot_t > time && damage < 1000)		// telefrags still go through
 	{
 		bm_blocked = TRUE;
@@ -130,12 +134,14 @@ float(entity targ, entity inflictor, entity attacker, float damage) BM_Damage =
 	return damage;
 };
 
-// NPCs only gib when killed by rockets / explosions / vehicles or heavy high-damage hits (>= 75)
+// NPCs gib when killed by rockets / explosions / vehicles, heavy single hits (>= 75), or overkill (< -25 HP)
 float(entity e) NPC_ShouldGib =
 {
 	if (e.bm_last_hit_explosive)
 		return TRUE;
 	if (e.bm_last_hit_dmg >= 75)
+		return TRUE;
+	if (e.health < -25)
 		return TRUE;
 	return FALSE;
 };
@@ -315,9 +321,12 @@ void() BM_LifeFrame =
 		self.bm_st_leader = ud_leader.netname;
 		self.bm_st_lheat = floor (ud_leader.ud_heat);
 		self.bm_st_lshow = (ud_leader.ud_tier >= 3 && ud_leader != self && ud_leader.health > 0 && Underdog_PulseOn ());
-		self.bm_st_lx = ud_leader.origin_x;
-		self.bm_st_ly = ud_leader.origin_y;
-		self.bm_st_lz = ud_leader.origin_z;
+		if (self.bm_st_lshow)
+		{
+			self.bm_st_lx = floor (ud_leader.origin_x);
+			self.bm_st_ly = floor (ud_leader.origin_y);
+			self.bm_st_lz = floor (ud_leader.origin_z);
+		}
 	}
 	else
 	{
@@ -544,6 +553,7 @@ float() BM_IntermissionThink =
 // worldspawn, after the stock clientstat list
 void() BM_Stats =
 {
+	BM_WheelStatsInit ();
 	clientstat (52, 2, bm_st_mag);
 	clientstat (53, 2, bm_st_magmax);
 	clientstat (54, 2, bm_st_reload);
@@ -600,15 +610,26 @@ void() BM_Stats =
 	clientstat (110, 2, gk_st_prog);		// Go-Kart rocket HUD: 0..100 progress
 	clientstat (111, 2, gk_st_nitro);		// Go-Kart rocket HUD: 0..100 current nitro
 	clientstat (112, 2, dn3_st_frame);		// DN3DooM Pump Shotgun CSQC 2D sprite frame + flags
-	clientstat (113, 2, dn3_st_speed);		// DN3DooM Pump Shotgun horizontal speed for walk bob
-	clientstat (114, 2, fl_st_black);		// ForeLoco screen blackout alpha 0..100
-	clientstat (115, 2, fl_st_mode);		// ForeLoco phase: 0=off, 1=drinking, 2=blackout, 3=hospital bed
-	clientstat (116, 2, fl_st_rem);			// ForeLoco remaining time in tenths of a second
-	clientstat (117, 2, fl_st_speed);		// ForeLoco hospital bed speed u/s
-	clientstat (118, 2, fl_st_flags);		// ForeLoco invuln/orbit/boost flags + ram KO count
-	clientstat (119, 2, fl_st_anim);		// ForeLoco 2D sprite viewmodel frame (1..16)
+	clientstat (113, 2, dn3_st_speed);		// DN3DooM Shotgun/Chaingun horizontal speed for walk bob
+	clientstat (159, 2, dn3_cg_st_frame);	// DN3DooM Chaingun Cannon CSQC 2D sprite frame + flags
+	clientstat (124, 2, gk_st_lock);		// Go-Kart heat-seeker: locked on a player
+	clientstat (125, 2, gk_st_tx);			// Go-Kart heat-seeker: target world X
+	clientstat (126, 2, gk_st_ty);			// Go-Kart heat-seeker: target world Y
+	clientstat (127, 2, gk_st_tz);			// Go-Kart heat-seeker: target world Z
+	clientstat (128, 2, cy_st_mode);		// Cyrax Net HUD: 0=off, 1=charging, 2=pulling, 3=holding, 4=trapped
+	clientstat (129, 2, cy_st_prog);		// Cyrax Net HUD: 0..100 charge % or 0..300 remaining tenths
+	clientstat (130, 2, cy_st_flash);		// Cyrax Net HUD: incremented on each capture for green edge flash
+	clientstat (131, 2, cy_st_kind);		// Cyrax Net HUD: 0=player/bot, 1=Winged John Bird, 2=Milky Grenade
+	clientstat (132, 2, cy_st_dist);		// Cyrax Net HUD: distance in units to captured target
 	clientstat (120, 2, bako_st_padre_pct);	// Bakersfield-ish Padre Hotel structural integrity % (101=hidden, 1..99=damaged, 0=collapsed)
 	clientstat (121, 2, bako_st_event);		// Bakersfield-ish active demolition/rebuild banner code
+	clientstat (152, 2, tw_st_rem);			// Dual Wield remaining time * 10
+	clientstat (153, 2, tw_st_wep0);		// Dual Wield Slot 0 (main gun) code
+	clientstat (154, 2, tw_st_wep1);		// Dual Wield Slot 1 (left) code
+	clientstat (157, 2, tw_st_step);		// Dual Wield flash bitmask + active cascade step
+	clientstat (158, 2, bm_st_hitsnd);		// Unreliable CSQC hit-sound counter (hitsound.qc / proj_collide.qc)
+	clientstat (160, 2, bm_st_balloon);		// 1 while local player wears the First-Place Balloon
+	KC_Stats ();
 };
 
 float() BM_CountPlayers =
@@ -624,6 +645,93 @@ float() BM_CountPlayers =
 		e = e.bm_player_next;
 	}
 	return n;
+};
+
+float(entity to, float sendflags) BM_Scores_Send =
+{
+	local entity e;
+	local float n, slot, flg, fr, kl, dth, bst;
+
+	if (to != self.owner || to.bm_obs)
+		return FALSE;
+
+	n = 0;
+	e = bm_player_head;
+	while (e && n < 32)
+	{
+		n = n + 1;
+		e = e.bm_player_next;
+	}
+
+	WriteByte (MSG_ENTITY, ENT_BM_SCORES);
+	WriteByte (MSG_ENTITY, n);
+	e = bm_player_head;
+	while (e && n > 0)
+	{
+		slot = num_for_edict (e);
+		slot = slot - 1;
+		if (slot >= 0 && slot < 32)
+		{
+			fr = bound (-30000, rint (e.frags), 30000);
+			kl = bound (0, rint (e.ud_kills), 65000);
+			dth = bound (0, rint (e.ud_deaths), 65000);
+			bst = bound (0, rint (e.ud_boost * 100), 100);
+			flg = 0;
+			if (e.ud_balloon > 0)
+				flg = flg | 1;
+			if (e.ishuman != 1)
+				flg = flg | 2;
+			if (e.ud_tier >= 3)
+				flg = flg | 4;
+			if (e.ud_laststand || e.ud_blueshell)
+				flg = flg | 8;
+			if (e.ud_lead)
+				flg = flg | 16;
+			WriteByte (MSG_ENTITY, slot);
+			WriteShort (MSG_ENTITY, fr);
+			WriteShort (MSG_ENTITY, kl);
+			WriteShort (MSG_ENTITY, dth);
+			WriteByte (MSG_ENTITY, bst);
+			WriteByte (MSG_ENTITY, flg);
+			n = n - 1;
+		}
+		e = e.bm_player_next;
+	}
+	return TRUE;
+};
+
+void() BM_Scores_Tick =
+{
+	local entity p, s;
+
+	if (!deathmatch && !coop)
+		return;
+	if (time < bm_scores_next_t)
+		return;
+	bm_scores_next_t = time + 0.25;
+
+	p = bm_player_head;
+	while (p)
+	{
+		if (p.ishuman == 1 && !p.bm_obs)
+		{
+			s = p.bm_scores_ent;
+			if (!s || bm_wasfreed (s) || s.classname != "bm_scores_relay" || s.owner != p)
+			{
+				s = spawn ();
+				s.classname = "bm_scores_relay";
+				s.owner = p;
+				setmodel (s, "progs/s_bubble.spr");
+				setsize (s, '0 0 0', '0 0 0');
+				s.alpha = 0.0001;
+				s.SendEntity = BM_Scores_Send;
+				p.bm_scores_ent = s;
+			}
+			setorigin (s, p.origin);
+			s.SendFlags = 1;
+		}
+		p = p.bm_player_next;
+	}
 };
 
 // bm_debug 1: one line per player every 2 s on the server console
@@ -779,7 +887,7 @@ string() BM_VoteMapList =
 	s = cvar_string ("bm_votemaps");
 	if (s != "")
 		return s;
-	return "soi6 soicowboy_bkk bakersfielddowntown bakersfieldish terminal21 little_st_james slo_bike_kitchen ooika_lawrenceville goldenwest morrorock fox bklan6 aerowalk dm6";
+	return "soi6 soicowboy_bkk bakersfielddowntown bakersfieldish terminal21 little_st_james slo_bike_kitchen ooika_lawrenceville goldenwest morrorock fox bklan6 aerowalk dm6 practice";
 };
 
 void(entity e, string m) BM_VoteStart =
@@ -805,7 +913,7 @@ void(entity e, string m) BM_VoteStart =
 	i = 0;
 	while (i < n)
 	{
-		if (argv (i) == m)
+		if (argv (i) == m && BM_MapExists (m))		// a listed map that is not installed failed the changelevel and ate the cooldown
 			pick = argv (i);
 		i = i + 1;
 	}
@@ -887,6 +995,16 @@ void(string s) SV_ParseClientCommand =
 
 	chat = FALSE;
 	n = tokenize (s);
+	if (n >= 2 && argv (0) == "bm_hat")
+	{
+		BM_Hat_Command (argv (1));
+		return;
+	}
+	if (n >= 2 && argv (0) == "bm_killcam")
+	{
+		KC_Command (self, argv (1));
+		return;
+	}
 	if (autocvar_bm_vote && n >= 1)
 	{
 		if (argv (0) == "say" || argv (0) == "say_team")
@@ -978,7 +1096,6 @@ void() BM_StartFrame =
 	// Refresh hot cvars once per server tick from engine-synced autocvars
 	bm_cvar_grav = autocvar_sv_gravity;
 	bm_cvar_maxvel = autocvar_sv_maxvelocity;
-	bm_cvar_ltg_video = autocvar_ltg_video;
 	bm_cvar_br_mode = autocvar_br_mode;
 	bm_cvar_dv_mode = autocvar_dv_mode;
 	bm_cvar_dv_stay = autocvar_dv_stay;
@@ -1036,14 +1153,18 @@ void() BM_StartFrame =
 	bm_playermask_cache = pmask;
 
 	Underdog_Update ();
+	BM_Scores_Tick ();
 	Crowd_Tick ();
 	Soi6_Tick ();
 	RocketRider_MapTick ();
 	MMTank_StartFrame ();
+	TW_MapSpawn ();
+	GK_MapSpawn ();
 	BM_VoteTick ();
 	BM_BotStartFrame ();
 	BM_ObsCheckDiscard ();
 	BM_Radar_Tick ();
+	KC_Tick ();
 	if (autocvar_bm_debug && time >= bm_debug_t)
 	{
 		bm_debug_t = time + 2;
@@ -1224,11 +1345,11 @@ void() BM_TestImpulses =
 	}
 };
 
-// every frame from W_WeaponFrame: while the server overrides your speed the client's own movement guess is wrong by a whole ping
-// and each correction snaps you back, so it stops guessing (bm_nopredict 0 puts it back)
+// PlayerPreThink (before SV_Physics_ClientMove) + W_WeaponFrame: while the server overrides your speed/gravity
+// the client's own movement guess is wrong by a whole ping and each correction snaps you back (bm_nopredict 0 puts it back)
 void() BM_PredictFrame =
 {
-	if (autocvar_bm_nopredict && (self.jp_on || self.veh_ride != world || self.mmt_tank != world || self.ltg_shock > 0 || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t))
+	if (autocvar_bm_nopredict && (self.jp_on || self.veh_ride != world || self.mmt_tank != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
 		self.disableclientprediction = 1;
 	else
 		self.disableclientprediction = 0;
@@ -1241,7 +1362,18 @@ void(entity p) BM_ClientGone =
 
 	NS_ClientGone (p);
 	KY_CleanupOwner (p);
+	Cyrax_ClientGone (p);
 	FD_Reset (p);
+	// a burning van or tank credited its kill to whoever got this slot next (audit 2026-11-26)
+	e = nextent (world);
+	while (e)
+	{
+		if (e.veh_igniter == p)
+			e.veh_igniter = world;
+		if (e.mmt_igniter == p)
+			e.mmt_igniter = world;
+		e = nextent (e);
+	}
 	me = self;
 	e = find (world, classname, "pickle");
 	while (e)
@@ -1304,6 +1436,8 @@ void(entity p) BM_ClientGone =
 		if (e.milky_owner == p)
 		{
 			sound (e, CHAN_BODY, "misc/null.wav", 0, ATTN_NONE);
+			if (milky_count > 0)
+				milky_count = milky_count - 1;	// else Milky_PlayerFrame kept dropping crumbs all map (audit 2026-11-26)
 			remove (e);
 		}
 		e = nx;
@@ -1319,17 +1453,6 @@ void(entity p) BM_ClientGone =
 			remove (e);
 		}
 		e = nx;
-	}
-	// a laptop shock from the leaver stops (the zap damage would otherwise go to whoever reuses the slot)
-	e = find (world, classname, "player");
-	while (e)
-	{
-		if (e.ltg_by == p)
-		{
-			e.ltg_shock = 0;
-			e.ltg_by = world;
-		}
-		e = find (e, classname, "player");
 	}
 	self = me;
 };
@@ -1349,7 +1472,7 @@ void(entity e) BM_ObsActivate =
 		// out of any van / bird / cannon / tank first (self = e, classname still "player" so the
 		// leave code releases him): else the vehicle keeps a driver ref and the HUD stats stay set
 		Veh_ClientGone ();
-		FL_Reset (e);
+		TW_Reset (e);
 		JohnBird_ClientGone ();
 		RocketRider_ClientGone ();
 		EricCannon_ClientGone ();
@@ -1359,6 +1482,8 @@ void(entity e) BM_ObsActivate =
 		PC_ResetPlayer (e);
 		FD_Reset (e);
 		DN3SG_Reset ();
+		DN3CG_Reset ();
+		HeldVwep_Clear (e);
 		BM_ClientGone (e);
 		BM_Radar_ClientGone (e);
 	}
@@ -1581,17 +1706,18 @@ void() BM_ObsFrame =
 	self.ky_st_mode = 0;
 	self.gk_st_mode = 0;
 	self.gk_st_prog = 0;
-	self.fl_st_black = 0;
-	self.fl_st_mode = 0;
-	self.fl_st_rem = 0;
-	self.fl_st_speed = 0;
-	self.fl_st_flags = 0;
-	self.fl_st_anim = 0;
 	self.dn3_st_frame = 0;
 	self.dn3_st_speed = 0;
+	self.dn3_cg_st_frame = 0;
 	self.bako_st_padre_pct = 101;
 	self.bako_st_event = 0;
+	self.cy_st_mode = 0;
+	self.cy_st_prog = 0;
+	self.cy_st_kind = 0;
+	self.cy_st_dist = 0;
 	self.gk_st_nitro = 0;
+	self.tw_st_rem = 0;
+	self.tw_st_step = 0;
 	self.bm_st_menubg = 0;
 	self.bm_st_botmask = bm_botmask_cache;
 	self.bm_st_playermask = bm_playermask_cache;

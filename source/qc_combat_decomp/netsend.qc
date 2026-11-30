@@ -707,10 +707,10 @@ void(vector spot, vector n) NS_Stick =
 	FG_Snd (self, CHAN_AUTO, "netsend/sentry_deploy.wav", 1, ATTN_NORM);
 };
 
-// the disk in the air: lost if it has not stuck after NS_LIFE_DISK seconds (the magazine gets it back)
+// the disk in the air: tracks last pre-impact origin & velocity every 0.02s so touch always finds the true wall/floor normal
 void() NS_DiskThink =
 {
-	self.nextthink = time + 0.1;
+	self.nextthink = time + 0.02;
 	if (self.owner.classname != "player")
 	{
 		remove (self);
@@ -720,20 +720,27 @@ void() NS_DiskThink =
 	{
 		NS_Refund (self.owner);
 		remove (self);
+		return;
 	}
+	self.ns_prev_org = self.origin;
+	if (vlen (self.velocity) > 1)
+		self.ns_last_vel = self.velocity;
 };
 
-// the disk hit something. Only the world takes it: sticks immediately to any floor, wall, or ceiling!
+// the disk hit something: stick cleanly to any world or SOLID_BSP surface normal (floor, wall, ceiling, ramp)
 void() NS_DiskTouch =
 {
-	local vector v, n, spot;
+	local vector v, n, spot, probe, best_n, best_spot;
+	local float best_f, i;
 
+	if (other == self.owner)
+		return;
 	if (other != world && other.pc_kind > PC_KIND_NONE)
 	{
 		PC_HandlePair (self, other);
 		return;
 	}
-	if (other != world)
+	if (other != world && other.solid != SOLID_BSP)
 		return;
 	if (pointcontents (self.origin) == CONTENT_SKY)
 	{
@@ -741,16 +748,65 @@ void() NS_DiskTouch =
 		remove (self);
 		return;
 	}
-	v = normalize (self.velocity);
-	if (v == VEC_ORIGIN)
+
+	v = self.origin - self.ns_prev_org;
+	if (vlen (v) > 0.5)
+		v = normalize (v);
+	else if (vlen (self.ns_last_vel) > 1)
+		v = normalize (self.ns_last_vel);
+	else if (vlen (self.velocity) > 1)
+		v = normalize (self.velocity);
+	else
 		v = '0 0 -1';
-	traceline (self.origin - v * 8, self.origin + v * 28, TRUE, self);
+
+	// Swept tracebox from last safe origin through impact using pre-touch trajectory
+	tracebox (self.ns_prev_org, self.mins, self.maxs, self.origin + v * 36, TRUE, self);
 	n = trace_plane_normal;
 	spot = trace_endpos;
-	if (trace_fraction == 1 || n == VEC_ORIGIN)
+	if (trace_fraction < 1 && n != VEC_ORIGIN)
 	{
-		n = '0 0 0' - v;
-		spot = self.origin;
+		n = normalize (n);
+		// Refine exact flush BSP surface intersection along the surface normal
+		traceline (spot + n * 8, spot - n * 24, TRUE, self);
+		if (trace_fraction < 1 && trace_plane_normal != VEC_ORIGIN)
+		{
+			n = normalize (trace_plane_normal);
+			spot = trace_endpos;
+		}
+	}
+	else
+	{
+		// Fallback multi-direction probe when grazing corners or spawning near geometry
+		best_f = 2;
+		best_n = VEC_ORIGIN;
+		best_spot = self.origin;
+		for (i = 0; i < 7; i = i + 1)
+		{
+			if (i == 0) probe = v;
+			else if (i == 1) probe = '0 0 -1';
+			else if (i == 2) probe = '0 0 1';
+			else if (i == 3) probe = '1 0 0';
+			else if (i == 4) probe = '-1 0 0';
+			else if (i == 5) probe = '0 1 0';
+			else probe = '0 -1 0';
+			traceline (self.origin, self.origin + probe * 24, TRUE, self);
+			if (trace_fraction < best_f && trace_plane_normal != VEC_ORIGIN)
+			{
+				best_f = trace_fraction;
+				best_n = normalize (trace_plane_normal);
+				best_spot = trace_endpos;
+			}
+		}
+		if (best_f < 2)
+		{
+			n = best_n;
+			spot = best_spot;
+		}
+		else
+		{
+			n = '0 0 0' - v;
+			spot = self.origin;
+		}
 	}
 	NS_Stick (spot, n);
 };
@@ -778,28 +834,29 @@ void() NS_Test =
 void() NS_Throw =
 {
 	local entity d;
-	local vector m;
+	local vector eye, m;
 
 	makevectors (self.v_angle);
 	TW_TriggerSequence ();
 	d = spawn ();
 	d.owner = self;
 	d.classname = "netsend_disk";
-	d.movetype = MOVETYPE_BOUNCE;
+	d.movetype = MOVETYPE_TOSS;
 	d.solid = SOLID_BBOX;
 	d.fg_born = time;
 	d.velocity = v_forward * NS_THROW + v_up * 60;
 	d.avelocity_y = 900;
-	d.bouncefactor = 0.35;		// DarkPlaces: keeps this much of its speed at each bounce (default 0.5)
-	d.bouncestop = 0.1;
+	d.ns_last_vel = d.velocity;
 	d.touch = NS_DiskTouch;
 	d.think = NS_DiskThink;
-	d.nextthink = time + 0.1;
+	d.nextthink = time + 0.02;
 	setmodel (d, "progs/netsend_sentry_floppy.md3");		// frame 0: the custom 3D 3.5" floppy, flying flat
 	setsize (d, '-5 -5 -1', '5 5 1');
-	// it leaves from the hand's side of the screen, not the middle (never into a wall: traced over)
+	// Trace straight from eye past muzzle so point-blank throws against walls/ceilings never spawn inside solid
+	eye = self.origin + self.view_ofs;
 	m = FG_Muzzle (24);
-	tracebox (m, '-5 -5 -1', '5 5 1', m + v_right * 6, TRUE, self);
+	tracebox (eye, '-5 -5 -1', '5 5 1', m + v_right * 6, TRUE, self);
+	d.ns_prev_org = eye;
 	setorigin (d, trace_endpos);
 	PC_Register (d, PC_KIND_LIGHT, 20);
 	FG_Snd (self, CHAN_WEAPON, "netsend/disk_throw.wav", 1, ATTN_NORM);

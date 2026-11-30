@@ -1,11 +1,12 @@
-"""Hit sounds: the "tink" the attacker hears when a shot lands, in the spirit of the arena-shooter hit ping
-(synthesised from scratch, no samples). Playtest 1.76 asked for a better one than the old bell tick.
+"""Hit sounds: tactile low-mid impact "thwack / crunch" when a shot lands (no metallic bell "ding").
 
-A struck small metal bar: three inharmonic partials (free-bar mode ratios 1 : 2.756 : 5.404) that die fast, the
-high ones first, over a 2 ms filtered-noise click for the attack. Three pitches, rising with the damage:
-  mmhit1.wav  under 25 damage   (lowest)
-  mmhit2.wav  25-59
-  mmhit3.wav  60 and up         (highest, a touch longer)
+Synthesised from scratch deterministically (no samples):
+  - Pitch-swept membrane thump (fundamental dropping rapidly on impact + damped 2nd harmonic warmth)
+  - Crisp 3 ms transient snap (no high ringing overtones)
+  - Stronger, deeper impact punch with higher damage tiers:
+      mmhit1.wav  under 25 damage   (tight light tap)
+      mmhit2.wav  25-59 damage      (punchy mid thump)
+      mmhit3.wav  60 and up         (heavy meaty crunch/thud)
 hitsound.qc picks the file and plays it only on the attacker's client.
 
 Deterministic (seeded noise, no clock), so zz_hitsound.pk3 is byte-identical on every build.
@@ -27,33 +28,42 @@ from pathlib import Path
 RATE = 44100
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 FILE_ATTR = 0o100644 << 16
-MODES = ((1.0, 1.00, 0.070), (2.756, 0.42, 0.030), (5.404, 0.16, 0.014))   # (ratio, gain, decay seconds)
 
-# file, base frequency, length scale
-TIERS = (("misc/mmhit1.wav", 1250.0, 1.00), ("misc/mmhit2.wav", 1600.0, 1.05), ("misc/mmhit3.wav", 2050.0, 1.15))
+# (filename, start_hz, end_hz, decay_s, dur_s, snap_amt)
+TIERS = (
+    ("misc/mmhit1.wav", 340.0, 165.0, 0.016, 0.055, 0.42),
+    ("misc/mmhit2.wav", 285.0, 125.0, 0.022, 0.075, 0.50),
+    ("misc/mmhit3.wav", 230.0, 88.0,  0.030, 0.095, 0.62),
+)
 
 
-def tink(f0: float, length: float, seed: int) -> bytes:
+def hit_thwack(f_start: float, f_end: float, decay: float, dur: float, snap_amt: float, seed: int) -> bytes:
     rng = random.Random(seed)
-    dur = 0.16 * length
     n = int(RATE * dur)
     s = []
+    phase = 0.0
     lp = 0.0
+    lp2 = 0.0
     for i in range(n):
         t = i / RATE
-        attack = min(1.0, t / 0.0008)
-        v = 0.0
-        for ratio, gain, decay in MODES:
-            v += gain * math.sin(2 * math.pi * f0 * ratio * t) * math.exp(-t / (decay * length))
-        # attack click: a little band-limited noise for the first 2 ms
-        if t < 0.002:
-            lp += 0.45 * (rng.uniform(-1, 1) - lp)
-            v += 0.55 * lp * (1 - t / 0.002)
-        # fade the last 4 ms to zero so there is no pop
-        tail = min(1.0, (dur - t) / 0.004)
-        s.append(attack * tail * v)
-    peak = max(abs(x) for x in s)
-    pcm = array.array("h", [int(round(x / peak * 29000)) for x in s])
+        attack = min(1.0, t / 0.0006)
+        # Rapid pitch drop gives a crisp meaty impact thump instead of a ringing tone
+        f_inst = f_end + (f_start - f_end) * math.exp(-t / 0.010)
+        phase += 2.0 * math.pi * f_inst / RATE
+        env = math.exp(-t / decay)
+        body = math.sin(phase) * env + 0.24 * math.sin(phase * 2.0) * math.exp(-t / (decay * 0.55))
+
+        # Tight band-limited transient snap (~3 ms), smoothed so there is no metallic ping
+        snap = 0.0
+        if t < 0.0045:
+            lp += 0.35 * (rng.uniform(-1.0, 1.0) - lp)
+            lp2 += 0.35 * (lp - lp2)
+            snap = snap_amt * lp2 * math.exp(-t / 0.0014)
+
+        tail = min(1.0, (dur - t) / 0.005)
+        s.append(attack * tail * (body + snap))
+    peak = max(abs(x) for x in s) or 1.0
+    pcm = array.array("h", [int(round(x / peak * 28500)) for x in s])
     out = io.BytesIO()
     with wave.open(out, "wb") as w:
         w.setnchannels(1)
@@ -64,7 +74,10 @@ def tink(f0: float, length: float, seed: int) -> bytes:
 
 
 def sounds() -> dict:
-    return {name: tink(f0, ln, 1760 + k) for k, (name, f0, ln) in enumerate(TIERS)}
+    return {
+        name: hit_thwack(fs, fe, dec, dur, snap, 2900 + k)
+        for k, (name, fs, fe, dec, dur, snap) in enumerate(TIERS)
+    }
 
 
 def write_pk3(path: Path) -> str:

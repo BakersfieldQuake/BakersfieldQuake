@@ -617,9 +617,10 @@ void() Underdog_Update =
 				&& ((second_top > 0 && e.frags >= second_top * autocvar_bm_balloon_ratio)
 					|| (second_top <= 4 && (e.frags - second_top) >= autocvar_bm_balloon_gap)));
 			if (want_b && !e.ud_balloon)
-				bprint ("^3", e.netname, " has the FIRST PLACE BALLOON - spot them across the map!\n");
+				bprint ("^3", e.netname, " has the FIRST PLACE BALLOON (>=8 frags & dominant lead) - visible high above buildings!\n");
 			e.ud_balloon = want_b;
 		}
+		e.bm_st_balloon = (e.ud_balloon > 0) ? 1 : 0;
 		t = Underdog_Tier (e.ud_heat);
 		if (t >= 4 && e.ud_tier < 4)
 			bprint ("^3", e.netname, " is UNSTOPPABLE - radar sweeps locking onto them!\n");
@@ -709,7 +710,7 @@ void() Underdog_GivePent =
 // PutClientInServer: the spawn boosts
 void() Underdog_Spawn =
 {
-	local float b, hp, ar, r, earned, last, n, sum, top, low, listed;
+	local float b, hp, ar, earned, last, n, sum, top, low, listed;
 	local entity best, e;
 
 	earned = self.ud_earned;

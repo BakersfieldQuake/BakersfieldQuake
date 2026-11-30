@@ -421,7 +421,9 @@ void() BM_Opt_ApplyGraphicsDefaults =
 	cvar_set("bm_ui_font", "1");
 	cvar_set("bm_bot_tags", "1");
 	cvar_set("bm_player_tags", "1");
-	cvar_set("showfps", "1");
+	cvar_set("showfps", "0");
+	cvar_set("sbar_showprotocol", "0");
+	cvar_set("bm_showfps", "1");
 	BM_Opt_SaveConfig();
 	BM_Opt_SetStatus("CLEAN GRAPHICS DEFAULTS APPLIED");
 };
@@ -1402,12 +1404,13 @@ void(float ix, float ry, float iw, float rh, float idx, float clicked) BM_Option
 	}
 	else if (idx == 26)
 	{
-		on = (stof(cvar_string("showfps")) != 0);
+		on = (stof(cvar_string("bm_showfps")) != 0);
 		st = BM_DrawStepper(ix, ry, iw, rh, "SHOW FPS", on ? "On" : "Off", FALSE, clicked);
 		if (st != 0)
 		{
 			g_click_consumed = TRUE;
-			cvar_set("showfps", on ? "0" : "1");
+			cvar_set("bm_showfps", on ? "0" : "1");
+			cvar_set("showfps", "0");
 			BM_PlaySound("sound/misc/menu1.wav");
 		}
 	}

@@ -335,6 +335,11 @@ void(vector org, entity death_owner) spawn_tdeath =
 	force_retouch = 2;
 };
 
+float(entity who) Teleport_CyraxBlocked =
+{
+	return ((who.cy_trapped_by != world) && !bm_wasfreed (who.cy_trapped_by));
+};
+
 void() teleport_touch =
 {
 	local entity t;
@@ -361,6 +366,11 @@ void() teleport_touch =
 	}
 	if (((other.health <= 0) || (other.solid != SOLID_SLIDEBOX)))
 	{
+		return;
+	}
+	if (Teleport_CyraxBlocked (other))
+	{
+		// Victim stays tethered to the caster; Cyrax_FollowTeleporter brings them along when the caster teleports
 		return;
 	}
 	SUB_UseTargets();
@@ -398,6 +408,10 @@ void() teleport_touch =
 		view_zoom_out = 1;
 		other.viewzoom = 0.01;
 	}
+	if ((other.classname == "player") && (other.cy_hold_targ != world))
+	{
+		Cyrax_FollowTeleporter (other, t);
+	}
 };
 
 void() teleport_touch_proj =
@@ -431,6 +445,11 @@ void() teleport_touch_proj =
 	}
 	if ((other.classname == "trigger_teleport"))
 	{
+		return;
+	}
+	if (Teleport_CyraxBlocked (other))
+	{
+		// Victim stays tethered to the caster; Cyrax_FollowTeleporter brings them along when the caster teleports
 		return;
 	}
 	SUB_UseTargets();
@@ -472,6 +491,10 @@ void() teleport_touch_proj =
 		other.velocity = (v_forward * 300);
 	}
 	other.flags = (other.flags - (other.flags & FL_ONGROUND));
+	if ((other.classname == "player") && (other.cy_hold_targ != world))
+	{
+		Cyrax_FollowTeleporter (other, t);
+	}
 };
 
 void() info_teleport_destination =

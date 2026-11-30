@@ -92,6 +92,12 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 	{
 		return;
 	}
+	if ((targ.cy_trapped_by != world) && !bm_wasfreed (targ.cy_trapped_by))
+	{
+		// Netted targets are shielded from damage until pulled right up close to the caster
+		if ((targ != targ.cy_trapped_by) && (vlen (targ.origin - targ.cy_trapped_by.origin) > CY_BONK_RANGE))
+			return;
+	}
 	if ((targ.jb_vehicle != world))
 	{
 		if (((inflictor != world) && (targ.jb_vehicle.jb_last_inflictor == inflictor)) && (targ.jb_vehicle.jb_last_inflictor_t == time))

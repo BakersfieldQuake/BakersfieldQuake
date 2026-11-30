@@ -457,17 +457,17 @@ void(float w, float h, vector eye, float entno, float slot, float is_bot, float 
 	if (bm_tag_font > 0)
 	{
 		drawfont = bm_tag_font;
-		sz = 8.5;
+		sz = 5.4;
 	}
 	else
 	{
-		sz = 7;
+		sz = 4.8;
 	}
 	use_sz = sz;
 	sv = use_sz * '1 1 0';
 	wd = stringwidth (pname, FALSE, sv);
 	tx = sp_x - wd * 0.5;
-	ty = sp_y - 13;
+	ty = sp_y - 9;
 
 	col = is_bot ? '0.78 0.95 1.0' : '0.96 0.99 1.0';
 	brd = is_bot ? '0.32 0.62 0.80' : '0.50 0.72 0.88';
@@ -1064,8 +1064,8 @@ void(float w, float h) BM_DrawHUD =
 	h = cvar ("vid_conheight");
 	cx = w * 0.5;
 	cy = h * 0.5;
-	row_step = (BM_GetUIFont () > 0) ? 10.5 : 9;
-	rlp_step = (BM_GetUIFont () > 0) ? 13.5 : 12;
+	row_step = (BM_GetUIFont () > 0) ? 8.5 : 8;
+	rlp_step = (BM_GetUIFont () > 0) ? 11 : 10;
 	mag = getstati (BMST_MAG);
 	magmax = getstati (BMST_MAGMAX);
 	rlp = getstati (BMST_RELOAD);
@@ -1164,6 +1164,12 @@ void(float w, float h) BM_DrawHUD =
 		}
 	}
 
+	if (getstati (160) && hp > 0)
+	{
+		BM_ShadowColorRight (w - 8, bm_topright_y, "^31ST BALLOON ON YOU ^7(visible above map!)", 4.6, 0.90);
+		bm_topright_y = bm_topright_y + row_step;
+	}
+
 	if (boost >= 15 && hp > 0)
 	{
 		BM_ShadowColorRight (w - 8, bm_topright_y, strcat ("^2boost +", ftos (boost), "%"), 5, 0.86);
@@ -1183,6 +1189,42 @@ void(float w, float h) BM_DrawHUD =
 		bm_topright_y = bm_topright_y + row_step;
 	}
 	BM_DrawBakoDestructHUD (w);
+};
+
+// Compact scaled FPS counter in bottom-right corner (replaces Zircon's oversized 16px bitmap showfps)
+float bm_fps_t0, bm_fps_cnt, bm_fps_val;
+void(float w, float h) BM_DrawCompactFPS =
+{
+	local float now, dt;
+	local string ver, label;
+
+	if (cvar ("bm_showfps") == 0)
+		return;
+	now = gettime (0);
+	if (bm_fps_t0 <= 0)
+	{
+		bm_fps_t0 = now;
+		bm_fps_cnt = 0;
+	}
+	else
+	{
+		bm_fps_cnt = bm_fps_cnt + 1;
+		dt = now - bm_fps_t0;
+		if (dt >= 0.25)
+		{
+			bm_fps_val = rint (bm_fps_cnt / dt);
+			bm_fps_t0 = now;
+			bm_fps_cnt = 0;
+		}
+	}
+	ver = cvar_string ("showdate_format");
+	if (bm_fps_val > 0)
+		label = (ver != "") ? strcat ("^7", ftos (bm_fps_val), " FPS  ^8", ver) : strcat ("^7", ftos (bm_fps_val), " FPS");
+	else if (ver != "")
+		label = strcat ("^8", ver);
+	else
+		return;
+	BM_ShadowColorRight (w - 6, h - 8, label, 4.4, 0.80);
 };
 
 // Top-right corner text-only status & milestone toasts for Bakersfield-ish destructibles
@@ -1277,6 +1319,7 @@ void() BM_IntroPrecache =
 	registercvar ("bm_player_tags", "1");
 	registercvar ("bm_hud_toys", "1");
 	registercvar ("bm_menu_bg", "0");
+	registercvar ("bm_showfps", "1");
 	bm_tag_font = findfont ("Roboto");
 	if (bm_tag_font < 0)
 		bm_tag_font = 0;

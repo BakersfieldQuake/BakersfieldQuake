@@ -59,6 +59,8 @@ float	NS_LASER_SPEED	= 1200;
 .vector	ns_fwd0;		// PC: reference tangent direction in the mounting surface plane
 .float	ns_yaw;			// PC: current turret azimuth around ns_norm (degrees)
 .float	ns_pitch;		// PC: current turret elevation pitch toward target (degrees)
+.vector	ns_prev_org;	// thrown disk: position last think tick (for swept MOVETYPE_TOSS impact trace)
+.vector	ns_last_vel;	// thrown disk: pre-impact velocity last think tick (before bounce/stop clears it)
 
 // the held disk (v_netsend.md3 is THE DISK: one card, its skin picks the frame; build_netsend_disk_view.py, frame map in
 // netsend_diskvm.qc). It rests, does a trick now and then, throws, drops away and a new disk comes up

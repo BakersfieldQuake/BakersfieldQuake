@@ -65,12 +65,12 @@ float(float sz) BM_UIScale =
 	if (bm_ui_skip_scale || BM_GetUIFont() <= 0)
 		return sz;
 	if (sz <= 5.5)
-		return sz * 1.36;
+		return sz * 0.92;
 	if (sz <= 8.5)
-		return sz * 1.28;
+		return sz * 0.90;
 	if (sz <= 12)
-		return sz * 1.18;
-	return sz * 1.10;
+		return sz * 0.88;
+	return sz * 0.85;
 };
 
 vector(vector sc) BM_UIScaleVec =
@@ -597,25 +597,251 @@ void(vector color) DrawLevelName =
 	drawstring(pos, world.message, sv, '0.94 0.82 0.52', a, DRAWFLAG_NORMAL);
 };
 
+float	ENT_BM_SCORES = 12;
+float	bm_sc_ready;
+float	bm_sc_active[32];
+float	bm_sc_frags[32];
+float	bm_sc_kills[32];
+float	bm_sc_deaths[32];
+float	bm_sc_boost[32];
+float	bm_sc_flags[32];
+float	bm_sc_order[32];
+
+void(float isnew) BM_Scores_EntUpdate =
+{
+	local float n, i, slot, fr, kl, dth, bst, flg;
+
+	self.drawmask = 0;
+	for (i = 0; i < 32; i = i + 1)
+		bm_sc_active[i] = 0;
+
+	n = ReadByte();
+	for (i = 0; i < n; i = i + 1)
+	{
+		slot = ReadByte();
+		fr = ReadShort();
+		kl = ReadShort();
+		dth = ReadShort();
+		bst = ReadByte();
+		flg = ReadByte();
+		if (slot >= 0 && slot < 32)
+		{
+			bm_sc_active[slot] = 1;
+			bm_sc_frags[slot] = fr;
+			bm_sc_kills[slot] = kl;
+			bm_sc_deaths[slot] = dth;
+			bm_sc_boost[slot] = bst;
+			bm_sc_flags[slot] = flg;
+		}
+	}
+	bm_sc_ready = TRUE;
+};
+
+void(float x, float y, string s, float sz, vector rgb, float a) BM_SBText =
+{
+	local vector sc, pos;
+
+	sc_x = sz;
+	sc_y = sz;
+	sc_z = 0;
+	pos_x = x;
+	pos_y = y;
+	pos_z = 0;
+	drawstring(pos + '0.6 0.6 0', strdecolorize(s), sc, '0 0 0', a * 0.85, DRAWFLAG_NORMAL);
+	drawstring(pos, s, sc, rgb, a, DRAWFLAG_NORMAL);
+};
+
+void(float rx, float y, string s, float sz, vector rgb, float a) BM_SBTextRight =
+{
+	local vector sc;
+	local float w;
+
+	sc_x = sz;
+	sc_y = sz;
+	sc_z = 0;
+	w = stringwidth(s, FALSE, sc);
+	BM_SBText(rx - w, y, s, sz, rgb, a);
+};
+
 void() DrawScoreboard =
 {
-	if ((!ctf && (((deathmatch && showscores) || (deathmatch && (player_health < 1))) || (deathmatch && intermission))))
+	local float show_sb, cw, ch, bw, bh, x0, y0, cnt, i, j, slot, tmp, y, row_h, fsz, row_max;
+	local float fr_a, fr_b, kl_a, kl_b, dth_a, dth_b, fr, kl, dth, bst, flg, my_slot, is_me;
+	local string pname, s_ping, s_frags, s_kills, s_deaths, s_stat, hdr, sub;
+	local vector row_col, st_col;
+
+	show_sb = (showscores || (deathmatch && (player_health < 1 || intermission)) || (ctf && (player_health < 1 || intermission)));
+	if (!show_sb)
+		return;
+
+	cw = vid_conwidth;
+	ch = vid_conheight;
+	if (cw <= 0) cw = cvar("vid_conwidth");
+	if (ch <= 0) ch = cvar("vid_conheight");
+	if (cw <= 0) cw = 640;
+	if (ch <= 0) ch = 360;
+
+	// Build active slot list from server ENT_BM_SCORES (or playerkeyvalue fallback before first packet)
+	cnt = 0;
+	for (i = 0; i < 32; i = i + 1)
 	{
-		Sbar_DrawPic('100 252 0', "textures/HUD/Fraglimit_banner.png", sbar_alpha, 1);
-		Sbar_DrawNum('120 220 0', frag_limit, 4, 0, 1);
+		pname = getplayerkeyvalue(i, "name");
+		if (pname == "" && (!bm_sc_ready || !bm_sc_active[i]))
+			continue;
+		if (!bm_sc_ready)
+		{
+			bm_sc_frags[i] = stof(getplayerkeyvalue(i, "frags"));
+			bm_sc_kills[i] = bm_sc_frags[i] > 0 ? bm_sc_frags[i] : 0;
+			bm_sc_deaths[i] = 0;
+			bm_sc_boost[i] = 0;
+			bm_sc_flags[i] = 0;
+		}
+		bm_sc_order[cnt] = i;
+		cnt = cnt + 1;
+	}
+
+	// Sort descending by frags -> kills -> ascending deaths
+	for (i = 0; i < cnt; i = i + 1)
+	{
+		for (j = i + 1; j < cnt; j = j + 1)
+		{
+			fr_a = bm_sc_frags[bm_sc_order[i]];
+			fr_b = bm_sc_frags[bm_sc_order[j]];
+			kl_a = bm_sc_kills[bm_sc_order[i]];
+			kl_b = bm_sc_kills[bm_sc_order[j]];
+			dth_a = bm_sc_deaths[bm_sc_order[i]];
+			dth_b = bm_sc_deaths[bm_sc_order[j]];
+			if (fr_b > fr_a || (fr_b == fr_a && (kl_b > kl_a || (kl_b == kl_a && dth_b < dth_a))))
+			{
+				tmp = bm_sc_order[i];
+				bm_sc_order[i] = bm_sc_order[j];
+				bm_sc_order[j] = tmp;
+			}
+		}
+	}
+
+	row_h = 12;
+	fsz = (BM_GetUIFont() > 0) ? 5.6 : 5.2;
+	row_max = min(cnt, 16);
+	bw = min(500, cw - 24);
+	bh = 56 + max(1, row_max) * row_h + 24;
+	if (bh > ch - 20)
+		bh = ch - 20;
+	x0 = (cw - bw) * 0.5;
+	y0 = (ch - bh) * 0.5;
+	if (y0 < 12)
+		y0 = 12;
+
+	// Panel backdrop & gold border
+	drawfill(x0 * '1 0 0' + y0 * '0 1 0', bw * '1 0 0' + bh * '0 1 0', '0.05 0.04 0.04', 0.86, DRAWFLAG_NORMAL);
+	drawfill(x0 * '1 0 0' + y0 * '0 1 0', bw * '1 0 0' + '0 1 0', '0.85 0.62 0.18', 0.92, DRAWFLAG_NORMAL);
+	drawfill(x0 * '1 0 0' + (y0 + bh - 1) * '0 1 0', bw * '1 0 0' + '0 1 0', '0.85 0.62 0.18', 0.92, DRAWFLAG_NORMAL);
+	drawfill(x0 * '1 0 0' + y0 * '0 1 0', '1 0 0' + bh * '0 1 0', '0.85 0.62 0.18', 0.92, DRAWFLAG_NORMAL);
+	drawfill((x0 + bw - 1) * '1 0 0' + y0 * '0 1 0', '1 0 0' + bh * '0 1 0', '0.85 0.62 0.18', 0.92, DRAWFLAG_NORMAL);
+	drawfill((x0 + 1) * '1 0 0' + (y0 + 1) * '0 1 0', (bw - 2) * '1 0 0' + '0 22 0', '0.18 0.06 0.04', 0.90, DRAWFLAG_NORMAL);
+
+	hdr = "BAKERSFIELD QUAKE";
+	if (world.message != "")
+		hdr = strcat("BAKERSFIELD QUAKE  -  ", strdecolorize(world.message));
+	BM_SBText(x0 + 10, y0 + 5, hdr, fsz + 0.8, '0.98 0.80 0.30', 0.98);
+
+	if (ctf)
+		sub = strcat("Capture Limit ", ftos(frag_limit), "  |  Red ", ftos(RED_CAPS), " - Blue ", ftos(BLUE_CAPS));
+	else if (frag_limit > 0)
+		sub = strcat("Frag Limit ", ftos(frag_limit), "  |  Players: ", ftos(cnt));
+	else
+		sub = strcat("Free Play  |  Players: ", ftos(cnt));
+	BM_SBTextRight(x0 + bw - 10, y0 + 6, sub, fsz - 0.3, '0.88 0.86 0.80', 0.94);
+
+	// Column headers
+	y = y0 + 27;
+	drawfill((x0 + 6) * '1 0 0' + (y - 1) * '0 1 0', (bw - 12) * '1 0 0' + '0 10 0', '0.12 0.10 0.09', 0.85, DRAWFLAG_NORMAL);
+	BM_SBText(x0 + 10, y + 1, "#", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBText(x0 + 28, y + 1, "PLAYER", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBTextRight(x0 + bw - 210, y + 1, "KILLS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBTextRight(x0 + bw - 166, y + 1, "DEATHS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBTextRight(x0 + bw - 126, y + 1, "FRAGS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBTextRight(x0 + bw - 92, y + 1, "PING", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBText(x0 + bw - 82, y + 1, "STATUS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+
+	y = y + 12;
+	my_slot = player_localnum;
+	if (cnt == 0)
+	{
+		BM_SBText(x0 + 16, y + 2, "Waiting for players...", fsz, '0.75 0.75 0.75', 0.85);
 	}
 	else
 	{
-		if ((((ctf && showscores) || (ctf && (player_health < 1))) || (ctf && intermission)))
+		for (i = 0; i < row_max; i = i + 1)
 		{
-			Sbar_DrawPic('90 252 0', "textures/HUD/caplimit_banner.png", sbar_alpha, 0.8);
-			Sbar_DrawPic('110 163 0', "textures/HUD/HUD_ctf_blue.png", sbar_alpha, 0.5);
-			Sbar_DrawNum('170 163 0', BLUE_CAPS, 2, 1, sbar_alpha);
-			Sbar_DrawPic('110 113 0', "textures/HUD/HUD_ctf_red.png", sbar_alpha, 0.5);
-			Sbar_DrawNum('170 113 0', RED_CAPS, 2, 1, sbar_alpha);
-			Sbar_DrawNum('120 220 0', frag_limit, 4, 0, 1);
+			slot = bm_sc_order[i];
+			is_me = (slot == my_slot);
+			pname = getplayerkeyvalue(slot, "name");
+			if (pname == "")
+				pname = strcat("Player ", ftos(slot + 1));
+			pname = strdecolorize(pname);
+			if (strlen(pname) > 22)
+				pname = strcat(substring(pname, 0, 21), ".");
+
+			fr = bm_sc_frags[slot];
+			kl = bm_sc_kills[slot];
+			dth = bm_sc_deaths[slot];
+			bst = bm_sc_boost[slot];
+			flg = bm_sc_flags[slot];
+			s_ping = getplayerkeyvalue(slot, "ping");
+			if ((flg & 2) || s_ping == "" || s_ping == "0")
+				s_ping = (flg & 2) ? "BOT" : "0ms";
+			else
+				s_ping = strcat(s_ping, "ms");
+
+			if (is_me)
+				drawfill((x0 + 6) * '1 0 0' + (y - 1) * '0 1 0', (bw - 12) * '1 0 0' + (row_h - 1) * '0 1 0', '0.52 0.22 0.08', 0.45, DRAWFLAG_NORMAL);
+			else if ((i & 1) == 1)
+				drawfill((x0 + 6) * '1 0 0' + (y - 1) * '0 1 0', (bw - 12) * '1 0 0' + (row_h - 1) * '0 1 0', '0.14 0.12 0.12', 0.40, DRAWFLAG_NORMAL);
+
+			row_col = is_me ? '1 0.95 0.72' : ((flg & 2) ? '0.78 0.92 1.0' : '0.94 0.94 0.94');
+			s_kills = ftos(kl);
+			s_deaths = ftos(dth);
+			s_frags = ftos(fr);
+
+			BM_SBText(x0 + 10, y + 1, ftos(i + 1), fsz, '0.78 0.74 0.65', 0.90);
+			BM_SBText(x0 + 28, y + 1, pname, fsz, row_col, 0.96);
+			BM_SBTextRight(x0 + bw - 210, y + 1, s_kills, fsz, '0.55 0.95 0.62', 0.95);
+			BM_SBTextRight(x0 + bw - 166, y + 1, s_deaths, fsz, '0.98 0.52 0.48', 0.95);
+			BM_SBTextRight(x0 + bw - 126, y + 1, s_frags, fsz, '1 0.85 0.35', 0.98);
+			BM_SBTextRight(x0 + bw - 92, y + 1, s_ping, fsz - 0.5, '0.75 0.78 0.82', 0.86);
+
+			s_stat = "-";
+			st_col = '0.50 0.52 0.56';
+			if (flg & 1)
+			{
+				s_stat = "1ST BALLOON";
+				st_col = '1 0.82 0.18';
+			}
+			else if (bst > 0)
+			{
+				if (flg & 8)
+					s_stat = strcat("LAST ST +", ftos(bst), "%");
+				else
+					s_stat = strcat("UNDERDOG +", ftos(bst), "%");
+				st_col = '0.32 0.95 0.52';
+			}
+			else if (flg & 4)
+			{
+				s_stat = "HOT";
+				st_col = '0.98 0.45 0.28';
+			}
+			BM_SBText(x0 + bw - 82, y + 1, s_stat, fsz - 0.5, st_col, 0.96);
+
+			y = y + row_h;
 		}
 	}
+
+	// Footer explaining Underdog Boost and First-Place Balloon rules cleanly
+	y = y0 + bh - 21;
+	drawfill((x0 + 6) * '1 0 0' + (y - 3) * '0 1 0', (bw - 12) * '1 0 0' + '0 1 0', '0.45 0.34 0.16', 0.65, DRAWFLAG_NORMAL);
+	BM_SBText(x0 + 10, y, "UNDERDOG BOOST: Trailing players spawn with bonus HP/Armor + faster reloads (up to +100%).", fsz - 0.9, '0.68 0.92 0.75', 0.90);
+	BM_SBText(x0 + 10, y + 9, "1ST PLACE BALLOON: Floats 650u above a dominant leader (>=8 frags & 1.75x 2nd, or +8 gap) so all can spot them.", fsz - 0.9, '0.98 0.84 0.45', 0.90);
 };
 
 string(float hp, float it_flags) Sbar_SimpleFacePic =
