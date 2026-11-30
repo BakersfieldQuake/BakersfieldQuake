@@ -6,7 +6,7 @@ float OPT_TAB_CONTROLS = 2;
 float OPT_TAB_WEAPONS  = 3;
 float OPT_TAB_COUNT    = 4;
 
-float OPT_VID_COUNT    = 16;
+float OPT_VID_COUNT    = 17;
 float OPT_GFX_COUNT    = 28;
 float OPT_CTRL_COUNT   = 21;
 float OPT_VEH_COUNT    = 9;
@@ -289,6 +289,7 @@ void() BM_Opt_ApplyVideoDefaults =
 	cvar_set("cl_sidespeed", "999");
 	cvar_set("volume", "0.7");
 	cvar_set("bgmvolume", "0.2");
+	BM_Theme_Reset();
 	cvar_set("vid_vsync", "0");
 	cvar_set("cl_maxfps", "250");
 	BM_Opt_SaveConfig();
@@ -747,6 +748,17 @@ void(float ix, float ry, float iw, float rh, float idx, float clicked) BM_Option
 	local float st, nv, sens, mpitch, fv, gam, con, br, hdr, vol, bgm, dmode, vs_on;
 	local float fps_v, fps_i, filt_on, run_on, lnch_on, next_idx;
 	local string lbl;
+
+	// THEME SONG sits under MUSIC VOLUME; the rows after it keep their numbers below
+	if (idx == 8)
+	{
+		fv = BM_Theme_Level();
+		nv = BM_DrawSlider(SL_THEME, ix, ry, iw, rh, "THEME SONG (MENU)", fv, 0.0, 1.0, 0.05, 3, clicked);
+		if (fabs(nv - fv) > 0.005) BM_Theme_SetVolume(nv);
+		return;
+	}
+	if (idx > 8)
+		idx = idx - 1;
 
 	if (idx == 0)
 	{

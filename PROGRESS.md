@@ -443,3 +443,17 @@
 - The remix is heard at full volume across the map (`ATTN_NONE`): from his position it came out at about a tenth of
   its level.
 - Clips are `sound/wcannon/wc_remix_*.wav` in `zz_selected_sounds.pk3`.
+
+## 2026-11-30 — Theme song on the main menu
+
+- The main menu now plays the "kart song - mega mix" theme, looping (1.5 s pause between loops). It stops when a
+  match starts and begins again from the top after a disconnect, and on entering or leaving the Character Studio.
+- Mute and volume are on the launch screen: the MUSIC button or M, and a slider or left/right arrows. Options >
+  Video & Audio has the same volume as "THEME SONG (MENU)". Both settings are saved (`bm_theme_volume`,
+  `bm_theme_muted`); it starts at 60%, and SOUND VOLUME applies on top. MUSIC VOLUME (`bgmvolume`) does not.
+- `menu_qc/menu_theme.qc` plays `sound/bako/theme.ogg` (tagged `LOOPSTART=0`) on sound channel 97, whose level is
+  `snd_channel97volume`. The ogg ships in `zz_theme.pk3`, built by `mm_tools/theme_song/build_theme_pk3.py`.
+- MenuQC `registercvar` only saves a setting with flag 32; the `1` used by older menu cvars does not.
+- Also: volume sliders no longer read "-0%" at zero.
+- Checked on Linux with recorded audio: launch, mute, sliders, persistence, match and disconnect, loop. Not checked:
+  Windows, macOS, joining a server, Replays.

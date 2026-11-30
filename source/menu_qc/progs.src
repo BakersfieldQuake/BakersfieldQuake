@@ -5,6 +5,7 @@
 
 menu_defs.qc
 menu_ui.qc
+menu_theme.qc
 menu_main.qc
 menu_browser.qc
 menu_host.qc

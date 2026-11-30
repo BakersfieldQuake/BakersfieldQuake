@@ -423,7 +423,7 @@ float(float sid, float x, float y, float w, float h, string label, float val, fl
 	else if (fmt_mode == 2)
 		vstr = sprintf("%.1f", new_v);
 	else if (fmt_mode == 3)
-		vstr = strcat(ftos(rint(new_v * 100)), "%");
+		vstr = strcat(ftos(fabs(rint(new_v * 100))), "%");	// rint(0) is -0 here
 	else
 		vstr = (new_v >= 0.005) ? sprintf("+%.2f", new_v) : sprintf("%.2f", new_v);
 

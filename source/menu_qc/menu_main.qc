@@ -207,6 +207,8 @@ void(float clicked) BM_Main_Draw =
 	name_h = 18;
 	pad_bot = 6;
 	ph = pad_top + sub_h + 5 + rows_h + pad_mid + name_h + pad_bot;
+	if (!in_match)
+		ph = ph + name_h + gap;	// theme song row
 
 	if (!in_match && getimagesize("gfx/loading/main_menu_bg.png") != '0 0 0')
 		py = floor(g_vh * 0.955) - ph;
@@ -309,6 +311,10 @@ void(float clicked) BM_Main_Draw =
 		g_focus_input = INPUT_NONE;
 		BM_CommitPlayerName(g_name_buf);
 	}
+
+	// theme song: mute and volume right on the launch screen
+	if (!in_match)
+		BM_Theme_DrawRow(rx, my + name_h + gap, rw, name_h, clicked);
 };
 
 void(float key, float ascii) BM_Main_KeyDown =
@@ -330,6 +336,19 @@ void(float key, float ascii) BM_Main_KeyDown =
 
 	in_match = BM_IsInLiveMatch();
 	count = BM_Main_RowCount(in_match);
+
+	if (!in_match && (ascii == 109 || ascii == 77 || key == 109))
+	{
+		BM_Theme_ToggleMute();
+		BM_PlaySound("sound/misc/menu1.wav");
+		return;
+	}
+	if (!in_match && (key == K_LEFTARROW || key == K_RIGHTARROW))
+	{
+		BM_Theme_SetVolume(BM_Theme_Level() + ((key == K_LEFTARROW) ? -0.05 : 0.05));
+		BM_PlaySound("sound/misc/menu1.wav");
+		return;
+	}
 
 	if (key == K_UPARROW)
 	{

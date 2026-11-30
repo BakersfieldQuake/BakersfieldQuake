@@ -46,6 +46,7 @@ void() m_init =
 	precache_pic("gfx/menu_cast/rogerver.png");
 	precache_pic("gfx/menu_cast/robeguy.png");
 	precache_pic("gfx/menu_cast/jesskart.png");
+	BM_Theme_Init();
 	BM_Loading_Precache();
 	if (cvar("scr_loadingscreen_maxfps") < 30)
 		cvar_set("scr_loadingscreen_maxfps", "30");
@@ -174,6 +175,7 @@ void() m_draw =
 
 	BM_Loading_GameFrame();
 	BM_Character_Frame();
+	BM_Theme_Frame();
 	if (!g_menu_open)
 		return;
 

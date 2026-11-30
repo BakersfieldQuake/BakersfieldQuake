@@ -114,6 +114,7 @@ pk3 player_deaths -I "$M/build_player_deaths.py" --bakersfield-pk3 "$B" --skip-h
 pk3 robdrone -I "$M/build_robdrone_pk3.py"
 pk3 jumppads -I "$M/build_jumppads_pk3.py"
 pk3 m4 -I "$M/build_m4_pk3.py" "$B"
+pk3 theme -I "$M/theme_song/build_theme_pk3.py" --pk3
 pk3 hitsound -I "$M/make_hitsound.py" --pk3
 pk3 flyby -I "$M/make_flyby_sounds.py" --pk3
 pk3 netsend_sentry -I "$M/disc_sentry/build_netsend_sentry_pk3.py" --out
