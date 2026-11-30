@@ -47,7 +47,7 @@ cl_nettimesyncboundmode "7"
 cl_netrepeatinput "2"
 cl_movement "1"
 cl_movement_nettimeout "1.0"
-cl_movement_track_canjump "1"
+cl_movement_track_canjump "0"
 cl_lerpexcess "0.5"
 cl_maxfps_alwayssleep "0"
 gl_texturecompression "0"
@@ -133,7 +133,8 @@ alias bm_up_24 "exec bm_up_25.cfg; bm_up_25"
 alias bm_up_25 "exec bm_up_26.cfg; bm_up_26"
 alias bm_up_26 "exec bm_up_27.cfg; bm_up_27"
 alias bm_up_27 "exec bm_up_28.cfg; bm_up_28"
-alias bm_up_28 "seta bm_defver 28"
+alias bm_up_28 "exec bm_up_29.cfg; bm_up_29"
+alias bm_up_29 "seta bm_defver 29"
 bm_up_$bm_defver
 
 // Always start in FPS bindmap 0, and re-apply user vehicle_binds.cfg if present (survives bm_binds.cfg unbindall)
