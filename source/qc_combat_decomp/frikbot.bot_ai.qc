@@ -282,6 +282,20 @@ void(entity targ) bot_check_lost =
 				}
 			}
 		}
+		else if ((targ.classname == "misc_mm_tank"))
+		{
+			if (((self.mmt_tank == targ) || (targ.mmt_driver != world) || (targ.mmt_state != MMT_STATE_IDLE)))
+			{
+				bot_lost(targ, (self.mmt_tank == targ));
+			}
+		}
+		else if (Veh_IsKart(targ.veh_kind))
+		{
+			if (((self.veh_van == targ) || (targ.veh_driver != world) || (targ.veh_state != VEH_STATE_IDLE)))
+			{
+				bot_lost(targ, (self.veh_van == targ));
+			}
+		}
 		else
 		{
 			if ((targ.classname == "waypoint"))
@@ -699,7 +713,15 @@ float(entity thing) priority_for_thing =
 	local float thisp;
 
 	thisp = 0;
-	if ((((thing.flags & FL_ITEM) && (thing.model != string_null)) && (thing.search_time < time)))
+	if ((thing.search_time < time))
+	{
+		thisp = BM_BotItemPriority(thing);
+	}
+	if ((thisp > 0))
+	{
+		// handled by BM_BotItemPriority (custom powerups, jetpacks, go-karts, Mega Man Tank)
+	}
+	else if ((((thing.flags & FL_ITEM) && (thing.model != string_null)) && (thing.search_time < time)))
 	{
 		if ((thing._last != self))
 		{
@@ -811,14 +833,7 @@ float(entity thing) priority_for_thing =
 			}
 		}
 	}
-	else
-	{
-		thisp = BM_BotItemPriority(thing);
-		if (thisp > 0)
-		{
-			// handled by BM_BotItemPriority (e.g. item_jetpack, downtown objectives)
-		}
-		else if (((thing.flags & FL_MONSTER) && (thing.health > 0)))
+	else if (((thing.flags & FL_MONSTER) && (thing.health > 0)))
 		{
 			thisp = 45;
 		}
@@ -922,7 +937,6 @@ float(entity thing) priority_for_thing =
 				}
 			}
 		}
-	}
 	if ((pointcontents(thing.origin) < -3))
 	{
 		return (0);
@@ -1200,6 +1214,7 @@ void() BotAI =
 	stagger_think = time;
 	self.button2 = 0;
 	self.button0 = 0;
+	self.button4 = 0;
 	if ((route_table == self))
 	{
 		if ((busy_waypoints <= 0))
@@ -1217,6 +1232,11 @@ void() BotAI =
 		if ((self.target1 && bm_wasfreed(self.target1)))
 		{
 			self.target1 = world;
+		}
+		if ((self.veh_van != world) || (self.mmt_tank != world))
+		{
+			if (BM_BotDriveVehicle())
+				return;
 		}
 		if (self.target1)
 		{

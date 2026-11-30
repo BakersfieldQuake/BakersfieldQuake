@@ -1909,7 +1909,7 @@ void(entity p, entity spot) Spawn_CheckKart =
 	if (spot == world)
 		return;
 	yaw = -1;
-	want = (p.ishuman == 1 && !CTF_ENABLED && autocvar_bm_kartspawn > 0 && !intermission_running);	// bots can't drive
+	want = ((p.ishuman == 1 || random () < 0.55) && !CTF_ENABLED && autocvar_bm_kartspawn > 0 && !intermission_running);
 	if (want)
 	{
 		if (!gk_spawn_scanned)

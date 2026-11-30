@@ -71,8 +71,8 @@ var float	autocvar_bm_fun				= 1;		// 0 = no kill announcer text (bm_fun.qc): no
 var float	autocvar_bm_scroll_fun		= 1;		// 1 = mouse-wheel cycles through ALL guns (including Rob Dob, Jar o' Green Guys, Pickle Surprise, NetSend PC, Wheelman Cannon, M4A1); 0 = skip FG1..FG6
 var float	autocvar_bm_fun_multi		= 3;		// kills this close together are a DOUBLE / TRIPLE / MULTI KILL
 var float	autocvar_bm_dm_startgun		= 1;		// DM starting weapon: 1 = rotate RL / M4, 2 = RL, 3 = M4, 0 = MegaMan
-var float	autocvar_bm_bot_easy		= 1;		// 1 = easy, fun, aggressive bots with human aim spread (0 = full FrikBot aim)
-var float	autocvar_bm_bot_dmg			= 0.65;		// damage multiplier dealt by bots to players (keeps 5-10 aggressive bots fun & forgiving)
+var float	autocvar_bm_bot_easy		= 1;		// 1 = easy, fun, clumsy bots with human aim spread (0 = full FrikBot aim)
+var float	autocvar_bm_bot_dmg			= 0.50;		// damage multiplier dealt by bots to players (keeps bots fun & forgiving)
 var float	autocvar_bm_bot_tags		= 1;		// 1 = show floating [BOT] nameplates over visible bots
 var float	autocvar_bm_public_server	= 0;		// 1 = this is the public dedicated server (server_vps.cfg): bot cap, free-slot reserve, cooldown and idle cleanup apply (0 = local/LAN games stay unrestricted)
 var float	autocvar_bm_bots_allowed	= 1;		// public server: 1 = any player can add/kick bots (F1/F2, impulse 100-102) with no sv_cheats; 0 = off
@@ -368,6 +368,16 @@ void() info_skypad;
 .vector	bm_bot_aim_err;
 .float	bm_bot_aim_t;
 .float	bm_bot_mm_cd;
+.float	bm_bot_veh_cd;
+.float	bm_bot_veh_end;
+.float	bm_bot_veh_rev;
+.float	bm_bot_veh_rev_dir;
+.float	bm_bot_veh_horn_t;
+.float	bm_bot_veh_drift_t;
+.float	bm_bot_veh_rkt_rel;
+.float	bm_bot_veh_stuck_t;
+.float	bm_bot_veh_stuck_n;
+.vector	bm_bot_veh_stuck_org;
 float	bm_manual_bots;
 float	bm_dt_way_t;
 float	bm_dt_way_done;
@@ -387,6 +397,7 @@ void() BM_BotShoot;
 float(entity thing) BM_BotItemPriority;
 void() BM_BotAimAdjust;
 void() BM_BotPostAI;
+float() BM_BotDriveVehicle;
 void() BM_BotSpawnLoadout;
 void() BM_BotStartFrame;
 entity() BM_BotPickSpawn;

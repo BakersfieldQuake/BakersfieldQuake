@@ -85,10 +85,23 @@ float() BM_BotCurWeaponID;
 
 void() BM_BotReport =
 {
-	local entity p;
-	local float wid;
+	local entity p, os, j;
+	local float wid, pu, jb_n, jb_ok;
+	local string vtag;
 
-	bprint ("=== BOT REPORT (bots=", ftos (bot_count), ", ways=", ftos (waypoints), ") ===\n");
+	os = self;
+	jb_n = 0;
+	jb_ok = 0;
+	j = find (world, classname, "item_powerup_johnbomb");
+	while (j)
+	{
+		jb_n = jb_n + 1;
+		if (pointcontents (j.origin) != CONTENT_SOLID)
+			jb_ok = jb_ok + 1;
+		j = find (j, classname, "item_powerup_johnbomb");
+	}
+	bprint ("=== BOT REPORT (bots=", ftos (bot_count), ", ways=", ftos (waypoints));
+	bprint (", jbm=", ftos (jb_ok), "/", ftos (jb_n), ") ===\n");
 	p = player_head;
 	while (p)
 	{
@@ -96,11 +109,23 @@ void() BM_BotReport =
 		{
 			self = p;
 			wid = BM_BotCurWeaponID ();
-			bprint ("  ", p.netname, " org=", vtos (p.origin), " wep=", ftos (wid), " jp=", ftos (p.jp_on));
+			vtag = "foot";
+			if (p.mmt_tank != world)
+				vtag = "tank";
+			else if (p.veh_van != world)
+				vtag = Veh_IsKart (p.veh_van.veh_kind) ? "kart" : "veh";
+			pu = 0;
+			if (p.tw_end_t > time) pu = pu + 1;
+			if (p.super_damage_finished > time) pu = pu + 2;
+			if (p.invincible_finished > time) pu = pu + 4;
+			if (p.slowmo_timer > 0) pu = pu + 8;
+			bprint ("  ", p.netname, " org=", vtos (p.origin), " wep=", ftos (wid), " v=", vtag);
+			bprint (" jbm=", ftos (JBM_HasBomb (p)), " pu=", ftos (pu), " jp=", ftos (p.jp_on));
 			bprint (" fuel=", ftos (floor (p.jp_fuel * 10)), " frags=", ftos (p.frags), " foe=", p.enemy.netname, "\n");
 		}
 		p = p._next;
 	}
+	self = os;
 };
 
 float() BM_CountHumans =
@@ -228,6 +253,9 @@ vector(float wep) BM_BotWeaponRange =
 		if (g == FG_DOOKIE)		return '460 110 1750';
 		if (g == FG_WCANNON)	return '550 180 2100';
 		if (g == FG_M4)			return '520 35 2500';
+		if (g == FG_KYLE)		return '420 55 1100';
+		if (g == FG_JOHNBOMB)	return '420 80 1200';
+		if (g == FG_CYRAX)		return '420 50 1100';
 		return '320 40 1000';
 	}
 	if (wep == IT_MEGAMAN)			return '520 90 2400';
@@ -319,7 +347,7 @@ float(float id) BM_BotCanUseWeapon =
 			return (BM_GetMag (self, BM_MM) >= MM_MAX_AMMO);
 		return (self.mm_ammo >= MM_MAX_AMMO);
 	}
-	if (id >= 61 && id <= 68)
+	if (id >= 61 && id <= 70)
 	{
 		g = id - 60;
 		if (!FunGun_Available (g))
@@ -330,6 +358,10 @@ float(float id) BM_BotCanUseWeapon =
 			return FALSE;
 		if (g == FG_NETSEND && BM_BotNSCount () >= 2)
 			return FALSE;
+		if (g == FG_JOHNBOMB)
+			return JBM_HasBomb (self);
+		if (g == FG_CYRAX)
+			return (self.cy_trapped_by == world);
 		return (FunGun_Ammo (self, g) >= 1);
 	}
 	return FALSE;
@@ -358,7 +390,7 @@ void(float id) BM_BotSelectWeaponID =
 	if (cur == id)
 		return;
 
-	if (id >= 61 && id <= 68)
+	if (id >= 61 && id <= 70)
 	{
 		self.impulse = id;
 		return;
@@ -415,7 +447,9 @@ float(float brange) BM_BotWeaponSwitch =
 		return FALSE;
 
 	// Never interrupt active charge/windup/flight states or Cyrax net stun
-	if (self.cy_trapped_by != world || self.fd_head != world || self.wc_charging > 0 || self.dk_charging > 0 || self.gj_shaking > 0 || self.rh_charging > 0 || self.ky_locking > 0)
+	if (self.cy_trapped_by != world || self.cy_charging > 0 || self.cy_hold_targ != world || self.cy_bonk_phase > 0
+		|| self.jbm_state > 0 || self.jbm_threw_t > 0
+		|| self.fd_head != world || self.wc_charging > 0 || self.dk_charging > 0 || self.gj_shaking > 0 || self.rh_charging > 0 || self.ky_locking > 0)
 		return TRUE;
 	if (self.weapon == IT_AXE && self.hm_state == 1)
 		return TRUE;
@@ -443,7 +477,7 @@ float(float brange) BM_BotWeaponSwitch =
 
 	// Evaluate every weapon candidate 1..20 with range-tuned weights
 	id = 1;
-	while (id <= 68)
+	while (id <= 70)
 	{
 		if (id == 12)
 			id = 61;
@@ -455,58 +489,70 @@ float(float brange) BM_BotWeaponSwitch =
 			{
 				// Point-blank melee & close-quarters chaos
 				if (id == 1)		w = 18;		// Bonk Hammer
-				else if (id == 3)	w = 26;		// Super Shotgun
+				else if (id == 3)	w = 24;		// Super Shotgun
 				else if (id == 4)	w = 16;		// Chaingun Cannon
 				else if (id == 8)	w = 18;		// Lightning Gun
 				else if (id == 9)	w = 14;		// CCC Laser
 				else if (id == 5)	w = 15;		// Milky Gun
 				else if (id == 67)	w = 14;		// M4A1
 				else if (id == 63)	w = 10;		// Pickle Surprise
+				else if (id == 68)	w = 8;		// Pocket Kyle
+				else if (id == 69)	w = 35;		// John Bomb
+				else if (id == 70)	w = 10;		// Cyrax Net
 			}
 			else if (brange < 420)
 			{
 				// Close-to-mid street brawls
-				if (id == 3)		w = 19;		// Super Shotgun
-				else if (id == 4)	w = 22;		// Chaingun Cannon
-				else if (id == 67)	w = 20;		// M4A1
-				else if (id == 7)	w = 22;		// Rocket Launcher
-				else if (id == 5)	w = 17;		// Milky Gun
-				else if (id == 8)	w = 17;		// Lightning Gun
-				else if (id == 9)	w = 16;		// CCC Laser
-				else if (id == 6)	w = 7;		// Grenade Launcher
-				else if (id == 11)	w = 2;		// Mega Man Gun (rare)
-				else if (id == 62)	w = 2;		// Jar o' Green Guys (reduced)
-				else if (id == 63)	w = 3;		// Pickle Surprise
-				else if (id == 64)	w = 5;		// NetSend PC
+				if (id == 3)		w = 18;		// Super Shotgun
+				else if (id == 4)	w = 20;		// Chaingun Cannon
+				else if (id == 67)	w = 18;		// M4A1
+				else if (id == 7)	w = 20;		// Rocket Launcher
+				else if (id == 5)	w = 16;		// Milky Gun
+				else if (id == 8)	w = 16;		// Lightning Gun
+				else if (id == 9)	w = 15;		// CCC Laser
+				else if (id == 6)	w = 9;		// Grenade Launcher
+				else if (id == 11)	w = 4;		// Mega Man Gun
+				else if (id == 62)	w = 4;		// Jar o' Green Guys
+				else if (id == 63)	w = 6;		// Pickle Surprise
+				else if (id == 64)	w = 6;		// NetSend PC
 				else if (id == 65)	w = 8;		// Dookie Bazooka
 				else if (id == 66)	w = 9;		// Wheelman Cannon
+				else if (id == 68)	w = 8;		// Pocket Kyle
+				else if (id == 69)	w = 95;		// John Bomb (prioritize throwing!)
+				else if (id == 70)	w = 12;		// Cyrax Net
 			}
 			else if (brange < 1050)
 			{
 				// Mid-range boulevard / rooftop-to-street firefights
-				if (id == 7)		w = 24;		// Rocket Launcher
-				else if (id == 4)	w = 18;		// Chaingun Cannon
-				else if (id == 67)	w = 22;		// M4A1
-				else if (id == 9)	w = 17;		// CCC Laser
-				else if (id == 5)	w = 11;		// Milky Gun
-				else if (id == 6)	w = 6;		// Grenade Launcher
-				else if (id == 11)	w = 1;		// Mega Man Gun (rare)
-				else if (id == 62)	w = 2;		// Jar o' Green Guys (reduced)
-				else if (id == 65)	w = 8;		// Dookie Bazooka
+				if (id == 7)		w = 22;		// Rocket Launcher
+				else if (id == 4)	w = 16;		// Chaingun Cannon
+				else if (id == 67)	w = 20;		// M4A1
+				else if (id == 9)	w = 16;		// CCC Laser
+				else if (id == 5)	w = 12;		// Milky Gun
+				else if (id == 6)	w = 8;		// Grenade Launcher
+				else if (id == 11)	w = 4;		// Mega Man Gun
+				else if (id == 62)	w = 4;		// Jar o' Green Guys
+				else if (id == 65)	w = 9;		// Dookie Bazooka
 				else if (id == 66)	w = 11;		// Wheelman Cannon
-				else if (id == 64)	w = 5;		// NetSend PC
-				else if (id == 63)	w = 3;		// Pickle Surprise
+				else if (id == 64)	w = 6;		// NetSend PC
+				else if (id == 63)	w = 5;		// Pickle Surprise
 				else if (id == 61)	w = 10;		// Rob Dob flying head
+				else if (id == 68)	w = 10;		// Pocket Kyle
+				else if (id == 69)	w = 95;		// John Bomb
+				else if (id == 70)	w = 10;		// Cyrax Net
 			}
 			else
 			{
 				// Long-range cross-intersection & skyscraper duels
-				if (id == 67)		w = 26;		// M4A1
+				if (id == 67)		w = 24;		// M4A1
 				else if (id == 7)	w = 20;		// Rocket Launcher
 				else if (id == 9)	w = 16;		// CCC Laser
-				else if (id == 66)	w = 16;		// Wheelman Cannon
-				else if (id == 11)	w = 1;		// Mega Man Gun (rare)
+				else if (id == 66)	w = 15;		// Wheelman Cannon
+				else if (id == 11)	w = 4;		// Mega Man Gun
 				else if (id == 61)	w = 14;		// Rob Dob flying head
+				else if (id == 68)	w = 7;		// Pocket Kyle
+				else if (id == 69)	w = 40;		// John Bomb
+				else if (id == 70)	w = 7;		// Cyrax Net
 			}
 		}
 
@@ -568,22 +614,22 @@ void() BM_BotAimAdjust =
 
 	if (time >= self.bm_bot_aim_t)
 	{
-		self.bm_bot_aim_t = time + 0.35 + random () * 0.35;
-		self.bm_bot_aim_err_y = (random () - 0.5) * 22;		// +/- 11 deg yaw spread
-		self.bm_bot_aim_err_x = (random () - 0.5) * 11;		// +/- 5.5 deg pitch spread
+		self.bm_bot_aim_t = time + 0.45 + random () * 0.50;
+		self.bm_bot_aim_err_y = (random () - 0.5) * 36;		// +/- 18 deg goofy human yaw spread
+		self.bm_bot_aim_err_x = (random () - 0.5) * 18;		// +/- 9 deg pitch spread
 	}
 
 	scale = 1;
 	if (dist < 160)
-		scale = 0.35;		// melee / point-blank still lands swings cleanly
-	else if (dist > 1200)
-		scale = 1.15;
+		scale = 0.55;		// still clumsy even up close
+	else if (dist > 950)
+		scale = 1.25;
 
 	self.b_angle_y = frik_anglemod (self.b_angle_y + self.bm_bot_aim_err_y * scale);
 	self.b_angle_x = bound (-70, self.b_angle_x + self.bm_bot_aim_err_x * scale, 80);
 };
 
-// Trigger control for all 19 weapons (called from bot_shoot when enemy is in sight & range)
+// Trigger control for all 20 weapons (called from bot_shoot when enemy is in sight & range)
 void() BM_BotShoot =
 {
 	local float g, dist;
@@ -591,8 +637,9 @@ void() BM_BotShoot =
 	if (!self.enemy || self.enemy.health <= 0 || self.cy_trapped_by != world)
 		return;
 
-	// If current gun ran dry (e.g. single-shot Rob Dob / Wheelman / NetSend / Pickle / Jar / Rob Head), swap smoothly
-	if (!BM_BotCanUseWeapon (BM_BotCurWeaponID ()) && !self.wc_charging && !self.dk_charging && !self.gj_shaking && !self.rh_charging && !self.ky_locking && self.hm_state != 1)
+	// If current gun ran dry (e.g. single-shot Rob Dob / Wheelman / NetSend / Pickle / Jar / John Bomb), swap smoothly
+	if (!BM_BotCanUseWeapon (BM_BotCurWeaponID ()) && !self.wc_charging && !self.dk_charging && !self.gj_shaking && !self.rh_charging && !self.ky_locking
+		&& !self.cy_charging && self.cy_hold_targ == world && !self.cy_bonk_phase && !self.jbm_state && !self.jbm_threw_t && self.hm_state != 1)
 	{
 		dist = vlen (realorigin (self.enemy) - self.origin);
 		self.bm_bot_wep_t = 0;
@@ -605,15 +652,15 @@ void() BM_BotShoot =
 		if (self.enemy != self.bm_bot_lastfoe)
 		{
 			self.bm_bot_lastfoe = self.enemy;
-			self.bm_bot_react_t = time + 0.22 + random () * 0.18;
+			self.bm_bot_react_t = time + 0.34 + random () * 0.32;
 		}
 		if (time < self.bm_bot_react_t)
 			return;
 	}
 
-	// Don't fire until roughly facing the target (within ~28 deg yaw) unless in melee range
+	// Don't fire until roughly facing the target (within ~30 deg yaw) unless in melee range or holding a Cyrax net victim
 	dist = vlen (realorigin (self.enemy) - self.origin);
-	if (dist > 140 && fabs (angcomp (self.b_angle_y, self.v_angle_y)) > 28)
+	if (dist > 140 && self.cy_hold_targ == world && fabs (angcomp (self.b_angle_y, self.v_angle_y)) > 30)
 		return;
 
 	// 1. Bonk Hammer (IT_AXE): hold fire to wind up, release fire to swing!
@@ -743,6 +790,47 @@ void() BM_BotShoot =
 				self.button0 = FALSE;
 			return;
 		}
+
+		// John Bomb: light match briefly, then release to let JBM_Frame hurl it
+		if (g == FG_JOHNBOMB)
+		{
+			if (self.jbm_lit_t > 0 || self.jbm_state >= 2 || self.jbm_threw_t > 0 || self.fg_ammo9 < 1)
+				self.button0 = FALSE;
+			else
+				self.button0 = TRUE;
+			return;
+		}
+
+		// Cyrax Net Launcher: hold to charge net, release/auto-fire to catch, click again at close range to Bonk-Launch
+		if (g == FG_CYRAX)
+		{
+			if (self.cy_bonk_phase > 0 || self.cy_need_release)
+			{
+				self.button0 = FALSE;
+				return;
+			}
+			if (self.cy_hold_targ != world)
+			{
+				if (self.cy_click_ready && (self.cy_hold_targ == self || (self.cy_hold_phase == 2 && vlen (self.cy_hold_targ.origin - self.origin) <= CY_BONK_RANGE)))
+					self.button0 = TRUE;
+				else
+					self.button0 = FALSE;
+				return;
+			}
+			if (self.cy_charging <= 0)
+			{
+				if (time >= self.attack_finished && (self.cy_fire_t <= 0 || time >= self.cy_fire_t + 0.28))
+				{
+					self.button0 = TRUE;
+					self.bm_bot_wc_rel = time + CY_MIN_CHARGE + 0.14 + random () * (CY_CHARGE_TIME - CY_MIN_CHARGE);
+				}
+			}
+			else if (time < self.bm_bot_wc_rel)
+				self.button0 = TRUE;
+			else
+				self.button0 = FALSE;
+			return;
+		}
 	}
 
 	// 2b. Mega Man Gun: fire at most one grenade per selection, then enforce cooldown & switch to regular weapons
@@ -764,7 +852,7 @@ void() BM_BotShoot =
 		return;
 	}
 
-	// 3. Easy-mode natural burst pacing on rapid/sustained guns so bots feel lively, not robotic
+	// 3. Easy-mode natural burst pacing on rapid/sustained guns so bots feel dumb and clumsy
 	if (autocvar_bm_bot_easy)
 	{
 		if (time < self.bm_bot_pause_t)
@@ -776,23 +864,21 @@ void() BM_BotShoot =
 		{
 			if (self.bm_bot_burst_t > 0)
 			{
-				self.bm_bot_pause_t = time + 0.22 + random () * 0.28;
+				self.bm_bot_pause_t = time + 0.30 + random () * 0.35;
 				self.bm_bot_burst_t = 0;
 				self.button0 = FALSE;
 				return;
 			}
-			self.bm_bot_burst_t = time + 0.95 + random () * 1.10;
+			self.bm_bot_burst_t = time + 0.75 + random () * 0.70;
 		}
 	}
 
 	self.button0 = TRUE;
 };
 
-// Give bots jetpack fuel & a rotating variety of map weapons each life so all 19 guns see action
+// Give bots jetpack fuel & ALL guns each life so every weapon in the mod sees action
 void() BM_BotSpawnLoadout =
 {
-	local float r, k;
-
 	if (!deathmatch)
 		return;
 
@@ -802,20 +888,9 @@ void() BM_BotSpawnLoadout =
 		self.jp_low = FALSE;
 	}
 
-	// Grant 3 varied map weapons per life so bots use every stock + custom gun right away
-	k = 0;
-	while (k < 3)
-	{
-		r = floor (random () * 7);
-		if (r == 0)			self.items = self.items | IT_SUPER_SHOTGUN;
-		else if (r == 1)	self.items = self.items | IT_SUPER_NAILGUN;		// Milky Gun
-		else if (r == 2)	self.items = self.items | IT_GRENADE_LAUNCHER;
-		else if (r == 3)	self.items = self.items | IT_ROCKET_LAUNCHER;
-		else if (r == 4)	self.items = self.items | IT_LIGHTNING;
-		else if (r == 5)	self.items = self.items | IT_LASER_CANNON;		// CCC Laser Cannon
-		else				self.items = self.items | IT_NAILGUN;			// Chaingun Cannon
-		k = k + 1;
-	}
+	self.items = self.items | IT_AXE | IT_SUPER_SHOTGUN | IT_NAILGUN | IT_SUPER_NAILGUN
+		| IT_GRENADE_LAUNCHER | IT_ROCKET_LAUNCHER | IT_LIGHTNING | IT_LASER_CANNON
+		| IT_MEGAMAN | IT_FUNGUN;
 
 	if (self.ammo_shells < 40)	self.ammo_shells = 40;
 	if (self.ammo_nails < 80)	self.ammo_nails = 80;
@@ -997,15 +1072,23 @@ void() BM_AddDowntownIndoorWaypoints =
 	BM_LinkBiPair ('-1692 -4092 -118', '-1500 -4080 -118', 48);
 	BM_LinkBiPair ('-1500 -4080 -118', '-1200 -4020 32', 64);
 
-	// 6. Dagny's Coffee interior -> Eye & 20th St
+	// 6. Dagny's Coffee interior -> 2F LAN Loft & Room 13 -> Eye & 20th St
+	BM_LinkBiPair ('-6050 2760 200', '-5797 2751 200', 48);
+	BM_LinkBiPair ('-5797 2751 200', '-5616 2760 120', 48);
+	BM_LinkBiPair ('-5616 2760 120', '-5616 2760 37', 48);
 	BM_LinkBiPair ('-5616 2760 37', '-5820 2496 33', 48);
 	BM_LinkBiPair ('-5820 2496 33', '-5820 2268 32', 48);
 	BM_LinkBiPair ('-5820 2268 32', '-5988 1980 26', 48);
 
-	// 7. NE 20th/Chester alcove & Padre Garage L4 -> street exits
+	// 7. NE 20th/Chester alcove & Padre Garage L1..L5 -> street exits
 	BM_LinkBiPair ('-1212 3780 33', '-1212 4044 26', 48);
 	BM_LinkBiPair ('-1212 4044 26', '-1212 4140 32', 48);
 	BM_LinkBiPair ('-1212 4140 32', '-444 4308 26', 48);
+	BM_LinkBiPair ('-7008 -5600 546', '-7092 -5472 417', 56);
+	BM_LinkBiPair ('-7092 -5472 417', '-7008 -5600 288', 56);
+	BM_LinkBiPair ('-7008 -5600 288', '-7020 -5580 160', 56);
+	BM_LinkBiPair ('-7020 -5580 160', '-7260 -5580 32', 56);
+	BM_LinkBiPair ('-7260 -5580 32', '-6840 -5640 32', 56);
 	BM_LinkOneWayPair ('-7092 -5472 417', '-6924 -5448 417', 48);
 	BM_LinkOneWayPair ('-6924 -5448 417', '-6840 -5640 32', 48);
 	BM_LinkBiPair ('-6840 -5640 32', '-6840 -6276 26', 56);
@@ -1084,12 +1167,23 @@ void() BM_BuildDowntownWaypoints =
 	// 3b. Explicit indoor stair, lobby, balcony & suite exit chains (seeded before class merges)
 	BM_AddDowntownIndoorWaypoints ();
 
-	// 4. Jetpacks, powerups, armor, ammo/health pickups, and all street + rooftop DM spawns (guns removed from maps)
+	// 4. Jetpacks, powerups, vehicles, edge landmarks, armor, ammo/health pickups, and DM spawns
+	BM_AddClassWaypoints ("item_powerup_johnbomb", 180);
 	BM_AddClassWaypoints ("item_artifact_super_damage", 180);
 	BM_AddClassWaypoints ("item_artifact_invulnerability", 180);
+	BM_AddClassWaypoints ("item_artifact_invulnerability2", 180);
 	BM_AddClassWaypoints ("item_artifact_timerune", 180);
 	BM_AddClassWaypoints ("item_powerup_triple_wheeled", 180);
 	BM_AddClassWaypoints ("item_jetpack", 180);
+	BM_AddClassWaypoints ("misc_mm_tank", 240);
+	BM_AddClassWaypoints ("misc_gokart", 220);
+	BM_AddClassWaypoints ("misc_gokart_1", 220);
+	BM_AddClassWaypoints ("misc_gokart_2", 220);
+	BM_AddClassWaypoints ("misc_gokart_3", 220);
+	BM_AddClassWaypoints ("misc_gokart_4", 220);
+	BM_AddClassWaypoints ("misc_gokart_5", 220);
+	BM_AddClassWaypoints ("misc_gokart_6", 220);
+	BM_AddClassWaypoints ("misc_eric_cannon", 260);
 	BM_AddClassWaypoints ("item_armorInv", 180);
 	BM_AddClassWaypoints ("item_armor2", 220);
 	BM_AddClassWaypoints ("item_armor1", 220);
@@ -1339,12 +1433,86 @@ void() BM_BotStartFrame =
 
 float(entity thing) BM_BotItemPriority =
 {
+	local float dist;
+
+	if (thing.classname == "item_powerup_johnbomb")
+	{
+		if (thing.solid == SOLID_TRIGGER && thing.model != string_null && !JBM_HasBomb (self))
+		{
+			dist = vlen (thing.origin - self.origin);
+			if (dist < 2200)
+				return 84;
+			return 58;
+		}
+		return 0;
+	}
+	if (thing.classname == "item_powerup_triple_wheeled")
+	{
+		if (thing.solid == SOLID_TRIGGER && thing.model != string_null && self.tw_end_t < time)
+		{
+			dist = vlen (thing.origin - self.origin);
+			if (dist < 2400)
+				return 86;
+			return 60;
+		}
+		return 0;
+	}
+	if (thing.classname == "item_artifact_timerune")
+	{
+		if (thing.solid == SOLID_TRIGGER && thing.model != string_null && self.slowmo_timer <= 0)
+		{
+			dist = vlen (thing.origin - self.origin);
+			if (dist < 2200)
+				return 76;
+			return 54;
+		}
+		return 0;
+	}
+	if (thing.classname == "item_artifact_invulnerability" || thing.classname == "item_artifact_invulnerability2")
+	{
+		if (thing.solid == SOLID_TRIGGER && thing.model != string_null && self.invincible_finished < time)
+		{
+			dist = vlen (thing.origin - self.origin);
+			if (dist < 2200)
+				return 78;
+			return 56;
+		}
+		return 0;
+	}
+	if (thing.classname == "item_artifact_super_damage")
+	{
+		if (thing.solid == SOLID_TRIGGER && thing.model != string_null && self.super_damage_finished < time)
+		{
+			dist = vlen (thing.origin - self.origin);
+			if (dist < 2200)
+				return 76;
+			return 55;
+		}
+		return 0;
+	}
 	if (thing.classname == "item_jetpack")
 	{
 		// Only prioritize nearby jetpacks so bots across the map don't all march to Padre Hotel's jetpack
 		if (thing.solid == SOLID_TRIGGER && thing.model != string_null && self.jp_fuel < autocvar_jp_fuel * 0.65
 			&& vlen (thing.origin - self.origin) < 1400)
 			return 68;
+		return 0;
+	}
+	if (thing.classname == "misc_mm_tank")
+	{
+		if (self.mmt_tank == world && self.veh_van == world && time >= self.bm_bot_veh_cd
+			&& thing.mmt_state == MMT_STATE_IDLE && thing.mmt_driver == world
+			&& vlen (thing.origin - self.origin) < 2400)
+			return 88;
+		return 0;
+	}
+	if (Veh_IsKart (thing.veh_kind))
+	{
+		if (self.veh_van == world && self.mmt_tank == world && time >= self.bm_bot_veh_cd
+			&& thing.veh_state == VEH_STATE_IDLE && thing.veh_driver == world
+			&& vlen (thing.origin - self.origin) < 1800)
+			return 74;
+		return 0;
 	}
 	return 0;
 };
@@ -1576,17 +1744,274 @@ float(vector dir) BM_BotSlopeOpen =
 	return (trace_fraction >= 0.85);
 };
 
+// Shared driving AI for bots operating Go-Karts (`veh_van`) or Mega Man Tanks (`mmt_tank`)
+float() BM_BotDriveVehicle =
+{
+	local entity veh, p, foe, vis_foe;
+	local float is_tank, is_kart, probe_dist, fwd_f, left_f, right_f, on_fire;
+	local float dist, foe_d, vis_d, steer_yaw, diff, veh_yaw, aim_err_y, aim_err_x;
+	local vector org, aim_vec, ang, delta, fwd, lft, rgt;
+
+	is_tank = (self.mmt_tank != world);
+	veh = is_tank ? self.mmt_tank : self.veh_van;
+	if (veh == world || bm_wasfreed (veh) || self.health <= 0)
+		return FALSE;
+
+	is_kart = (!is_tank && Veh_IsKart (veh.veh_kind));
+	on_fire = is_tank ? (veh.mmt_state == MMT_STATE_FIRE) : (veh.veh_state == VEH_STATE_FIRE);
+	self.target1 = world;
+	self.b_aiflags = 0;
+
+	if (!self.bm_bot_veh_end)
+	{
+		self.bm_bot_veh_end = time + 14 + random () * 14;
+		self.bm_bot_veh_stuck_org = veh.origin;
+		self.bm_bot_veh_stuck_t = time + 1.0;
+		self.bm_bot_veh_stuck_n = 0;
+		self.bm_bot_veh_horn_t = time + 1.0 + random () * 3.0;
+		self.bm_bot_veh_drift_t = 0;
+		self.bm_bot_veh_rev = 0;
+	}
+
+	// Pick nearest visible rival & overall nearest rival
+	foe = world;
+	vis_foe = world;
+	foe_d = 99999;
+	vis_d = 2600;
+	p = player_head;
+	while (p)
+	{
+		if (p != self && p.health > 0 && !p.bm_obs)
+		{
+			dist = vlen (p.origin - veh.origin);
+			if (dist < foe_d)
+			{
+				foe_d = dist;
+				foe = p;
+			}
+			if (dist < vis_d)
+			{
+				traceline (veh.origin + '0 0 38', p.origin + '0 0 24', TRUE, veh);
+				if (trace_fraction == 1)
+				{
+					vis_d = dist;
+					vis_foe = p;
+				}
+			}
+		}
+		p = p._next;
+	}
+	self.enemy = (vis_foe != world) ? vis_foe : foe;
+
+	// Exit when vehicle is burning, drive timer expires, or wedged
+	if (on_fire || time >= self.bm_bot_veh_end || self.bm_bot_veh_stuck_n >= 3)
+	{
+		self.button0 = FALSE;
+		self.button2 = FALSE;
+		self.button4 = FALSE;
+		self.keys = 0;
+		self.impulse = 86;
+		self.bm_bot_veh_end = 0;
+		self.bm_bot_veh_cd = time + 7 + random () * 6;
+		return TRUE;
+	}
+
+	// Periodic movement progress check to detect wall wedges
+	if (time >= self.bm_bot_veh_stuck_t)
+	{
+		delta = veh.origin - self.bm_bot_veh_stuck_org;
+		delta_z = 0;
+		self.bm_bot_veh_stuck_org = veh.origin;
+		self.bm_bot_veh_stuck_t = time + 0.75;
+		if (vlen (delta) < 36)
+		{
+			self.bm_bot_veh_stuck_n = self.bm_bot_veh_stuck_n + 1;
+			if (time >= self.bm_bot_veh_rev)
+			{
+				self.bm_bot_veh_rev = time + 0.75 + random () * 0.45;
+				self.bm_bot_veh_rev_dir = (random () < 0.5) ? -1 : 1;
+			}
+		}
+		else
+			self.bm_bot_veh_stuck_n = 0;
+	}
+
+	// Forward & angled wall whiskers from vehicle chassis
+	veh_yaw = veh.angles_y;
+	probe_dist = is_tank ? 280 : 220;
+	org = veh.origin + '0 0 28';
+	makevectors ('0 1 0' * veh_yaw);
+	fwd = v_forward;
+	traceline (org, org + fwd * probe_dist, TRUE, veh);
+	fwd_f = trace_fraction;
+	makevectors ('0 1 0' * frik_anglemod (veh_yaw + 34));
+	lft = v_forward;
+	traceline (org, org + lft * probe_dist, TRUE, veh);
+	left_f = trace_fraction;
+	makevectors ('0 1 0' * frik_anglemod (veh_yaw - 34));
+	rgt = v_forward;
+	traceline (org, org + rgt * probe_dist, TRUE, veh);
+	right_f = trace_fraction;
+
+	if (fwd_f < 0.30 && time >= self.bm_bot_veh_rev)
+	{
+		self.bm_bot_veh_rev = time + 0.65 + random () * 0.45;
+		self.bm_bot_veh_rev_dir = (left_f > right_f) ? -1 : 1;
+	}
+
+	// Determine desired travel yaw: direct pursuit if enemy is in sight, otherwise cruise the most open street lane
+	if (vis_foe != world)
+	{
+		delta = vis_foe.origin - veh.origin;
+		delta_z = 0;
+		steer_yaw = vectoyaw (delta);
+		diff = angcomp (steer_yaw, veh_yaw);
+	}
+	else
+	{
+		diff = 0;
+		if (left_f > fwd_f + 0.12 && left_f >= right_f)
+			diff = 35;
+		else if (right_f > fwd_f + 0.12)
+			diff = -35;
+		else if (self.enemy != world)
+		{
+			delta = self.enemy.origin - veh.origin;
+			delta_z = 0;
+			steer_yaw = vectoyaw (delta);
+			diff = angcomp (steer_yaw, veh_yaw);
+			if (fwd_f < 0.72)
+				diff = (left_f > right_f) ? 45 : -45;
+		}
+	}
+	if (fwd_f < 0.55)
+		diff = (left_f > right_f) ? 60 : -60;
+
+	// Throttle & steering keys (CL_KeyMove turns self.keys into self.movement)
+	self.keys = 0;
+	if (time < self.bm_bot_veh_rev)
+	{
+		self.keys = KEY_MOVEBACK;
+		if (self.bm_bot_veh_rev_dir < 0)
+			self.keys = self.keys | KEY_MOVELEFT;
+		else
+			self.keys = self.keys | KEY_MOVERIGHT;
+	}
+	else
+	{
+		self.keys = KEY_MOVEFORWARD;
+		if (diff > 10)
+			self.keys = self.keys | KEY_MOVELEFT;
+		else if (diff < -10)
+			self.keys = self.keys | KEY_MOVERIGHT;
+	}
+
+	// Goofy dumb aim wobble for vehicle camera / turret / rocket lock
+	if (vis_foe != world)
+	{
+		if (time >= self.bm_bot_aim_t)
+		{
+			self.bm_bot_aim_t = time + 0.45 + random () * 0.45;
+			self.bm_bot_aim_err_y = (random () - 0.5) * 24;
+			self.bm_bot_aim_err_x = (random () - 0.5) * 9;
+		}
+		aim_err_y = autocvar_bm_bot_easy ? self.bm_bot_aim_err_y : 0;
+		aim_err_x = autocvar_bm_bot_easy ? self.bm_bot_aim_err_x : 0;
+		aim_vec = vis_foe.origin + '0 0 18' - (veh.origin + '0 0 42');
+		ang = vectoangles (aim_vec);
+		ang_x = ang_x * -1;
+		self.b_angle_y = frik_anglemod (ang_y + aim_err_y);
+		self.b_angle_x = bound (-55, ang_x + aim_err_x, 65);
+	}
+	else
+	{
+		self.b_angle_y = frik_anglemod (veh_yaw + (self.bm_bot_aim_err_y * 0.3));
+		self.b_angle_x = 10;
+	}
+
+	self.button0 = FALSE;
+	self.button2 = FALSE;
+	self.button4 = FALSE;
+
+	if (is_tank)
+	{
+		// Mega Man Tank: fire silver bar when turret roughly points toward visible rival
+		if (vis_foe != world && !self.mmt_btn && time >= veh.mmt_reload_end
+			&& fabs (angcomp (self.b_angle_y, self.v_angle_y)) < 22)
+		{
+			self.button0 = TRUE;
+		}
+		else if (vis_foe == world && time >= self.bm_bot_veh_horn_t)
+		{
+			self.bm_bot_veh_horn_t = time + 5.0 + random () * 6.0;
+			self.button2 = TRUE;
+		}
+		return TRUE;
+	}
+
+	if (is_kart)
+	{
+		// Nitro on straightaways
+		if (time >= self.bm_bot_veh_rev && fwd_f > 0.70 && fabs (diff) < 28 && veh.gk_nitro >= 20)
+			self.button4 = TRUE;
+
+		// Mario Kart hop/drift mini-turbo around corners
+		if (time < self.bm_bot_veh_drift_t)
+			self.button2 = TRUE;
+		else if (time >= self.bm_bot_veh_rev && veh.gk_speed > 230 && fabs (diff) > 28 && random () < 0.025)
+			self.bm_bot_veh_drift_t = time + 0.65 + random () * 0.65;
+
+		// Charge & fire heat-seeking rocket (hold M1 until armed, then release) or honk horn playfully
+		if (vis_foe != world && vis_d < 1850 && veh.gk_nitro >= GK_RKT_NITRO_COST && time >= veh.gk_rkt_cd)
+		{
+			if (veh.gk_rkt_aim && veh.gk_rkt_armed)
+				self.button0 = FALSE;
+			else
+				self.button0 = TRUE;
+		}
+		else if (!veh.gk_rkt_aim && time >= self.bm_bot_veh_horn_t)
+		{
+			self.bm_bot_veh_horn_t = time + 3.0 + random () * 5.0;
+			self.button0 = TRUE;
+		}
+	}
+
+	return TRUE;
+};
+
 // Runs every AI frame at the end of BotAI (frikbot.bot_ai.qc)
 void() BM_BotPostAI =
 {
-	local entity goal, prey;
+	local entity goal, prey, veh;
 	local vector d, open_dir;
 	local float dz, xydist, s, fl;
 
 	if (self.health <= 0 || self.cy_trapped_by != world)
 		return;
 
-	// Safety: release charged Bonk Hammer or Wheelman Cannon if target died or charge finished
+	self.bm_bot_veh_end = 0;
+
+	// Enter nearby free Mega Man Tank or Go-Kart automatically
+	if (self.veh_van == world && self.mmt_tank == world && self.veh_ride == world
+		&& self.jb_vehicle == world && self.rr_vehicle == world && !EricCannon_Active (self)
+		&& self.fd_head == world && !self.cy_charging && self.cy_hold_targ == world
+		&& !self.jbm_state && !self.wc_charging && !self.dk_charging && time >= self.bm_bot_veh_cd)
+	{
+		veh = MMTank_NearFree (self);
+		if (veh != world)
+		{
+			MMT_Enter (self, veh);
+			return;
+		}
+		veh = Veh_SeatOf (self);
+		if (veh != world && Veh_IsKart (veh.veh_kind) && veh.veh_driver == world && veh.veh_state == VEH_STATE_IDLE)
+		{
+			Veh_Enter (self, veh);
+			return;
+		}
+	}
+
+	// Safety: release charged Bonk Hammer, Wheelman Cannon, Dookie, Kyle, or Cyrax if target died or charge finished
 	if (self.weapon == IT_AXE && self.hm_state == 1)
 	{
 		if (!self.enemy || time >= self.bm_bot_hm_rel)
@@ -1594,7 +2019,7 @@ void() BM_BotPostAI =
 		else
 			self.button0 = TRUE;
 	}
-	if (self.weapon == IT_FUNGUN && ((self.fg_sel == FG_WCANNON && self.wc_charging > 0) || (self.fg_sel == FG_DOOKIE && self.dk_charging > 0) || (self.fg_sel == FG_KYLE && self.ky_locking > 0)))
+	if (self.weapon == IT_FUNGUN && ((self.fg_sel == FG_WCANNON && self.wc_charging > 0) || (self.fg_sel == FG_DOOKIE && self.dk_charging > 0) || (self.fg_sel == FG_KYLE && self.ky_locking > 0) || (self.fg_sel == FG_CYRAX && self.cy_charging > 0)))
 	{
 		if (!self.enemy || time >= self.bm_bot_wc_rel)
 			self.button0 = FALSE;
@@ -1799,10 +2224,39 @@ void() BM_BotPostAI =
 	if (!self.enemy && (time >= self.bm_bot_hunt_t || (self.origin_z < -36 && self.target1 == world)))
 	{
 		self.bm_bot_hunt_t = time + 4.5 + random () * 3.5;
-		if (self.target1 == world || (self.target1.classname != "item_jetpack" && random () < 0.55))
+		if (self.target1 == world || (self.target1.classname != "item_jetpack"
+			&& self.target1.classname != "misc_mm_tank" && !Veh_IsKart (self.target1.veh_kind)
+			&& self.target1.classname != "item_powerup_johnbomb"
+			&& self.target1.classname != "item_powerup_triple_wheeled"
+			&& self.target1.classname != "item_artifact_super_damage"
+			&& self.target1.classname != "item_artifact_invulnerability"
+			&& self.target1.classname != "item_artifact_invulnerability2"
+			&& self.target1.classname != "item_artifact_timerune"
+			&& random () < 0.55))
 		{
 			prey = world;
-			if (self.origin_z >= -36 && random () < 0.45 && way_head != world)
+			// Opportunistically grab a nearby free Mega Man Tank or Go-Kart within 1600u
+			if (self.origin_z >= -36 && time >= self.bm_bot_veh_cd && random () < 0.45)
+			{
+				veh = find (world, classname, "misc_mm_tank");
+				while (veh && prey == world)
+				{
+					if (veh.mmt_state == MMT_STATE_IDLE && veh.mmt_driver == world && vlen (veh.origin - self.origin) < 1800)
+						prey = veh;
+					veh = find (veh, classname, "misc_mm_tank");
+				}
+				if (prey == world)
+				{
+					veh = findradius (self.origin, 1400);
+					while (veh && prey == world)
+					{
+						if (Veh_IsKart (veh.veh_kind) && veh.veh_state == VEH_STATE_IDLE && veh.veh_driver == world)
+							prey = veh;
+						veh = veh.chain;
+					}
+				}
+			}
+			if (prey == world && self.origin_z >= -36 && random () < 0.45 && way_head != world)
 				prey = BM_BotPickPatrolWay ();
 			if (prey == world)
 				prey = BM_BotPickHuntTarget ();

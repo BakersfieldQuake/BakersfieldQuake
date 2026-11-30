@@ -858,7 +858,12 @@ float(entity targ1, entity targ2) wisible =
 
 float(entity targ) sisible =
 {
-	traceline(self.origin, targ.origin, TRUE, self);
+	local vector torg;
+
+	torg = targ.origin;
+	if (targ.classname == "misc_mm_tank" || Veh_IsKart (targ.veh_kind))
+		torg = torg + '0 0 28';
+	traceline(self.origin, torg, TRUE, self);
 	if ((trace_ent == targ))
 	{
 		return (TRUE);
