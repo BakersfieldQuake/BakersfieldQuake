@@ -246,7 +246,6 @@ void(entity p) JBM_GiveBomb =
 		self.currentammo = self.fg_ammo9;
 	self = oldself;
 	centerprint (p, "THE JOHN BOMB\nhold fire to light the wick, let go to throw\n");
-	JBM_Snd (p, JBM_PickupSound (), 1, ATTN_NORM, 1);
 };
 
 void() JBM_ItemTouch =
@@ -428,6 +427,8 @@ void() JBM_Impulse =
 
 void() JBM_Detonate;
 void() JBM_BombThink;
+
+void(entity b) JBM_ThrowSound;
 
 // the turntable view facing this viewer, turned on by how far the head has rolled / spun
 float() JBM_BombCustomize =
@@ -635,9 +636,12 @@ void(entity p, vector org, vector vel, float fuse_left) JBM_SpawnBomb =
 	b.nextthink = time + 0.05;
 	b.netname = "John Bomb";
 	b.jbm_swell_t = b.attack_finished - JBM_SWELL;		// the reversed Superwave: its swell lands on the blast
+	b.jbm_act_t = p.jbm_act_t;
+	p.jbm_act_t = 0;
 	JBM_MakeShaker (b);
 	PC_Register (b, PC_KIND_LIGHT, 20);
 	sound7 (b, CHAN_BODY, "johnbomb/fire.wav", 1, ATTN_NORM * 0.6, SNDSPD);		// it flies and rolls roaring
+	JBM_ThrowSound (b);
 };
 
 void() JBM_BombThink =
@@ -646,6 +650,11 @@ void() JBM_BombThink =
 	local vector top;
 
 	self.nextthink = time + 0.05;
+	if (self.jbm_act_t && time >= self.jbm_act_t)
+	{
+		self.jbm_act_t = 0;
+		JBM_Snd (self, "johnbomb/activate.wav", 1, ATTN_NORM * 0.6, 1);
+	}
 	if (time >= self.attack_finished)
 	{
 		JBM_Detonate ();
@@ -2078,18 +2087,18 @@ void() JBM_Detonate =
 
 // ---------------------------------------------------------------- the player: light, hold, throw
 
-// the "throw" sound: one of the user's three John Bird wind-downs, from the moment fire is pressed
-void() JBM_ThrowSound =
+// the "throw" sound: one of the user's three John Bird wind-downs, tracking the thrown projectile
+void(entity b) JBM_ThrowSound =
 {
 	local float r;
 
 	r = floor (random () * 3);
 	if (r == 0)
-		JBM_Snd (self, "johnbomb/throw1.wav", 1, ATTN_NORM * 0.5, 1);
+		JBM_Snd (b, "johnbomb/throw1.wav", 1, ATTN_NORM * 0.5, 1);
 	else if (r == 1)
-		JBM_Snd (self, "johnbomb/throw2.wav", 1, ATTN_NORM * 0.5, 1);
+		JBM_Snd (b, "johnbomb/throw2.wav", 1, ATTN_NORM * 0.5, 1);
 	else
-		JBM_Snd (self, "johnbomb/throw3.wav", 1, ATTN_NORM * 0.5, 1);
+		JBM_Snd (b, "johnbomb/throw3.wav", 1, ATTN_NORM * 0.5, 1);
 };
 
 void() JBM_Press =
@@ -2099,7 +2108,6 @@ void() JBM_Press =
 		return;
 	self.jbm_state = 1;
 	self.jbm_ign_t = time;
-	JBM_ThrowSound ();
 	self.jbm_lit_t = 0;
 	self.jbm_want_throw = FALSE;
 	self.jbm_launched = FALSE;

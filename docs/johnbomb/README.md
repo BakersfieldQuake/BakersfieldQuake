@@ -11,16 +11,16 @@ wick on top. Grabbing it puts it in your hand (fun-gun slot 9, impulse 69, the o
 
 ## The sequence (johnbomb.qc)
 
-Pickup plays one of 14 random remix noises (`pickup0..13`).
+Pickup is silent.
 
-1. **Lighting.** Fire pressed: left hand sweeps in with the hairspray can, plus one of three John Bird wind-downs
-   (`throw1..3`). Lighter click, match strike, then `activate.wav` once the wind-down is done. Fuse `JBM_FUSE` 5.4 s.
+1. **Lighting.** Fire pressed: left hand sweeps in with the hairspray can. Lighter click, match strike, and fuse
+   hiss (`fuse.wav`). Fuse `JBM_FUSE` 5.4 s.
 2. **Thrown.** Crisp grenade-style throw arc (`JBM_SPEED` 720, `JBM_UP` 200, `bouncefactor` 0.58) with smooth empty-hand
-   follow-through, roaring and crackling (`fire.wav`), flame eating down the wick (`jbm_lit.spr32`). Every bounce
-   plays `weapons/bounce.wav`; hard ones add `clunk.wav` and a jolt. `swell.wav` before the blast; last 0.95 s it
-   rises and spins.
+   follow-through; throw voice (`throw1..3`), `activate.wav`, roaring (`fire.wav`), and flame eating down the wick
+   (`jbm_lit.spr32`) all track the thrown projectile. Every bounce plays `weapons/bounce.wav`; hard ones add
+   `clunk.wav` and a jolt. `swell.wav` before the blast; last 0.95 s it rises and spins.
 3. **Blast + phase 1 (`JBM_P1` 6 s).** One of four blast sounds. 48 cans (CCC ricochet code, every third spirals),
-   10 floating Win98 BABES FOLDERs (`zz_babesfolder.pk3`) snapping open/closed, a hairspray cloud (`JBM_CLOUD_R`),
+   4 floating Win98 BABES FOLDERs (`zz_babesfolder.pk3`) snapping open/closed, a hairspray cloud (`JBM_CLOUD_R`),
    six Paycheck Riders on two circles, mini earthquake, John's voice lines. At `JBM_FLOAT_AT` 3.6 s the head lifts
    off, says "floating" and **stays up**.
 4. **Wave (`JBM_P2` 12 s).** The water tornado grabs people (aim and fire stay yours, 1 damage per 0.5 s). Riders
