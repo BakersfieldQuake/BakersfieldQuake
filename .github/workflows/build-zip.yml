@@ -1373,6 +1373,8 @@ jobs:
                                           "sound/robhead/rd_chatter_paul.wav", "sound/robhead/rd_buh.wav",
                                           "sound/robhead/rd_chicken.wav", "sound/robhead/rd_fart.wav",
                                           "sound/robhead/rd_missed.wav", "sound/eric_cannon/canislupusfantasy1.wav",
+                                          "sound/robhead/rd_remix_heh.wav", "sound/robhead/rd_remix_hello.wav",
+                                          "sound/robhead/rd_remix_win97.wav",
                                           "sound/wcannon/wc_lrun13.wav", "sound/megaman/boom28.wav",
                                           "sound/funny/fart2.wav", "sound/dookie/dk_dotdot.wav")),
           ):

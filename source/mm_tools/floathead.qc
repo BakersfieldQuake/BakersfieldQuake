@@ -139,6 +139,9 @@ void() FloatHead_Precache =
 	precache_sound ("robhead/rd_grenade.wav");
 	precache_sound ("robhead/rd_chatter_rob.wav");
 	precache_sound ("robhead/rd_chatter_paul.wav");
+	precache_sound ("robhead/rd_remix_heh.wav");
+	precache_sound ("robhead/rd_remix_hello.wav");
+	precache_sound ("robhead/rd_remix_win97.wav");
 	precache_sound ("robhead/rd_buh.wav");
 	precache_sound ("robhead/rd_chicken.wav");
 	precache_sound ("robhead/rd_fart.wav");
@@ -606,11 +609,20 @@ void() FD_HeadThink =
 	if (!self.fd_charging && time >= self.fd_chatter_t)
 	{
 		self.fd_chatter_t = time + 6.5 + random () * 4.5;
-		self.fd_chatter_idx = 1 - self.fd_chatter_idx;
-		if (self.fd_chatter_idx)
+		// in turn: spoken lines with the beat remixes between them
+		self.fd_chatter_idx = self.fd_chatter_idx + 1;
+		if (self.fd_chatter_idx >= 5)
+			self.fd_chatter_idx = 0;
+		if (self.fd_chatter_idx == 0)
 			sound (self, CHAN_VOICE, "robhead/rd_chatter_rob.wav", 0.85, ATTN_NORM);
-		else
+		else if (self.fd_chatter_idx == 1)
+			sound (self, CHAN_VOICE, "robhead/rd_remix_heh.wav", 0.85, ATTN_NORM);
+		else if (self.fd_chatter_idx == 2)
 			sound (self, CHAN_VOICE, "robhead/rd_chatter_paul.wav", 0.85, ATTN_NORM);
+		else if (self.fd_chatter_idx == 3)
+			sound (self, CHAN_VOICE, "robhead/rd_remix_hello.wav", 0.85, ATTN_NORM);
+		else
+			sound (self, CHAN_VOICE, "robhead/rd_remix_win97.wav", 0.85, ATTN_NORM);
 	}
 	self.nextthink = time + 0.1;
 };
@@ -1002,7 +1014,7 @@ void() FD_Launch =
 	h.fd_song_n = 0;
 	h.fd_hum = time;
 	h.fd_chatter_t = time + 2.5 + random () * 2.5;
-	h.fd_chatter_idx = (random () < 0.5);
+	h.fd_chatter_idx = floor (random () * 5);
 	h.traileffectnum = particleeffectnum ("fd_trail");
 	h.think = FD_HeadThink;
 	h.nextthink = time + 0.1;

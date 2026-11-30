@@ -39,6 +39,10 @@ ACTIVE_SPECS = [
     ("chicken.wav", "robhead/rd_chicken.wav", None, 0.25, 0.94, True),
     ("fart.wav", "robhead/rd_fart.wav", None, 0.25, 0.94, True),
     ("awimist.wav", "robhead/rd_missed.wav", None, 0.34, 0.96, True),  # extra loud per user request
+    # Rob Drone mid-flight beat remixes (from the sibling "funny remixes" folder)
+    ("../funny remixes/heh-heh-heh__beat-remix.wav", "robhead/rd_remix_heh.wav", None, 0.23, 0.92, True),
+    ("../funny remixes/hello-i-am-good__beat-remix.wav", "robhead/rd_remix_hello.wav", None, 0.23, 0.92, True),
+    ("../funny remixes/i-m-using-windows-97-2__beat-remix.wav", "robhead/rd_remix_win97.wav", None, 0.23, 0.92, True),
     # Eric Cannon ("Canis Cannon")
     ("CanisLupusFantasy.wav", "eric_cannon/canislupusfantasy1.wav", None, 0.17, 0.55, True),
     # Woo Cannon: compact first + second burst (~2.5s) from 6.5s clip

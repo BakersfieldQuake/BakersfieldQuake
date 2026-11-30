@@ -428,3 +428,10 @@
 - Checked: progs.dat and csprogs.dat compile (the only new warnings are the same SendEntity casts `dn3_fx.qc`
   gives); the pk3 builds byte-identical twice; each sound's pitch falls as it passes. Not yet heard in game: this
   machine has no engine or base package.
+
+## 2026-11-30 — Rob Drone beat remixes in flight
+
+- While flying Rob Dob, three beat remixes ("heh heh heh", "hello I am good", "I'm using Windows 97") now take turns
+  with the Rob / Paul spoken lines: one clip every 6.5-11 s, same voice channel, so a dash quip or pain sound still
+  cuts it off. The Pocket Calculator song keeps playing underneath.
+- Clips are `sound/robhead/rd_remix_*.wav` in `zz_selected_sounds.pk3`, made with `prepare_assets.py` settings.
