@@ -1233,6 +1233,11 @@ void() BotAI =
 		{
 			self.target1 = world;
 		}
+		if (self.para_on)
+		{
+			Para_BotSteer();
+			return;
+		}
 		if ((self.veh_van != world) || (self.mmt_tank != world))
 		{
 			if (BM_BotDriveVehicle())

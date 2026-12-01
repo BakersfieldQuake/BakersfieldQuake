@@ -1261,6 +1261,7 @@ void() Veh_ExplodeNow =
 			remove (self.veh_driverent);
 		self.veh_driverent = world;
 	}
+	Para_KartDetach (self, FALSE);
 
 	// Clean up child collision clips if this vehicle had a walk-in interior
 	local entity clp, nxt_clp;
@@ -1651,6 +1652,7 @@ void(entity v) Veh_RemoveSpawnKart =
 	if (v.veh_driverent != world && !bm_wasfreed (v.veh_driverent))
 		remove (v.veh_driverent);
 	v.veh_driverent = world;
+	Para_KartDetach (v, FALSE);
 	remove (v);
 };
 

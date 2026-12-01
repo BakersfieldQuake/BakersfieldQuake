@@ -6612,6 +6612,10 @@ void() W_WeaponFrame =
 	{
 		return;	// driving the Mega Man Tank (mm_tank.qc)
 	}
+	if (Para_Frame())
+	{
+		return;	// parachuting / skydiving (parachute.qc)
+	}
 	TW_Frame();
 	// Quake 1.5's z_coopconfig toggle (exec q15_config[_coop].cfg + "restart" to the first player who thinks) is gone:
 	// a non-deathmatch map flipped it to 0, so the next DM map restarted under a LAN host. Our configs pin z_coopconfig 1.

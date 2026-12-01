@@ -87,7 +87,7 @@ float() BM_WheelAllowed =
 {
 	if (self.bm_obs || self.health <= 0 || self.deadflag || intermission_running)
 		return FALSE;
-	if (FD_Flying (self) || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self))
+	if (FD_Flying (self) || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self) || Para_Active (self))
 		return FALSE;
 	if (EricCannon_Active (self) || MMTank_Driving (self))
 		return FALSE;

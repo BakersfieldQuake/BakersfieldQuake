@@ -84,7 +84,7 @@ void() M4_VwepThink =
 	local entity p;
 
 	p = self.owner;
-	if (!p || p.health <= 0 || p.weapon != IT_FUNGUN || p.fg_sel != FG_M4 || (p.items & IT_INVISIBILITY) || Veh_Driving (p) || p.veh_ride != world || JohnBird_Flying (p) || RocketRider_Flying (p) || MMTank_Driving (p) || EricCannon_Active (p) || FD_Flying (p))
+	if (!p || p.health <= 0 || p.weapon != IT_FUNGUN || p.fg_sel != FG_M4 || (p.items & IT_INVISIBILITY) || Veh_Driving (p) || p.veh_ride != world || JohnBird_Flying (p) || RocketRider_Flying (p) || MMTank_Driving (p) || EricCannon_Active (p) || FD_Flying (p) || Para_Active (p))
 	{
 		if (p && p.m4_vwep == self)
 			p.m4_vwep = world;
@@ -101,7 +101,7 @@ void() M4_UpdateVwep =
 
 	if (!m4_pmodel_ok)
 		return;
-	show = (self.weapon == IT_FUNGUN && self.fg_sel == FG_M4 && self.health > 0 && !(self.items & IT_INVISIBILITY) && self.model == "progs/player_torso.mdl" && !Veh_Driving (self) && self.veh_ride == world && !JohnBird_Flying (self) && !RocketRider_Flying (self) && !MMTank_Driving (self) && !EricCannon_Active (self) && !FD_Flying (self));
+	show = (self.weapon == IT_FUNGUN && self.fg_sel == FG_M4 && self.health > 0 && !(self.items & IT_INVISIBILITY) && self.model == "progs/player_torso.mdl" && !Veh_Driving (self) && self.veh_ride == world && !JohnBird_Flying (self) && !RocketRider_Flying (self) && !MMTank_Driving (self) && !EricCannon_Active (self) && !FD_Flying (self) && !Para_Active (self));
 	if (!show)
 	{
 		if (self.m4_vwep)

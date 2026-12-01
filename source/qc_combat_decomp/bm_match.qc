@@ -78,6 +78,7 @@ void() BM_Precache =
 	JohnBird_Precache ();
 	RocketRider_Precache ();
 	KC_Precache ();
+	Para_Precache ();
 	precache_sound ("items/r_item1.wav");	// skeet reward sound (proj_collide.qc); maps without health items never precached it
 	// spawn karts (client.qc Spawn_CheckKart) and per-map DM karts (GK_MapSpawn) precache the two lightest kart kinds
 	if (autocvar_bm_kartspawn > 0 || autocvar_bm_kartmode > 0 || deathmatch)
@@ -1437,7 +1438,7 @@ void() BM_TestImpulses =
 // the client's own movement guess is wrong by a whole ping and each correction snaps you back (bm_nopredict 0 puts it back)
 void() BM_PredictFrame =
 {
-	if (autocvar_bm_nopredict && (self.jp_on || self.veh_ride != world || self.mmt_tank != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || time < self.gk_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
+	if (autocvar_bm_nopredict && (self.para_on || self.jp_on || self.veh_ride != world || self.mmt_tank != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || time < self.gk_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
 		self.disableclientprediction = 1;
 	else
 		self.disableclientprediction = 0;
@@ -1453,6 +1454,7 @@ void(entity p) BM_ClientGone =
 	Cyrax_ClientGone (p);
 	JBM_ClientGone (p);
 	FD_Reset (p);
+	Para_Reset (p);
 	// a burning van or tank credited its kill to whoever got this slot next (audit 2026-11-26)
 	e = nextent (world);
 	while (e)

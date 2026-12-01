@@ -1480,8 +1480,8 @@ void(entity p, entity v, float dt) GK_DriveCamera =
 	}
 	else
 	{
-		cdist = 136;
-		cup = 48;
+		cdist = v.gk_para_on ? 235 : 136;
+		cup = v.gk_para_on ? 64 : 48;
 		spd_frac = bound (0, spd / GK_TOP_CRUISE, 1);
 		want_dist = cdist + 30 * spd_frac;
 		if (boosted)
@@ -1692,8 +1692,22 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 			v.gk_nitro = min (100, v.gk_nitro + 22 * dt);
 	}
 
+	if (v.gk_para_on)
+	{
+		local float crouch_now, crouch_edge;
+
+		crouch_now = (p.movement_z < -50);
+		crouch_edge = (crouch_now && !p.para_crouch_prev);
+		p.para_crouch_prev = crouch_now;
+		if (v.gk_boosting)
+			GK_BoostExhaust (v);
+		if (Para_KartDriveStep (p, v, dt, thr, brk, steer_in, spc_edge, crouch_edge, (v.gk_boosting || time < v.gk_boost_t)))
+			return TRUE;
+		spc_edge = FALSE;
+	}
+
 	// ---- SPACE (+button2): Hop & Mario Kart 3-Tier Drift
-	if (started && spc_edge && !v.veh_air)
+	if (started && spc_edge && !v.veh_air && time >= v.gk_para_hop_guard)
 	{
 		v.veh_air = TRUE;
 		v.veh_vz = 235;
