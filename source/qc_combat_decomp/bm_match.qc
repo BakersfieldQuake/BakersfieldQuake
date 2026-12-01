@@ -1350,7 +1350,7 @@ void() BM_TestImpulses =
 // the client's own movement guess is wrong by a whole ping and each correction snaps you back (bm_nopredict 0 puts it back)
 void() BM_PredictFrame =
 {
-	if (autocvar_bm_nopredict && (self.jp_on || self.veh_ride != world || self.mmt_tank != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
+	if (autocvar_bm_nopredict && (self.jp_on || self.veh_ride != world || self.mmt_tank != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || time < self.gk_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
 		self.disableclientprediction = 1;
 	else
 		self.disableclientprediction = 0;

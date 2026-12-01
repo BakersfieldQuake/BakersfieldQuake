@@ -148,6 +148,12 @@ float	veh_fx_fire, veh_fx_smoke, veh_fx_explode, veh_fx_explode_sec, veh_fx_wrec
 .float	gk_lock_scan_t;		// kart: next search for a new lock target (a trace per player in range; 10 a second is plenty)
 .entity	gk_lock_ent;		// kart: the player the rocket crosshair is locked on (heat seeker, gokart.qc)
 .entity	gk_seek;			// on fired kart rocket: the player it follows
+.float	gk_combo_n;			// kart: consecutive ram hits within combo window
+.float	gk_combo_t;			// kart: combo window expiry time
+.float	gk_launch_until;	// victim: ballistic kart-throw window (disables prediction / bot jetpack cancel)
+.entity	gk_thrown_by;		// victim: kart driver credited for wall-slam / crater kills
+.float	gk_throw_slam_t;	// victim: wall-slam / hard-landing check window
+.entity	gk_ram_next;		// scratch list node for GK_CheckOverlapRam
 float	gokart_spawn_cycle;	// cycles 1..6 for misc_gokart / impulse 136/138
 // ... on the player:
 .entity	veh_van;			// the vehicle he is driving (world = on foot)
@@ -221,6 +227,9 @@ float(entity p, entity v, float dt) GK_DriveFrame;
 void(entity p, entity v, float dt) GK_DriveCamera;
 float(entity v, entity driver) GK_CheckPads;
 void(entity v) GK_ThinkAnim;
+float(entity v, entity hit, float spd) GK_RamLiving;
+float(entity e) GK_IsLivingTarget;
+void() GK_ThrownStep;
 void() GK_SpawnAndEnter;
 void() GK_SpawnAll6;
 void() GK_SpawnNext;
