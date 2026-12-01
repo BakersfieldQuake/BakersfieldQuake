@@ -6,12 +6,19 @@
 SKY-PARACHUTE SPAWN SYSTEM (parachute.qc)
 
 Spawns players & bots high in the sky over Bakersfield Downtown holding a
-ram-air parachute (on foot or inside a Go-Kart) in 3rd-person view, with
-Fortnite-style cut/skydive/re-deploy controls and seamless touchdown.
+ram-air parachute (on foot, inside a Go-Kart, LAN Van, or Mega Man Tank)
+in 3rd-person view, with Fortnite-style cut/skydive/re-deploy controls,
+strafe carve speed buildup, and seamless touchdown.
 ================
 */
 
 float	para_pick_yaw;
+float	para_out_state;
+float	para_out_open_t;
+float	para_out_wind_t;
+float	para_out_pitch;
+float	para_out_roll;
+vector	para_out_wish;
 
 void() Para_Precache =
 {
@@ -24,12 +31,16 @@ void() Para_Precache =
 	precache_model ("progs/para_ranger.md3");
 	precache_model ("progs/spike.mdl");
 
-	// Reuse already-precached sounds (0 extra sound precache slots on bakersfielddowntown)
-	precache_sound ("jetpack/swoosh.wav");
-	precache_sound ("john_bird/swoop.wav");
-	precache_sound ("eric_cannon/sky_wind.wav");
-	precache_sound ("ambience/windfly.wav");
+	precache_sound ("parachute/open.wav");
+	precache_sound ("parachute/cut.wav");
+	precache_sound ("parachute/wind.wav");
 	precache_sound ("misc/null.wav");
+
+	if (Para_IsDowntown ())
+	{
+		Veh_PrecacheKind (VEH_VAN);
+		MMTank_Precache ();
+	}
 
 	para_fx_smoke = particleeffectnum ("veh_smoke");
 };
@@ -65,7 +76,7 @@ float(float a) Para_NormYaw =
 	return a;
 };
 
-// Shared canopy animation frame picker for both on-foot & Go-Kart parachutes
+// Shared canopy animation frame picker for on-foot & all vehicle parachutes
 float(float state, float open_t, float flaring) Para_CanopyFrame =
 {
 	local float elapsed;
@@ -106,17 +117,33 @@ vector(entity p, entity ground_spot) Para_CombatTarget =
 	return '-5800 -600 100';
 };
 
-// Verify (x, y, z) has open headroom for the canopy and >= 1,000u of clear sky drop below
-float(vector org, float is_kart) Para_SkySpotValid =
+// Verify (x, y, z) has open headroom for the canopy and >= 1,300u of clear sky drop below
+// size_mode: 0 = foot, 1 = kart, 2 = van / mega tank
+float(vector org, float size_mode) Para_SkySpotValid =
 {
 	local vector mins, maxs, up_end, dn_end;
 	local float top_need;
 
 	if (pointcontents (org) != CONTENT_EMPTY)
 		return FALSE;
-	mins = is_kart ? '-34 -34 -20' : '-20 -20 -26';
-	maxs = is_kart ? '34 34 182' : '20 20 138';
-	top_need = is_kart ? 185 : 142;
+	if (size_mode >= 2)
+	{
+		mins = '-96 -96 -14';
+		maxs = '96 96 240';
+		top_need = 250;
+	}
+	else if (size_mode == 1)
+	{
+		mins = '-34 -34 -20';
+		maxs = '34 34 182';
+		top_need = 185;
+	}
+	else
+	{
+		mins = '-20 -20 -26';
+		maxs = '20 20 138';
+		top_need = 142;
+	}
 
 	tracebox (org, mins, maxs, org, TRUE, world);
 	if (trace_startsolid || trace_allsolid)
@@ -127,16 +154,16 @@ float(vector org, float is_kart) Para_SkySpotValid =
 	if (trace_startsolid || trace_fraction < 1)
 		return FALSE;
 
-	dn_end = org - '0 0 1200';
-	tracebox (org, '-28 -28 -24', '28 28 32', dn_end, TRUE, world);
-	if (trace_startsolid || trace_fraction < 0.78)
+	dn_end = org - '0 0 1800';
+	tracebox (org, '-32 -32 -24', '32 32 32', dn_end, TRUE, world);
+	if (trace_startsolid || trace_fraction < 0.72)
 		return FALSE;
 
 	return TRUE;
 };
 
 // Pick a high sky origin offset around the active combat area, facing toward the fight
-vector(entity p, entity ground_spot, float is_kart) Para_PickSkyOrigin =
+vector(entity p, entity ground_spot, float size_mode) Para_PickSkyOrigin =
 {
 	local vector tgt, cand, dir;
 	local float i, ang, dist, z;
@@ -146,14 +173,14 @@ vector(entity p, entity ground_spot, float is_kart) Para_PickSkyOrigin =
 	while (i < 18)
 	{
 		ang = random () * 360;
-		dist = 650 + random () * 700;
+		dist = 750 + random () * 700;
 		makevectors ('0 1 0' * ang);
 		cand = tgt + v_forward * dist;
-		cand_x = bound (-12600, cand_x, -1200);
-		cand_y = bound (-5600, cand_y, 3800);
-		z = 1780 + random () * 340;
+		cand_x = bound (-12400, cand_x, -1400);
+		cand_y = bound (-5400, cand_y, 3600);
+		z = 2660 + random () * 300;
 		cand_z = z;
-		if (Para_SkySpotValid (cand, is_kart))
+		if (Para_SkySpotValid (cand, size_mode))
 		{
 			dir = tgt - cand;
 			dir_z = 0;
@@ -166,19 +193,24 @@ vector(entity p, entity ground_spot, float is_kart) Para_PickSkyOrigin =
 	if (ground_spot != world)
 	{
 		cand = ground_spot.origin;
-		cand_z = 1850;
-		if (Para_SkySpotValid (cand, is_kart))
+		z = 2740;
+		while (z >= 2050)
 		{
-			dir = tgt - cand;
-			dir_z = 0;
-			para_pick_yaw = (vlen (dir) > 16) ? Para_NormYaw (vectoyaw (dir)) : ground_spot.angles_y;
-			return cand;
+			cand_z = z;
+			if (Para_SkySpotValid (cand, size_mode))
+			{
+				dir = tgt - cand;
+				dir_z = 0;
+				para_pick_yaw = (vlen (dir) > 16) ? Para_NormYaw (vectoyaw (dir)) : ground_spot.angles_y;
+				return cand;
+			}
+			z = z - 345;
 		}
 		para_pick_yaw = ground_spot.angles_y;
 		return ground_spot.origin + '0 0 1';
 	}
 	para_pick_yaw = 0;
-	return '-5800 -600 1850';
+	return '-5800 -600 2740';
 };
 
 void() Para_EntityWatchdog =
@@ -193,7 +225,15 @@ void() Para_EntityWatchdog =
 	}
 	if (self.classname == "para_kart_chute")
 	{
-		if (own.classname != "misc_gokart" || !own.gk_para_on)
+		if ((own.classname != "misc_gokart" && own.classname != "misc_vehicle") || !own.gk_para_on)
+		{
+			remove (self);
+			return;
+		}
+	}
+	else if (self.classname == "para_tank_chute")
+	{
+		if (own.classname != "misc_mm_tank" || !own.mmt_para_on)
 		{
 			remove (self);
 			return;
@@ -205,6 +245,26 @@ void() Para_EntityWatchdog =
 		return;
 	}
 	self.nextthink = time + 0.15;
+};
+
+entity(entity own, string cls, string mdl, float sc, vector org, vector ang) Para_SpawnModelEnt =
+{
+	local entity e;
+
+	e = spawn ();
+	e.classname = cls;
+	e.owner = own;
+	e.movetype = MOVETYPE_NONE;
+	e.solid = SOLID_NOT;
+	e.takedamage = DAMAGE_NO;
+	e.scale = sc;
+	setmodel (e, mdl);
+	setsize (e, '0 0 0', '0 0 0');
+	setorigin (e, org);
+	e.angles = ang;
+	e.think = Para_EntityWatchdog;
+	e.nextthink = time + 0.15;
+	return e;
 };
 
 void(entity p) Para_ClearEntities =
@@ -258,6 +318,7 @@ void(entity p) Para_Reset =
 	p.para_pitch = 0;
 	p.para_wind_t = 0;
 	p.para_hint_t = 0;
+	p.para_carve_spd = 0;
 	if (was_on)
 	{
 		Para_RestoreView (p);
@@ -334,7 +395,7 @@ void(entity p) Para_SyncVisuals =
 
 float(entity p, vector sky_org, float yaw, vector vel0) Para_StartFootDrop =
 {
-	local entity b, ch, cam;
+	local entity cam;
 	local vector ang;
 
 	Para_Reset (p);
@@ -361,68 +422,34 @@ float(entity p, vector sky_org, float yaw, vector vel0) Para_StartFootDrop =
 	p.para_yaw = Para_NormYaw (yaw);
 	p.para_bank = 0;
 	p.para_pitch = 0;
-	p.para_cam_dist = 164;
+	p.para_cam_dist = 204;
 	p.para_wind_t = 0;
 	p.para_hint_t = 0;
+	p.para_carve_spd = 0;
 	p.para_bot_tgt = Para_CombatTarget (p, world);
 
 	ang = '0 0 0';
-	ang_x = 18;		// slight downward gaze toward Downtown below
+	ang_x = 18;
 	ang_y = p.para_yaw;
 	p.angles = ang;
 	p.v_angle = ang;
 	p.fixangle = TRUE;
 
-	b = spawn ();
-	b.classname = "para_body";
-	b.owner = p;
-	b.movetype = MOVETYPE_NONE;
-	b.solid = SOLID_NOT;
-	b.takedamage = DAMAGE_NO;
-	setmodel (b, "progs/para_ranger.md3");
-	setsize (b, '0 0 0', '0 0 0');
-	setorigin (b, p.origin);
-	b.angles = '0 1 0' * p.para_yaw;
-	b.think = Para_EntityWatchdog;
-	b.nextthink = time + 0.15;
-	p.para_body = b;
-
-	ch = spawn ();
-	ch.classname = "para_chute";
-	ch.owner = p;
-	ch.movetype = MOVETYPE_NONE;
-	ch.solid = SOLID_NOT;
-	ch.takedamage = DAMAGE_NO;
-	setmodel (ch, "progs/parachute.md3");
-	setsize (ch, '0 0 0', '0 0 0');
-	setorigin (ch, p.origin);
-	ch.angles = '0 1 0' * p.para_yaw;
-	ch.think = Para_EntityWatchdog;
-	ch.nextthink = time + 0.15;
-	p.para_chute = ch;
+	p.para_body = Para_SpawnModelEnt (p, "para_body", "progs/para_ranger.md3", 1.0, p.origin, '0 1 0' * p.para_yaw);
+	p.para_chute = Para_SpawnModelEnt (p, "para_chute", "progs/parachute.md3", 1.0, p.origin, '0 1 0' * p.para_yaw);
 
 	if (clienttype (p) == FD_CLIENTTYPE_REAL)
 	{
-		cam = spawn ();
-		cam.classname = "para_cam";
-		cam.owner = p;
-		cam.movetype = MOVETYPE_NONE;
-		cam.solid = SOLID_NOT;
+		cam = Para_SpawnModelEnt (p, "para_cam", "progs/spike.mdl", 0.01, p.origin + '0 0 44', ang);
 		cam.alpha = 0.01;
-		cam.scale = 0.01;
-		setmodel (cam, "progs/spike.mdl");
-		setsize (cam, '0 0 0', '0 0 0');
-		setorigin (cam, p.origin + '0 0 36');
-		cam.think = Para_EntityWatchdog;
-		cam.nextthink = time + 0.15;
 		p.para_cam = cam;
 		p.clientcamera = cam;
 		msg_entity = p;
 		WriteByte (MSG_ONE, 5);		// svc_setview
 		WriteEntity (MSG_ONE, cam);
 
-		sound7 (p, CHAN_VOICE, "jetpack/swoosh.wav", 0.9, ATTN_NORM, 125);
-		centerprint (p, "PARACHUTE DROP\nWASD+Mouse: Glide   SPACE: Cut / Re-deploy");
+		sound7 (p, CHAN_VOICE, "parachute/open.wav", 0.95, ATTN_NORM, 100);
+		centerprint (p, "PARACHUTE DROP\nWASD+Mouse: Glide & Carve   SPACE: Cut / Re-deploy");
 		p.para_hint_t = time + 2.4;
 	}
 	Para_SyncVisuals (p);
@@ -436,6 +463,7 @@ void(entity p) Para_FootLand =
 	Para_ClearEntities (p);
 	p.para_on = FALSE;
 	p.para_state = PARA_NONE;
+	p.para_carve_spd = 0;
 	p.para_safe_t = time + 1.0;
 	p.jump_flag = 0;
 	p.movetype = MOVETYPE_WALK;
@@ -445,7 +473,7 @@ void(entity p) Para_FootLand =
 	p.attack_finished = time + 0.15;
 	Para_RestoreView (p);
 
-	sound7 (p, CHAN_VOICE, "jetpack/swoosh.wav", 0.55, ATTN_NORM, 92);
+	sound7 (p, CHAN_VOICE, "parachute/cut.wav", 0.72, ATTN_NORM, 94);
 	if (para_fx_smoke > 0)
 		pointparticles (para_fx_smoke, p.origin - '0 0 18', '0 0 35', 2);
 
@@ -463,7 +491,7 @@ void() Para_BotSteer =
 	local vector dir, tgt;
 	local float want_yaw, d;
 
-	if (!self.para_on && self.veh_van == world)
+	if (!self.para_on && self.veh_van == world && self.mmt_tank == world)
 		return;
 	tgt = Para_CombatTarget (self, world);
 	if (vlen (tgt - self.origin) < 120)
@@ -485,18 +513,14 @@ void() Para_BotSteer =
 };
 
 // Check ground proximity for auto-redeploy or landing
-float(entity p, float is_kart) Para_GroundDist =
+float(entity ent, vector mins, vector maxs) Para_GroundDistHull =
 {
-	local vector mins, maxs;
-
-	mins = is_kart ? '-24 -24 -16' : '-16 -16 -24';
-	maxs = is_kart ? '24 24 24' : '16 16 32';
-	tracebox (p.origin, mins, maxs, p.origin - '0 0 300', TRUE, p);
+	tracebox (ent.origin, mins, maxs, ent.origin - '0 0 320', TRUE, ent);
 	if (trace_startsolid)
 		return 0;
 	if (trace_fraction >= 1)
-		return 300;
-	return trace_fraction * 300;
+		return 320;
+	return trace_fraction * 320;
 };
 
 float() Para_Frame =
@@ -514,9 +538,7 @@ float() Para_Frame =
 		return FALSE;
 	}
 
-	dt = frametime;
-	if (dt < 0.001) dt = 0.001;
-	if (dt > 0.05) dt = 0.05;
+	dt = bound (0.001, frametime, 0.05);
 
 	if (self.ishuman != 1)
 		Para_BotSteer ();
@@ -530,7 +552,7 @@ float() Para_Frame =
 	self.jump_flag = 0;
 
 	// Check touchdown (after brief 0.20s spawn grace)
-	gdist = Para_GroundDist (self, FALSE);
+	gdist = Para_GroundDistHull (self, '-16 -16 -24', '16 16 32');
 	if (time > self.para_spawn_t + 0.20)
 	{
 		if ((self.flags & FL_ONGROUND) || self.waterlevel >= 2 || gdist <= 4)
@@ -553,15 +575,14 @@ float() Para_Frame =
 		if (self.para_state == PARA_GLIDE)
 		{
 			self.para_state = PARA_DIVE;
-			sound7 (self, PARA_CHUTE_CHAN, "jetpack/swoosh.wav", 0.85, ATTN_NORM, 80);
+			sound7 (self, CHAN_AUTO, "parachute/cut.wav", 0.92, ATTN_NORM, 102);
 		}
 		else if (gdist > 250)
 		{
 			self.para_state = PARA_GLIDE;
 			self.para_open_t = time;
 			self.velocity_z = max (self.velocity_z, -240);
-			sound7 (self, PARA_CHUTE_CHAN, "jetpack/swoosh.wav", 0.95, ATTN_NORM, 125);
-			sound7 (self, CHAN_AUTO, "john_bird/swoop.wav", 0.65, ATTN_NORM, 115);
+			sound7 (self, CHAN_AUTO, "parachute/open.wav", 0.95, ATTN_NORM, 104);
 		}
 	}
 
@@ -571,7 +592,7 @@ float() Para_Frame =
 		self.para_state = PARA_GLIDE;
 		self.para_open_t = time;
 		self.velocity_z = max (self.velocity_z, -240);
-		sound7 (self, PARA_CHUTE_CHAN, "jetpack/swoosh.wav", 0.95, ATTN_NORM, 125);
+		sound7 (self, CHAN_AUTO, "parachute/open.wav", 0.95, ATTN_NORM, 104);
 	}
 
 	// Wind loop sound + subtle HUD prompt
@@ -579,11 +600,11 @@ float() Para_Frame =
 	{
 		if (time >= self.para_wind_t)
 		{
-			self.para_wind_t = time + 1.35;
+			self.para_wind_t = time + 1.45;
 			if (self.para_state == PARA_DIVE)
-				sound7 (self, PARA_CHUTE_CHAN, "eric_cannon/sky_wind.wav", 0.65, ATTN_NORM, 112);
+				sound7 (self, PARA_CHUTE_CHAN, "parachute/wind.wav", 0.72, ATTN_NORM, 122 + min (20, self.para_carve_spd * 0.06));
 			else
-				sound7 (self, PARA_CHUTE_CHAN, "ambience/windfly.wav", 0.45, ATTN_NORM, 100);
+				sound7 (self, PARA_CHUTE_CHAN, "parachute/wind.wav", 0.52, ATTN_NORM, 96 + min (28, self.para_carve_spd * 0.08));
 		}
 		if (time >= self.para_hint_t)
 		{
@@ -591,45 +612,49 @@ float() Para_Frame =
 			if (self.para_state == PARA_DIVE)
 				centerprint (self, "SKYDIVING\nSPACE: Re-deploy Parachute");
 			else
-				centerprint (self, "PARACHUTING\nWASD+Mouse: Glide   SPACE: Skydive");
+				centerprint (self, "PARACHUTING\nWASD+Mouse: Glide & Carve   SPACE: Skydive");
 		}
 	}
 
-	// Flight steering
+	// Flight steering & strafe carve speed buildup
 	makevectors ('0 1 0' * self.v_angle_y);
 	flat_fwd = v_forward;
 	flat_rgt = v_right;
 	fwd_in = bound (-1, self.movement_x / 160, 1);
 	str_in = bound (-1, self.movement_y / 160, 1);
-	pitch_fac = bound (-1, self.v_angle_x / 45, 1);		// +1 looking down, -1 looking up
+	pitch_fac = bound (-1, self.v_angle_x / 45, 1);
+
+	if (fabs (str_in) > 0.15)
+		self.para_carve_spd = min (280, self.para_carve_spd + 300 * dt);
+	else
+		self.para_carve_spd = max (0, self.para_carve_spd - 150 * dt);
 
 	if (self.para_state == PARA_GLIDE)
 	{
 		if (fwd_in > 0.1)
-			target_spd = 430 + 130 * max (0, pitch_fac);
+			target_spd = 430 + 130 * max (0, pitch_fac) + self.para_carve_spd * 0.85;
 		else if (fwd_in < -0.1)
-			target_spd = 140;
+			target_spd = 140 + self.para_carve_spd * 0.45;
 		else
-			target_spd = 260 + 70 * max (0, pitch_fac);
+			target_spd = 260 + 70 * max (0, pitch_fac) + self.para_carve_spd * 0.80;
 
-		target_vz = -145 - 85 * max (0, pitch_fac);
+		target_vz = -140 - 80 * max (0, pitch_fac);
 		if (fwd_in < -0.1)
 			target_vz = -95;
 
-		wish_xy = flat_fwd * (fwd_in >= -0.1 ? target_spd : target_spd * 0.6) + flat_rgt * (str_in * 240);
+		wish_xy = flat_fwd * (fwd_in >= -0.1 ? target_spd : target_spd * 0.6) + flat_rgt * (str_in * (270 + self.para_carve_spd * 0.90));
 		if (fwd_in <= 0.1 && fwd_in >= -0.1 && fabs (str_in) < 0.1)
-			wish_xy = flat_fwd * 220;
+			wish_xy = flat_fwd * (220 + self.para_carve_spd * 0.70);
 
-		bank_tgt = -str_in * 22;
+		bank_tgt = str_in * 26;
 		pitch_tgt = (fwd_in < -0.1) ? 10 : (-8 * max (0, pitch_fac) - 4 * max (0, fwd_in));
 	}
 	else
 	{
-		// Fast belly-down skydive
-		target_spd = 440 + 100 * max (0, pitch_fac);
+		target_spd = 440 + 100 * max (0, pitch_fac) + self.para_carve_spd * 0.80;
 		target_vz = -660;
-		wish_xy = flat_fwd * (fwd_in * target_spd + ((fabs (fwd_in) < 0.1) ? 260 : 0)) + flat_rgt * (str_in * 280);
-		bank_tgt = -str_in * 26;
+		wish_xy = flat_fwd * (fwd_in * target_spd + ((fabs (fwd_in) < 0.1) ? (260 + self.para_carve_spd * 0.65) : 0)) + flat_rgt * (str_in * (300 + self.para_carve_spd * 0.85));
+		bank_tgt = str_in * 30;
 		pitch_tgt = 0;
 	}
 
@@ -654,18 +679,111 @@ float() Para_Frame =
 };
 
 // ================================================================
-// GO-KART + PARACHUTE SKY-DROP
+// SHARED VEHICLE PARACHUTE AIR GUIDANCE (Go-Kart, LAN Van, Mega Tank)
+// ================================================================
+
+string(float kind) Para_FunnyCallout =
+{
+	local float r;
+
+	r = floor (random () * 3);
+	if (kind == 2)
+	{
+		if (r == 0) return "AIRBORNE LAN VAN!!\nWHO GAVE THE DELIVERY VAN A PARACHUTE?!";
+		if (r == 1) return "EXPRESS BAKO DELIVERY!\n3,000 FT DROP TO DAGNY'S! (M1: Honk  H: Bail)";
+		return "FLYING LAN VAN!\nWASD: Carve   M1: Honk   SPACE: Cut   H: Bail";
+	}
+	if (kind == 3)
+	{
+		if (r == 0) return "TACTICAL TANK DROP!!\nPHYSICS HAS LEFT THE CHAT (M1: Fire  H: Bail)";
+		if (r == 1) return "10 TONS ON ONE PARACHUTE!\nPRAY FOR THE SUSPENSION LINES!";
+		return "ORBITAL MEGA MAN TANK!\nM1: Rain Chaos   SPACE: Cut   H: Bail";
+	}
+	if (r == 0) return "MARIO KART AIRLINES!\nWASD: Carve   SHIFT: Nitro   SPACE: Cut   H: Bail";
+	if (r == 1) return "ORBITAL GO-KART DROP!\nHIT SHIFT TO BECOME A METEOR";
+	return "RAINBOW ROAD IS BELOW YOU!\nWASD: Carve   SHIFT: Nitro   SPACE: Cut   H: Bail";
+};
+
+// Shared air-drop cut/re-deploy, wind, strafe carve speed, bank & velocity target
+void(entity p, entity ent, float yaw1, float thr, float brk, float steer_in, float spc_edge, float crouch_edge, float boost_spd, float gdist, float dt, float state_in, float open_in, float wind_in) Para_AirStepState =
+{
+	local float target_spd, target_vz;
+	local vector fwd;
+
+	para_out_state = state_in;
+	para_out_open_t = open_in;
+	para_out_wind_t = wind_in;
+
+	if (spc_edge || crouch_edge)
+	{
+		if (para_out_state == PARA_GLIDE)
+		{
+			para_out_state = PARA_DIVE;
+			sound7 (ent, CHAN_AUTO, "parachute/cut.wav", 0.92, ATTN_NORM, 98);
+		}
+		else if (gdist > 260)
+		{
+			para_out_state = PARA_GLIDE;
+			para_out_open_t = time;
+			sound7 (ent, CHAN_AUTO, "parachute/open.wav", 0.95, ATTN_NORM, 100);
+		}
+	}
+
+	if (para_out_state == PARA_DIVE && gdist <= 260)
+	{
+		para_out_state = PARA_GLIDE;
+		para_out_open_t = time;
+		sound7 (ent, CHAN_AUTO, "parachute/open.wav", 0.95, ATTN_NORM, 100);
+	}
+
+	if (fabs (steer_in) > 0.15)
+		p.para_carve_spd = min (280, p.para_carve_spd + 300 * dt);
+	else
+		p.para_carve_spd = max (0, p.para_carve_spd - 150 * dt);
+
+	if (clienttype (p) == FD_CLIENTTYPE_REAL && time >= para_out_wind_t)
+	{
+		para_out_wind_t = time + 1.45;
+		sound7 (ent, PARA_CHUTE_CHAN, "parachute/wind.wav", (para_out_state == PARA_DIVE) ? 0.75 : 0.56, ATTN_NORM, (para_out_state == PARA_DIVE ? 120 : 98) + min (26, p.para_carve_spd * 0.08));
+	}
+
+	fwd = Veh_Fwd (yaw1);
+	if (para_out_state == PARA_GLIDE)
+	{
+		target_spd = ((brk > 0.1) ? 180 : (360 + 240 * thr)) + p.para_carve_spd;
+		if (boost_spd > 0)
+			target_spd = boost_spd + p.para_carve_spd * 0.75;
+		target_vz = (brk > 0.1) ? -105 : (-150 - 50 * thr);
+		para_out_pitch = (brk > 0.1) ? 8 : (-6 * thr);
+		para_out_roll = steer_in * 22;
+	}
+	else
+	{
+		target_spd = ((boost_spd > 0) ? (boost_spd + 60) : (440 + 220 * thr)) + p.para_carve_spd;
+		target_vz = -680;
+		para_out_pitch = -20;
+		para_out_roll = steer_in * 28;
+	}
+
+	para_out_wish = fwd * target_spd + Veh_Lft (yaw1) * (-steer_in * (150 + p.para_carve_spd * 0.55));
+	para_out_wish_z = target_vz;
+};
+
+// ================================================================
+// GO-KART & LAN VAN SKY-DROP
 // ================================================================
 
 void(entity v) Para_KartSync =
 {
 	local float flaring;
+	local vector ofs;
 
 	if (!v.gk_para_on)
 		return;
 	if (v.gk_para_ent == world || bm_wasfreed (v.gk_para_ent))
 		return;
-	setorigin (v.gk_para_ent, v.origin);
+	ofs = (v.veh_kind == VEH_VAN) ? '0 0 56' : '0 0 0';
+	setorigin (v.gk_para_ent, v.origin + ofs);
 	v.gk_para_ent.angles = v.angles;
 	flaring = (v.gk_para_state == PARA_GLIDE && v.veh_driver != world && v.veh_driver.movement_x < -40);
 	v.gk_para_ent.frame = Para_CanopyFrame (v.gk_para_state, v.gk_para_open_t, flaring);
@@ -684,11 +802,15 @@ void(entity v, float land_fx) Para_KartDetach =
 		v.gk_para_on = FALSE;
 		v.gk_para_state = PARA_NONE;
 		v.gk_para_hop_guard = time + 0.25;
+		if (v.veh_driver != world)
+			v.veh_driver.para_carve_spd = 0;
 		if (land_fx)
 		{
-			sound7 (v, PARA_CHUTE_CHAN, "jetpack/swoosh.wav", 0.7, ATTN_NORM, 92);
+			sound7 (v, PARA_CHUTE_CHAN, "parachute/cut.wav", 0.78, ATTN_NORM, 94);
+			if (v.veh_kind == VEH_VAN)
+				sound7 (v, CHAN_BODY, "vehicles/tire_thud2.wav", 0.95, ATTN_NORM, 80);
 			if (para_fx_smoke > 0)
-				pointparticles (para_fx_smoke, v.origin + '0 0 36', '0 0 40', 3);
+				pointparticles (para_fx_smoke, v.origin + '0 0 36', '0 0 40', 4);
 		}
 	}
 };
@@ -699,10 +821,9 @@ void(entity p, entity v) Para_KartBailToChute =
 	local float yaw;
 
 	yaw = v.angles_y;
-	exit_org = v.origin + '0 0 38';
+	exit_org = v.origin + ((v.veh_kind == VEH_VAN) ? '0 0 112' : '0 0 38');
 	exit_vel = v.velocity * 0.75 + '0 0 110';
 
-	// Release driver from the kart cleanly without forcing ground exit spot checks
 	v.veh_driver = world;
 	v.veh_drive_mode = FALSE;
 	v.veh_coast_until = time + 3.0;
@@ -734,14 +855,18 @@ void(entity p, entity v) Para_KartBailToChute =
 	Para_StartFootDrop (p, exit_org, yaw, exit_vel);
 };
 
-// Returns TRUE while the kart is still airborne under parachute control; FALSE once landed & detached
+// Returns TRUE while the kart or van is still airborne under parachute control; FALSE once landed & detached
 float(entity p, entity v, float dt, float thr, float brk, float steer_in, float spc_edge, float crouch_edge, float is_boosted) Para_KartDriveStep =
 {
-	local float gdist, target_spd, target_vz, turn_deg, yaw1, pitch_tgt, roll_tgt;
-	local vector fwd, wish_xy, vel_xy, org1;
+	local float gdist, turn_deg, yaw1, is_van, boost_spd;
+	local vector hmin, hmax, wish_xy, vel_xy, org1;
 
 	if (!v.gk_para_on)
 		return FALSE;
+
+	is_van = (v.veh_kind == VEH_VAN);
+	hmin = is_van ? '-44 -44 0' : '-24 -24 -16';
+	hmax = is_van ? '44 44 86' : '24 24 24';
 
 	if (p.ishuman != 1)
 	{
@@ -753,91 +878,44 @@ float(entity p, entity v, float dt, float thr, float brk, float steer_in, float 
 		crouch_edge = FALSE;
 	}
 
-	gdist = Para_GroundDist (v, TRUE);
+	gdist = Para_GroundDistHull (v, hmin, hmax);
 	if (time > v.gk_para_spawn_t + 0.25)
 	{
-		tracebox (v.origin + '0 0 12', '-22 -22 -12', '22 22 24', v.origin - '0 0 6', TRUE, v);
+		tracebox (v.origin + '0 0 12', is_van ? '-42 -42 -12' : '-22 -22 -12', is_van ? '42 42 84' : '22 22 24', v.origin - '0 0 6', TRUE, v);
 		if (pointcontents (v.origin) == CONTENT_WATER || (!trace_startsolid && trace_fraction < 1))
 		{
 			Para_KartDetach (v, TRUE);
 			v.veh_vz = max (v.veh_vz, -120);
 			if (clienttype (p) == FD_CLIENTTYPE_REAL)
-				centerprint (p, "TOUCHDOWN! Go-Kart ready!");
+				centerprint (p, is_van ? "VAN LANDED! NO REFUNDS!" : "TOUCHDOWN! Go-Kart ready!");
 			return FALSE;
 		}
 	}
 
-	// SPACE or Crouch cuts/re-deploys the kart parachute
-	if (spc_edge || crouch_edge)
-	{
-		if (v.gk_para_state == PARA_GLIDE)
-		{
-			v.gk_para_state = PARA_DIVE;
-			sound7 (v, PARA_CHUTE_CHAN, "jetpack/swoosh.wav", 0.9, ATTN_NORM, 78);
-		}
-		else if (gdist > 260)
-		{
-			v.gk_para_state = PARA_GLIDE;
-			v.gk_para_open_t = time;
-			v.veh_vz = max (v.veh_vz, -260);
-			sound7 (v, PARA_CHUTE_CHAN, "jetpack/swoosh.wav", 0.95, ATTN_NORM, 122);
-		}
-	}
-
-	// Auto-redeploy safety ~260u above street/roof while diving
-	if (v.gk_para_state == PARA_DIVE && gdist <= 260)
-	{
-		v.gk_para_state = PARA_GLIDE;
-		v.gk_para_open_t = time;
-		v.veh_vz = max (v.veh_vz, -260);
-		sound7 (v, PARA_CHUTE_CHAN, "jetpack/swoosh.wav", 0.95, ATTN_NORM, 122);
-	}
-
-	// Wind audio & compact HUD hint
-	if (clienttype (p) == FD_CLIENTTYPE_REAL && time >= v.gk_para_wind_t)
-	{
-		v.gk_para_wind_t = time + 1.35;
-		sound7 (v, PARA_CHUTE_CHAN, (v.gk_para_state == PARA_DIVE) ? "eric_cannon/sky_wind.wav" : "ambience/windfly.wav", 0.55, ATTN_NORM, 104);
-		centerprint (p, (v.gk_para_state == PARA_DIVE)
-			? "SKY-KART DIVING\nSPACE: Re-deploy   H: Bail Out"
-			: "SKY-KART DROP\nWASD: Steer   SHIFT: Nitro   SPACE: Cut   H: Bail");
-	}
-
-	// Steering & bank
 	turn_deg = (v.gk_para_state == PARA_DIVE) ? 105 : 120;
 	yaw1 = Para_NormYaw (v.angles_y - steer_in * turn_deg * dt);
-	fwd = Veh_Fwd (yaw1);
+	boost_spd = is_boosted ? 960 : 0;
 
-	if (v.gk_para_state == PARA_GLIDE)
-	{
-		target_spd = (brk > 0.1) ? 180 : (360 + 240 * thr);
-		if (is_boosted)
-			target_spd = 960;
-		target_vz = (brk > 0.1) ? -105 : (-155 - 55 * thr);
-		pitch_tgt = (brk > 0.1) ? 8 : (-6 * thr);
-		roll_tgt = -steer_in * 18;
-	}
-	else
-	{
-		target_spd = is_boosted ? 1020 : (440 + 220 * thr);
-		target_vz = -680;
-		pitch_tgt = -20;
-		roll_tgt = -steer_in * 24;
-	}
+	Para_AirStepState (p, v, yaw1, thr, brk, steer_in, spc_edge, crouch_edge, boost_spd, gdist, dt, v.gk_para_state, v.gk_para_open_t, v.gk_para_wind_t);
+	if (para_out_state == PARA_GLIDE && v.gk_para_state == PARA_DIVE)
+		v.veh_vz = max (v.veh_vz, -260);
+	v.gk_para_state = para_out_state;
+	v.gk_para_open_t = para_out_open_t;
+	v.gk_para_wind_t = para_out_wind_t;
 
-	wish_xy = fwd * target_spd;
+	wish_xy = para_out_wish;
+	wish_xy_z = 0;
 	vel_xy = v.velocity;
 	vel_xy_z = 0;
 	vel_xy = vel_xy + (wish_xy - vel_xy) * min (1, dt * 4.2);
-	v.veh_vz = v.veh_vz + (target_vz - v.veh_vz) * min (1, dt * (v.gk_para_state == PARA_DIVE ? 4.2 : 6.0));
+	v.veh_vz = v.veh_vz + (para_out_wish_z - v.veh_vz) * min (1, dt * (v.gk_para_state == PARA_DIVE ? 4.2 : 6.0));
 	v.velocity_x = vel_xy_x;
 	v.velocity_y = vel_xy_y;
 	v.velocity_z = v.veh_vz;
 	v.gk_speed = vlen (vel_xy);
 
-	// Swept collision move so the sky-kart never clips inside skyscrapers
 	org1 = v.origin + v.velocity * dt;
-	tracebox (v.origin + '0 0 18', '-24 -24 -14', '24 24 24', org1 + '0 0 18', FALSE, v);
+	tracebox (v.origin + '0 0 18', is_van ? '-44 -44 -14' : '-24 -24 -14', is_van ? '44 44 86' : '24 24 24', org1 + '0 0 18', FALSE, v);
 	if (trace_startsolid || trace_fraction < 1)
 	{
 		org1 = trace_endpos - '0 0 18';
@@ -849,45 +927,49 @@ float(entity p, entity v, float dt, float thr, float brk, float steer_in, float 
 	}
 	setorigin (v, org1);
 	v.angles_y = yaw1;
-	v.angles_x = v.angles_x + (pitch_tgt - v.angles_x) * min (1, dt * 6.0);
-	v.angles_z = v.angles_z + (roll_tgt - v.angles_z) * min (1, dt * 7.0);
+	v.angles_x = v.angles_x + (para_out_pitch - v.angles_x) * min (1, dt * 6.0);
+	v.angles_z = v.angles_z + (para_out_roll - v.angles_z) * min (1, dt * 7.0);
 	v.veh_air = TRUE;
 
-	GK_ThinkAnim (v);
+	if (!is_van)
+		GK_ThinkAnim (v);
 	Para_KartSync (v);
 	Veh_DriveBounds (v);
 	setorigin (p, v.origin + '0 0 16');
 	p.velocity = '0 0 0';
-	GK_DriveCamera (p, v, dt);
-	if (p.ishuman == 1)
+	if (is_van)
+		Veh_DriveCamera (p, v, dt);
+	else
 	{
-		p.gk_st_speed = floor (v.gk_speed + 0.5);
-		p.gk_st_nitro = floor (bound (0, v.gk_nitro, 100) + 0.5);
-		p.gk_st_flags = 1 | 4 | (is_boosted ? 2 : 0);
+		GK_DriveCamera (p, v, dt);
+		if (p.ishuman == 1)
+		{
+			p.gk_st_speed = floor (v.gk_speed + 0.5);
+			p.gk_st_nitro = floor (bound (0, v.gk_nitro, 100) + 0.5);
+			p.gk_st_flags = 1 | 4 | (is_boosted ? 2 : 0);
+		}
 	}
 	return TRUE;
 };
 
-float(entity p, entity ground_spot) Para_StartKartDrop =
+float(entity p, entity ground_spot, float veh_kind) Para_StartVehDrop =
 {
-	local float k;
-	local vector sky_org;
-	local entity v, ch;
-
-	k = Spawn_KartKind ();
-	if (k < 0)
-		return FALSE;
+	local float is_van;
+	local vector sky_org, ch_ofs;
+	local entity v;
 
 	Para_Precache ();
-	sky_org = Para_PickSkyOrigin (p, ground_spot, TRUE);
-	v = Veh_SpawnDynamic (k, sky_org, para_pick_yaw);
+	is_van = (veh_kind == VEH_VAN);
+	sky_org = Para_PickSkyOrigin (p, ground_spot, is_van ? 2 : 1);
+	v = Veh_SpawnDynamic (veh_kind, sky_org, para_pick_yaw);
 	if (v == world)
 		return FALSE;
 	v.gk_spawned = TRUE;
 
 	Veh_Enter (p, v);
-	p.veh_camera = 1;			// force 3rd-person view so parachute + kart + downtown are visible
-	p.veh_cam_dist = 205;
+	p.veh_camera = 1;
+	p.veh_cam_dist = is_van ? 385 : 225;
+	p.para_carve_spd = 0;
 	v.gk_para_on = TRUE;
 	v.gk_para_state = PARA_GLIDE;
 	v.gk_para_open_t = time;
@@ -897,32 +979,256 @@ float(entity p, entity ground_spot) Para_StartKartDrop =
 	v.veh_vz = -110;
 	v.velocity = Veh_Fwd (para_pick_yaw) * 320 + '0 0 -110';
 
-	ch = spawn ();
-	ch.classname = "para_kart_chute";
-	ch.owner = v;
-	ch.movetype = MOVETYPE_NONE;
-	ch.solid = SOLID_NOT;
-	ch.takedamage = DAMAGE_NO;
-	setmodel (ch, "progs/parachute_kart.md3");
-	setsize (ch, '0 0 0', '0 0 0');
-	setorigin (ch, v.origin);
-	ch.angles = v.angles;
-	ch.think = Para_EntityWatchdog;
-	ch.nextthink = time + 0.15;
-	v.gk_para_ent = ch;
-
+	ch_ofs = is_van ? '0 0 56' : '0 0 0';
+	v.gk_para_ent = Para_SpawnModelEnt (v, "para_kart_chute", "progs/parachute_kart.md3", is_van ? 1.65 : 1.0, v.origin + ch_ofs, v.angles);
 	Para_KartSync (v);
-	GK_DriveCamera (p, v, 0.02);
-	sound7 (v, PARA_CHUTE_CHAN, "jetpack/swoosh.wav", 0.95, ATTN_NORM, 120);
+	if (is_van)
+	{
+		Veh_DriveCamera (p, v, 0.02);
+		v.veh_music_t = time + VD_MUSIC_LEN;
+		sound (v, VD_MUSIC_CH, "vehicles/lanvan.wav", 0.65, ATTN_NORM);
+	}
+	else
+		GK_DriveCamera (p, v, 0.02);
+
+	sound7 (v, PARA_CHUTE_CHAN, "parachute/open.wav", 0.95, ATTN_NORM, is_van ? 86 : 98);
 	if (clienttype (p) == FD_CLIENTTYPE_REAL)
-		centerprint (p, "SKY-KART DROP!\nWASD: Steer   SHIFT: Nitro   SPACE: Cut   H: Bail");
+		centerprint (p, Para_FunnyCallout (is_van ? 2 : 1));
 	return TRUE;
+};
+
+float(entity p, entity ground_spot) Para_StartKartDrop =
+{
+	local float k;
+
+	k = Spawn_KartKind ();
+	if (k < 0)
+		return FALSE;
+	return Para_StartVehDrop (p, ground_spot, k);
+};
+
+float(entity p, entity ground_spot) Para_StartVanDrop =
+{
+	return Para_StartVehDrop (p, ground_spot, VEH_VAN);
+};
+
+// ================================================================
+// MEGA MAN TANK SKY-DROP
+// ================================================================
+
+void(entity tank) Para_TankSync =
+{
+	local float flaring;
+
+	if (!tank.mmt_para_on)
+		return;
+	if (tank.mmt_para_ent == world || bm_wasfreed (tank.mmt_para_ent))
+		return;
+	setorigin (tank.mmt_para_ent, tank.origin + '0 0 58');
+	tank.mmt_para_ent.angles = tank.angles;
+	flaring = (tank.mmt_para_state == PARA_GLIDE && tank.mmt_driver != world && tank.mmt_driver.movement_x < -40);
+	tank.mmt_para_ent.frame = Para_CanopyFrame (tank.mmt_para_state, tank.mmt_para_open_t, flaring);
+};
+
+void(entity tank, float land_fx) Para_TankDetach =
+{
+	if (tank.mmt_para_ent != world)
+	{
+		if (!bm_wasfreed (tank.mmt_para_ent))
+			remove (tank.mmt_para_ent);
+		tank.mmt_para_ent = world;
+	}
+	if (tank.mmt_para_on)
+	{
+		tank.mmt_para_on = FALSE;
+		tank.mmt_para_state = PARA_NONE;
+		if (tank.mmt_driver != world)
+			tank.mmt_driver.para_carve_spd = 0;
+		if (land_fx)
+		{
+			sound7 (tank, PARA_CHUTE_CHAN, "parachute/cut.wav", 0.85, ATTN_NORM, 88);
+			sound7 (tank, CHAN_BODY, "vehicles/tire_thud2.wav", 1.0, ATTN_NORM, 72);
+			if (para_fx_smoke > 0)
+				pointparticles (para_fx_smoke, tank.origin + '0 0 36', '0 0 60', 6);
+		}
+	}
+};
+
+void(entity p, entity tank) Para_TankBailToChute =
+{
+	local vector exit_org, exit_vel;
+	local float yaw;
+
+	yaw = tank.angles_y;
+	exit_org = tank.origin + '0 0 138';
+	exit_vel = tank.velocity * 0.65 + '0 0 150';
+
+	if (tank.mmt_driver == p)
+		tank.mmt_driver = world;
+	tank.mmt_fwd_spd = tank.mmt_fwd_spd * 0.2;
+	tank.mmt_yawrate = 0;
+	sound (tank, CHAN_BODY, "misc/null.wav", 1, ATTN_NORM);
+	sound (tank, CHAN_ITEM, "misc/null.wav", 1, ATTN_NORM);
+	if (tank.mmt_cam != world)
+	{
+		remove (tank.mmt_cam);
+		tank.mmt_cam = world;
+	}
+	p.mmt_tank = world;
+	p.mmt_st_active = 0;
+
+	Para_TankDetach (tank, FALSE);
+	Para_StartFootDrop (p, exit_org, yaw, exit_vel);
+};
+
+float(entity p, entity tank, float dt, float thr, float steer_in, float spc_edge, float crouch_edge) Para_TankDriveStep =
+{
+	local float gdist, yaw1, brk;
+	local vector wish_xy, vel_xy, org1;
+
+	if (!tank.mmt_para_on)
+		return FALSE;
+
+	if (p.ishuman != 1)
+	{
+		Para_BotSteer ();
+		thr = bound (0, p.movement_x / 160, 1);
+		steer_in = bound (-1, Para_AngDelta (tank.angles_y, p.v_angle_y) / -45, 1);
+		spc_edge = FALSE;
+		crouch_edge = FALSE;
+	}
+
+	gdist = Para_GroundDistHull (tank, '-104 -104 0', '104 104 132');
+	if (time > tank.mmt_para_spawn_t + 0.25)
+	{
+		tracebox (tank.origin + '0 0 18', '-96 -96 -18', '96 96 130', tank.origin - '0 0 8', TRUE, tank);
+		if (pointcontents (tank.origin) == CONTENT_WATER || (!trace_startsolid && trace_fraction < 1))
+		{
+			Para_TankDetach (tank, TRUE);
+			tank.mmt_air = FALSE;
+			tank.mmt_vz = 0;
+			tank.angles_z = 0;
+			if (clienttype (p) == FD_CLIENTTYPE_REAL)
+				centerprint (p, "TANK TOUCHDOWN! CRUSH EVERYTHING!");
+			return FALSE;
+		}
+	}
+
+	brk = (thr < -0.1) ? (0 - thr) : 0;
+	thr = max (0, thr);
+	yaw1 = Para_NormYaw (tank.angles_y - steer_in * 96 * dt);
+
+	Para_AirStepState (p, tank, yaw1, thr, brk, steer_in, spc_edge, crouch_edge, 0, gdist, dt, tank.mmt_para_state, tank.mmt_para_open_t, tank.mmt_para_wind_t);
+	if (para_out_state == PARA_GLIDE && tank.mmt_para_state == PARA_DIVE)
+		tank.mmt_para_vz = max (tank.mmt_para_vz, -260);
+	tank.mmt_para_state = para_out_state;
+	tank.mmt_para_open_t = para_out_open_t;
+	tank.mmt_para_wind_t = para_out_wind_t;
+
+	wish_xy = para_out_wish;
+	wish_xy_z = 0;
+	vel_xy = tank.velocity;
+	vel_xy_z = 0;
+	vel_xy = vel_xy + (wish_xy - vel_xy) * min (1, dt * 3.6);
+	tank.mmt_para_vz = tank.mmt_para_vz + (para_out_wish_z - tank.mmt_para_vz) * min (1, dt * (tank.mmt_para_state == PARA_DIVE ? 4.2 : 5.5));
+	tank.velocity_x = vel_xy_x;
+	tank.velocity_y = vel_xy_y;
+	tank.velocity_z = tank.mmt_para_vz;
+
+	org1 = tank.origin + tank.velocity * dt;
+	tracebox (tank.origin + '0 0 24', '-98 -98 -20', '98 98 132', org1 + '0 0 24', FALSE, tank);
+	if (trace_startsolid || trace_fraction < 1)
+	{
+		org1 = trace_endpos - '0 0 24';
+		if (trace_plane_normal_z < 0.7)
+		{
+			tank.velocity_x = tank.velocity_x * 0.25;
+			tank.velocity_y = tank.velocity_y * 0.25;
+		}
+	}
+	setorigin (tank, org1);
+	setsize (tank, '-104 -104 0', '104 104 132');
+	tank.angles_y = yaw1;
+	tank.angles_x = tank.angles_x + (para_out_pitch - tank.angles_x) * min (1, dt * 5.0);
+	tank.angles_z = tank.angles_z + (para_out_roll - tank.angles_z) * min (1, dt * 6.0);
+	tank.mmt_air = TRUE;
+	tank.mmt_vz = tank.mmt_para_vz;
+
+	Para_TankSync (tank);
+	MMT_UpdateCameraAndAim (p, tank);
+	MMT_SyncAttachments (tank);
+	setorigin (p, tank.origin + '0 0 72');
+	p.velocity = '0 0 0';
+
+	if (p.button0 && !p.mmt_btn && time >= tank.mmt_reload_end)
+	{
+		p.mmt_btn = TRUE;
+		MMT_FireBar (tank, p);
+	}
+	return TRUE;
+};
+
+float(entity p, entity ground_spot) Para_StartTankDrop =
+{
+	local vector sky_org;
+	local entity tank;
+
+	Para_Precache ();
+	sky_org = Para_PickSkyOrigin (p, ground_spot, 2);
+	tank = MMT_SpawnTemp (p, sky_org, para_pick_yaw);
+	if (tank == world)
+		return FALSE;
+
+	MMT_Enter (p, tank);
+	p.mmt_cam_mode = 1;		// wide chase camera so tank + canopy + Downtown fit cleanly
+	p.para_carve_spd = 0;
+	tank.mmt_para_on = TRUE;
+	tank.mmt_para_state = PARA_GLIDE;
+	tank.mmt_para_open_t = time;
+	tank.mmt_para_spawn_t = time;
+	tank.mmt_para_wind_t = 0;
+	tank.mmt_para_vz = -130;
+	tank.mmt_air = TRUE;
+	tank.velocity = Veh_Fwd (para_pick_yaw) * 280 + '0 0 -130';
+
+	tank.mmt_para_ent = Para_SpawnModelEnt (tank, "para_tank_chute", "progs/parachute_kart.md3", 1.80, tank.origin + '0 0 58', tank.angles);
+	Para_TankSync (tank);
+	MMT_UpdateCameraAndAim (p, tank);
+	MMT_SyncAttachments (tank);
+
+	sound7 (tank, PARA_CHUTE_CHAN, "parachute/open.wav", 0.98, ATTN_NORM, 78);
+	if (clienttype (p) == FD_CLIENTTYPE_REAL)
+		centerprint (p, Para_FunnyCallout (3));
+	return TRUE;
+};
+
+// Pick 1=Go-Kart, 2=LAN Van, or 3=Mega Man Tank
+float() Para_PickVehKind =
+{
+	local float k;
+
+	k = floor (autocvar_bm_paraveh_kind);
+	if (k >= 1 && k <= 3)
+		return k;
+	return 1 + floor (random () * 3);
+};
+
+float(entity p, entity ground_spot) Para_LaunchVehChoice =
+{
+	local float vk;
+
+	vk = Para_PickVehKind ();
+	if (vk == 2)
+		return Para_StartVanDrop (p, ground_spot);
+	if (vk == 3)
+		return Para_StartTankDrop (p, ground_spot);
+	return Para_StartKartDrop (p, ground_spot);
 };
 
 // Spawn dispatcher called from PutClientInServer (replaces Spawn_CheckKart on Downtown)
 void(entity p, entity ground_spot) Para_CheckSpawn =
 {
-	local float r, kart_share;
+	local float r, veh_share;
 	local vector sky_org;
 
 	if (!Para_IsDowntown () || autocvar_bm_paraspawn <= 0 || CTF_ENABLED || intermission_running || cvar ("bm_kartmode") > 0)
@@ -934,10 +1240,10 @@ void(entity p, entity ground_spot) Para_CheckSpawn =
 	if (p.ishuman == 1)
 	{
 		r = random ();
-		kart_share = bound (0, autocvar_bm_parakart, 1.0);
-		// Default (bm_parakart 0.20): 20% street kart, 20% sky-kart parachute, 60% on-foot parachute;
-		// setting bm_parakart >= 1 forces 100% sky-kart drops.
-		if (kart_share < 1.0 && r < 0.20)
+		veh_share = bound (0, autocvar_bm_parakart, 1.0);
+		// Default (bm_parakart 0.27): ~15% street kart, ~27% sky vehicle (kart / van / tank), ~58% on-foot parachute;
+		// setting bm_parakart >= 1 forces 100% sky-vehicle drops.
+		if (veh_share < 1.0 && r < 0.15)
 		{
 			if (!gk_spawn_scanned)
 				Spawn_KartScan ();
@@ -946,24 +1252,23 @@ void(entity p, entity ground_spot) Para_CheckSpawn =
 				Spawn_CheckKart (p, ground_spot);
 				return;
 			}
-			// Spot has no kart room: give them a sky parachute instead
 		}
-		else if (kart_share >= 1.0 || r < 0.20 + kart_share)
+		else if (veh_share >= 1.0 || r < 0.15 + veh_share)
 		{
-			if (Para_StartKartDrop (p, ground_spot))
+			if (Para_LaunchVehChoice (p, ground_spot))
 				return;
 		}
-		sky_org = Para_PickSkyOrigin (p, ground_spot, FALSE);
+		sky_org = Para_PickSkyOrigin (p, ground_spot, 0);
 		Para_StartFootDrop (p, sky_org, para_pick_yaw, Veh_Fwd (para_pick_yaw) * 280 + '0 0 -80');
 		return;
 	}
 
-	// Bots: ~45% parachute in from the sky (15% of those in a sky-kart), ~55% normal ground/kart spawn
+	// Bots: ~45% parachute in from the sky (20% of those in a sky-kart / van / tank)
 	if (random () < bound (0, autocvar_bm_parabot, 1))
 	{
-		if (random () < 0.15 && Para_StartKartDrop (p, ground_spot))
+		if (random () < 0.20 && Para_LaunchVehChoice (p, ground_spot))
 			return;
-		sky_org = Para_PickSkyOrigin (p, ground_spot, FALSE);
+		sky_org = Para_PickSkyOrigin (p, ground_spot, 0);
 		Para_StartFootDrop (p, sky_org, para_pick_yaw, Veh_Fwd (para_pick_yaw) * 280 + '0 0 -80');
 		return;
 	}
