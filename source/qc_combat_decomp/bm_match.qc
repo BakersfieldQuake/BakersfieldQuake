@@ -80,10 +80,17 @@ void() BM_Precache =
 	KC_Precache ();
 	precache_sound ("items/r_item1.wav");	// skeet reward sound (proj_collide.qc); maps without health items never precached it
 	// spawn karts (client.qc Spawn_CheckKart) and per-map DM karts (GK_MapSpawn) precache the two lightest kart kinds
-	if (autocvar_bm_kartspawn > 0 || deathmatch)
+	if (autocvar_bm_kartspawn > 0 || autocvar_bm_kartmode > 0 || deathmatch)
 	{
 		Veh_PrecacheKind (VEH_GOKART_1);
 		Veh_PrecacheKind (VEH_GOKART_2);
+		if (autocvar_bm_kartmode > 0)
+		{
+			Veh_PrecacheKind (VEH_GOKART_3);
+			Veh_PrecacheKind (VEH_GOKART_4);
+			Veh_PrecacheKind (VEH_GOKART_5);
+			Veh_PrecacheKind (VEH_GOKART_6);
+		}
 	}
 };
 
@@ -616,6 +623,10 @@ void() BM_Stats =
 	clientstat (125, 2, gk_st_tx);			// Go-Kart heat-seeker: target world X
 	clientstat (126, 2, gk_st_ty);			// Go-Kart heat-seeker: target world Y
 	clientstat (127, 2, gk_st_tz);			// Go-Kart heat-seeker: target world Z
+	clientstat (133, 2, gk_st_speed);		// Go-Kart HUD: speed u/s
+	clientstat (134, 2, gk_st_flags);		// Go-Kart HUD: status bitmask
+	clientstat (135, 2, gk_st_spin);		// Go-Kart HUD: spin bump readiness 0..100
+	clientstat (136, 2, gk_st_combo);		// Go-Kart HUD: roadkill combo count
 	clientstat (128, 2, cy_st_mode);		// Cyrax Net HUD: 0=off, 1=charging, 2=pulling, 3=holding, 4=trapped
 	clientstat (129, 2, cy_st_prog);		// Cyrax Net HUD: 0..100 charge % or 0..300 remaining tenths
 	clientstat (130, 2, cy_st_flash);		// Cyrax Net HUD: incremented on each capture for green edge flash
@@ -822,11 +833,37 @@ void() BM_VoteCount =
 
 void(float pass) BM_VoteEnd =
 {
+	local entity p;
+
 	bm_vote_on = FALSE;
 	if (pass)
 	{
-		bprint ("Vote passed (", ftos (bm_v_yes), " yes, ", ftos (bm_v_no), " no): changing map to ", bm_vote_map, "\n");
-		bm_vote_go_t = time + 3;
+		if (bm_vote_kind == 1)
+		{
+			cvar_set ("bm_kartmode", ftos (bm_vote_kart_val));
+			if (bm_vote_kart_val > 0)
+				bprint ("Vote passed (", ftos (bm_v_yes), " yes, ", ftos (bm_v_no), " no): ^3KART CHAOS ENABLED!^7\n");
+			else
+				bprint ("Vote passed (", ftos (bm_v_yes), " yes, ", ftos (bm_v_no), " no): ^3KART CHAOS DISABLED.^7\n");
+			p = bm_player_head;
+			while (p)
+			{
+				if (p.ishuman == 1)
+				{
+					sound7 (p, CHAN_AUTO, "vehicles/horn.wav", 0.75, ATTN_NONE, 128);
+					if (bm_vote_kart_val > 0)
+						centerprint (p, "^3KART CHAOS ENABLED!\n^7Everyone spawns in a Go-Kart!");
+					else
+						centerprint (p, "^3KART CHAOS DISABLED");
+				}
+				p = p.bm_player_next;
+			}
+		}
+		else
+		{
+			bprint ("Vote passed (", ftos (bm_v_yes), " yes, ", ftos (bm_v_no), " no): changing map to ", bm_vote_map, "\n");
+			bm_vote_go_t = time + 3;
+		}
 	}
 	else
 		bprint ("Vote failed (", ftos (bm_v_yes), " yes, ", ftos (bm_v_no), " no)\n");
@@ -874,7 +911,12 @@ void() BM_VoteTick =
 	while (e)
 	{
 		if (e.ishuman == 1 && !e.bm_voted)
-			centerprint (e, strcat ("VOTE: change the map to ", bm_vote_map, "\nSay  vote yes  or  vote no  in chat\nyes ", ftos (bm_v_yes), "   no ", ftos (bm_v_no), strcat ("   ", ftos (ceil (bm_vote_end - time)), "s left")));
+		{
+			if (bm_vote_kind == 1)
+				centerprint (e, strcat (bm_vote_kart_val ? "VOTE: enable KART CHAOS!" : "VOTE: disable KART CHAOS", "\nSay  vote yes  or  vote no  in chat\nyes ", ftos (bm_v_yes), "   no ", ftos (bm_v_no), strcat ("   ", ftos (ceil (bm_vote_end - time)), "s left")));
+			else
+				centerprint (e, strcat ("VOTE: change the map to ", bm_vote_map, "\nSay  vote yes  or  vote no  in chat\nyes ", ftos (bm_v_yes), "   no ", ftos (bm_v_no), strcat ("   ", ftos (ceil (bm_vote_end - time)), "s left")));
+		}
 		e = find (e, classname, "player");
 	}
 };
@@ -930,6 +972,7 @@ void(entity e, string m) BM_VoteStart =
 	if (bm_vote_map)
 		strunzone (bm_vote_map);
 	bm_vote_map = strzone (pick);
+	bm_vote_kind = 0;
 	e.bm_vote_cool = time + autocvar_bm_votecool;
 	bm_vote_on = TRUE;
 	bm_vote_end = time + autocvar_bm_votetime;
@@ -945,6 +988,43 @@ void(entity e, string m) BM_VoteStart =
 	}
 	e.bm_voted = 1;
 	bprint (e.netname, " called a vote: change the map to ", pick, "\n");
+	bprint ("Say  vote yes  or  vote no  in chat (or console)\n");
+	BM_VoteCheck ();
+};
+
+void(entity e) BM_VoteKartStart =
+{
+	local entity p;
+
+	if (intermission_running)
+		return;
+	if (bm_vote_on || bm_vote_go_t)
+	{
+		sprint (e, "A vote is already running.\n");
+		return;
+	}
+	if (time < e.bm_vote_cool)
+	{
+		sprint (e, strcat ("Wait ", ftos (ceil (e.bm_vote_cool - time)), " seconds before calling another vote.\n"));
+		return;
+	}
+	bm_vote_kind = 1;
+	bm_vote_kart_val = (autocvar_bm_kartmode > 0) ? 0 : 1;
+	e.bm_vote_cool = time + autocvar_bm_votecool;
+	bm_vote_on = TRUE;
+	bm_vote_end = time + autocvar_bm_votetime;
+	bm_vote_tick_t = time + 0.5;
+	bm_vote_prompt_t = time + 1;
+	p = find (world, classname, "player");
+	while (p)
+	{
+		p.bm_voted = 0;
+		if (p.ishuman == 1)
+			sprint (p, "\n");
+		p = find (p, classname, "player");
+	}
+	e.bm_voted = 1;
+	bprint (e.netname, " called a vote: ", bm_vote_kart_val ? "enable Kart Chaos" : "disable Kart Chaos", "\n");
 	bprint ("Say  vote yes  or  vote no  in chat (or console)\n");
 	BM_VoteCheck ();
 };
@@ -981,10 +1061,12 @@ void(float n, float chat) BM_VoteCommand =
 		BM_VoteCast (self, 1);
 	else if (a == "no" || a == "n")
 		BM_VoteCast (self, 2);
+	else if (a == "kart" || a == "kartmode")
+		BM_VoteKartStart (self);
 	else if (a == "map" && b != "")
 		BM_VoteStart (self, b);
 	else if (!chat)
-		sprint (self, strcat ("Usage: vote map <name>  |  vote yes  |  vote no   (maps: ", BM_VoteMapList (), ")\n"));
+		sprint (self, strcat ("Usage: vote kart  |  vote map <name>  |  vote yes  |  vote no   (maps: ", BM_VoteMapList (), ")\n"));
 };
 
 // the engine hands every client command to the progs first; anything not ours goes back to the engine
@@ -1160,6 +1242,11 @@ void() BM_StartFrame =
 	MMTank_StartFrame ();
 	TW_MapSpawn ();
 	GK_MapSpawn ();
+	if (autocvar_bm_kartmode != bm_kartmode_prev)
+	{
+		bm_kartmode_prev = autocvar_bm_kartmode;
+		gk_spawn_scanned = FALSE;
+	}
 	JBM_MapSpawn ();		// John Bomb pickups (johnbomb.qc)
 	BM_VoteTick ();
 	BM_BotStartFrame ();
@@ -1718,6 +1805,10 @@ void() BM_ObsFrame =
 	self.cy_st_kind = 0;
 	self.cy_st_dist = 0;
 	self.gk_st_nitro = 0;
+	self.gk_st_speed = 0;
+	self.gk_st_flags = 0;
+	self.gk_st_spin = 0;
+	self.gk_st_combo = 0;
 	self.tw_st_rem = 0;
 	self.tw_st_step = 0;
 	self.bm_st_menubg = 0;

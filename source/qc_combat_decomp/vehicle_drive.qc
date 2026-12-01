@@ -800,6 +800,12 @@ void(entity v) Veh_Park =
 	v.gk_drift_tier = 0;
 	v.gk_air_t = 0;
 	v.gk_speed = 0;
+	if (Veh_IsKart (v.veh_kind) && v.gk_spin_ang != 0)
+	{
+		v.angles_y = Veh_NormYaw (v.angles_y - v.gk_spin_ang);
+		v.gk_spin_ang = 0;
+		v.gk_spin_t = 0;
+	}
 	v.angles_x = 0;
 	v.angles_z = 0;
 	v.movetype = MOVETYPE_NONE;
@@ -1483,6 +1489,10 @@ void(entity p, vector pos, vector vel, float yaw) Veh_ReleasePlayer =
 	p.gk_st_prog = 0;
 	p.gk_st_nitro = 0;
 	p.gk_st_lock = 0;
+	p.gk_st_speed = 0;
+	p.gk_st_flags = 0;
+	p.gk_st_spin = 0;
+	p.gk_st_combo = 0;
 	p.veh_van = world;
 	p.clientcamera = p;
 	msg_entity = p;
@@ -1534,6 +1544,12 @@ void(entity v, vector pos, vector vel, float forced) Veh_Leave =
 	{
 		remove (v.veh_driverent);
 		v.veh_driverent = world;
+	}
+	if (Veh_IsKart (v.veh_kind) && v.gk_spin_ang != 0)
+	{
+		v.angles_y = Veh_NormYaw (v.angles_y - v.gk_spin_ang);
+		v.gk_spin_ang = 0;
+		v.gk_spin_t = 0;
 	}
 	v.angles_x = 0;
 	v.angles_z = 0;
@@ -2278,6 +2294,7 @@ float() Veh_DriveFrame =
 		self.veh_camera = 1 - self.veh_camera;
 	if (self.impulse == 90)
 		Veh_TestTarget ();		// sv_cheats test aid
+	gk_spin_imp = (self.impulse == 41 || self.impulse == 20);
 	self.impulse = 0;
 	self.velocity = '0 0 0';
 	self.flags = self.flags - (self.flags & FL_ONGROUND);		// so the jump key (the handbrake) is not a jump

@@ -830,16 +830,19 @@ void(float raw_w, float raw_h) KY_DrawHUD =
 
 void(float raw_w, float raw_h) GK_DrawHUD =
 {
-	local float w, h, hp, mode, prog, nitro, cx, cy, gap, arm, th, pulse, r, brk;
-	local float tick_h, tick_f, base, mtop, bw, bh, x0, y0, fill_f;
-	local vector col, shd;
-	local string lbl;
+	local float w, h, hp, mode, prog, nitro, spd, fl, spin_p, combo;
+	local float cx, cy, gap, arm, th, pulse, r, brk;
+	local float tick_h, tick_f, base, pw, ph, x0, y0, fill_f, dtier, i, sy, sw, sa;
+	local vector col, shd, bcol;
+	local string lbl, spd_s, tag_s, spin_s, rkt_s;
 
 	hp = getstati (STAT_HEALTH);
 	if (hp <= 0)
 		return;
 	mode = getstati (109);
-	if (mode <= 0)
+	spd = getstati (133);
+	fl = getstati (134);
+	if (mode <= 0 && !(fl & 1))
 		return;
 	w = vid_conwidth;
 	h = vid_conheight;
@@ -852,11 +855,110 @@ void(float raw_w, float raw_h) GK_DrawHUD =
 
 	prog = bound (0, getstati (110), 100);
 	nitro = bound (0, getstati (111), 100);
+	spin_p = bound (0, getstati (135), 100);
+	combo = getstati (136);
 	cx = w * 0.5;
 	cy = h * 0.5;
 	pulse = sin (time * 16);		// sin is a __variant: assign to a float local first
 	pulse = 0.5 + 0.5 * pulse;
 	shd = '0 0 0';
+
+	// ---- Subtle peripheral speed lines at high speed / boost
+	if ((fl & 1) && ((fl & 2) || spd >= 1180))
+	{
+		sa = bound (0.14, (spd - 1050) / 700, 0.36);
+		if (fl & 2)
+			sa = max (sa, 0.28);
+		bcol = (fl & 2) ? '0.35 0.92 1.0' : '1.0 0.85 0.40';
+		i = 0;
+		while (i < 6)
+		{
+			sy = h * (0.14 + i * 0.14);
+			sw = 10 + 12 * (0.5 + 0.5 * sin (time * 24 + i * 1.9));
+			drawfill ([2, sy, 0], [sw, 1.0, 0], bcol, sa, 0);
+			drawfill ([w - 2 - sw, sy + 4, 0], [sw, 1.0, 0], bcol, sa, 0);
+			i = i + 1;
+		}
+	}
+
+	// ---- Bottom-right 60fps Go-Kart Telemetry Cluster (stacks cleanly above [H]/[K] hint at base - 7)
+	if (fl & 1)
+	{
+		base = BM_CornerBottomY (h);
+		pw = 114;
+		ph = 31;
+		x0 = w - pw - 8;
+		y0 = base - 41;
+		dtier = floor ((fl & 192) / 64);
+
+		if (dtier == 3)
+			bcol = '0.88 0.34 1.0';
+		else if (dtier == 2)
+			bcol = '1.0 0.58 0.12';
+		else if (dtier == 1)
+			bcol = '0.30 0.72 1.0';
+		else if (fl & 2)
+			bcol = '0.20 0.94 1.0';
+		else if (fl & 16)
+			bcol = '0.30 1.0 0.55';
+		else
+			bcol = '1.0 0.80 0.22';
+
+		drawfill ([x0, y0, 0], [pw, ph, 0], '0.03 0.04 0.07', 0.66, 0);
+		drawfill ([x0, y0, 0], [pw, 1.2, 0], bcol, 0.90, 0);
+
+		spd_s = strcat ("^7", ftos (spd), " ^8u/s");
+		if (fl & 2)
+			spd_s = strcat ("^x0ff", ftos (spd), " ^5BOOST");
+		BM_DrawColorShadow (x0 + 4, y0 + 3, spd_s, 4.6, 0.95);
+
+		tag_s = "";
+		if (dtier == 3)
+			tag_s = "^xe4fPURPLE MT!";
+		else if (dtier == 2)
+			tag_s = "^xfa0ORANGE MT";
+		else if (dtier == 1)
+			tag_s = "^4BLUE MT";
+		else if (fl & 4)
+			tag_s = "^5AIR +NITRO";
+		else if (fl & 512)
+			tag_s = strcat ("^1x", ftos (combo), " FRENZY!");
+		else if (fl & 256)
+			tag_s = strcat ("^3x", ftos (combo), " SHIELD");
+		else if (fl & 16)
+			tag_s = "^2SHIELDED";
+		else if (fl & 32)
+			tag_s = "^3KART CHAOS";
+		if (tag_s != "")
+			BM_ShadowColorRight (w - 11, y0 + 3, tag_s, 4.4, 0.95);
+
+		// Nitro gauge with Spin (18%) and Rocket (40%) cost ticks
+		drawfill ([x0 + 4, y0 + 12, 0], [pw - 8, 4.5, 0], shd, 0.72, 0);
+		if (fl & 2)
+			col = '0.20 0.95 1.0';
+		else if (nitro >= 40)
+			col = '0.28 0.96 0.42';
+		else if (nitro >= 18)
+			col = '1.0 0.78 0.18';
+		else
+			col = '1.0 0.25 0.20';
+		fill_f = nitro / 100;
+		if (fill_f > 0.01)
+			drawfill ([x0 + 4, y0 + 12, 0], [(pw - 8) * fill_f, 4.5, 0], col, 0.94, 0);
+		drawfill ([x0 + 4 + (pw - 8) * 0.18, y0 + 11.5, 0], [0.9, 5.5, 0], '1 1 1', 0.65, 0);
+		drawfill ([x0 + 4 + (pw - 8) * 0.40, y0 + 11.5, 0], [0.9, 5.5, 0], '1 1 1', 0.85, 0);
+
+		if (fl & 8)
+			spin_s = "^x0ff[R] SPIN";
+		else
+			spin_s = strcat ("^8[R] ", ftos (spin_p), "%");
+		rkt_s = (nitro >= 40) ? "^2[M1] RKT" : "^1[M1] LOW";
+		BM_DrawColorShadow (x0 + 4, y0 + 20, strcat (spin_s, "  ", rkt_s), 4.2, 0.92);
+		BM_ShadowColorRight (w - 11, y0 + 20, strcat ("^3", ftos (nitro), "%"), 4.4, 0.95);
+	}
+
+	if (mode <= 0)
+		return;
 
 	if (mode == 2)
 	{
@@ -921,7 +1023,7 @@ void(float raw_w, float raw_h) GK_DrawHUD =
 		sp = cs_project (wp);
 		if (sp_z > 0 && sp_x > 8 && sp_x < w - 8 && sp_y > 8 && sp_y < h - 8)
 		{
-			local float sx, sy;
+			local float sx;
 			sx = sp_x;
 			sy = sp_y;
 			col = (pulse > 0.5) ? '1 0.30 0.22' : '1 0.75 0.20';
@@ -938,27 +1040,15 @@ void(float raw_w, float raw_h) GK_DrawHUD =
 		}
 	}
 
-	// Compact bottom-right status badge (keeps center driving view unobstructed; minimap is bottom-left)
-	base = BM_CornerBottomY (h);
-	bw = 74;
-	bh = 3;
-	x0 = w - bw - 8;
-	y0 = base - 8;
-	drawfill ([x0 - 1, y0 - 1, 0], [bw + 2, bh + 2, 0], shd, 0.68, 0);
-	fill_f = (mode == 3) ? (nitro / 100) : (prog / 100);
-	drawfill ([x0, y0, 0], [bw * bound (0, fill_f, 1), bh, 0], col, 0.92, 0);
-	if (mode == 3)
-		drawfill ([x0 + bw * 0.40 - 0.5, y0 - 1, 0], [1, bh + 2, 0], '1 1 1', 0.85, 0);
-
 	if (mode == 2)
-		lbl = "^2ROCKET READY";
+		lbl = "ROCKET READY";
 	else if (mode == 1)
-		lbl = strcat ("^3ROCKET ", ftos (prog), "%");
+		lbl = strcat ("ROCKET ", ftos (prog), "%");
 	else if (mode == 3)
-		lbl = strcat ("^1LOW NITRO ", ftos (nitro), "/40%");
+		lbl = strcat ("LOW NITRO ", ftos (nitro), "/40%");
 	else
-		lbl = "^1RELOAD";
-	BM_ShadowColorRight (w - 8, y0 - 7, lbl, 5.0, 0.94);
+		lbl = "RELOAD";
+	BM_Centered (cx, cy + 12, lbl, 4.5, col, 0.94);
 };
 
 string(float code) TW_HudWepName =

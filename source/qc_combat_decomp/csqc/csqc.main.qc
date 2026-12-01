@@ -1,6 +1,7 @@
 //Decompiled code. Please respect the original copyright.
 
 float bm_hs_init, bm_hs_last;
+float bm_gk_fov_mul;
 
 void() BM_Veh_ClearBindmap2 =
 {
@@ -573,6 +574,28 @@ void(float w, float h) CSQC_UpdateView =
 		MMT_DrawAimLine3D();
 	if (kc_on)
 		BM_Killcam_ApplyScene();
+	else if (!inMenu && !bm_intro)
+	{
+		local float gk_fl, gk_spd, want_mul;
+		local vector cur_fov;
+		gk_fl = getstati(134);
+		gk_spd = getstati(133);
+		want_mul = 1;
+		if ((gk_fl & 1) && gk_spd > 400)
+			want_mul = 1 + bound(0, (gk_spd - 850) / 800, 1) * 0.065 + ((gk_fl & 2) ? 0.035 : 0);
+		if (bm_gk_fov_mul < 1)
+			bm_gk_fov_mul = 1;
+		bm_gk_fov_mul = bm_gk_fov_mul + (want_mul - bm_gk_fov_mul) * min(1, frametime * 8);
+		if (bm_gk_fov_mul > 1.001)
+		{
+			cur_fov = getpropertyvec(8);
+			if (cur_fov_x > 10 && cur_fov_y > 10)
+			{
+				cur_fov_z = 0;
+				setproperty(8, cur_fov * bm_gk_fov_mul);
+			}
+		}
+	}
 	renderscene();
 	if (char_open > 0)
 	{

@@ -154,6 +154,15 @@ float	veh_fx_fire, veh_fx_smoke, veh_fx_explode, veh_fx_explode_sec, veh_fx_wrec
 .entity	gk_thrown_by;		// victim: kart driver credited for wall-slam / crater kills
 .float	gk_throw_slam_t;	// victim: wall-slam / hard-landing check window
 .entity	gk_ram_next;		// scratch list node for GK_CheckOverlapRam
+.float	gk_spin_cd;			// Spin Bump cooldown expiry time
+.float	gk_spin_t;			// Spin Bump visual 360-spin end time
+.float	gk_spin_ang;		// Spin Bump visual yaw offset (0..360) subtracted before physics, re-applied after
+.float	gk_shield_t;		// Roadkill streak damage-shield expiry time
+.float	gk_shield_pct;		// Roadkill streak damage reduction (0.25 or 0.40)
+.float	gk_horn_t;			// Recent horn timestamp for "BEEP BEEP!" roadkill bonus
+.float	gk_pad_fx_t;		// Boost pad toast throttle
+.float	gk_btn3_prev;		// Previous frame button3 state
+float	gk_spin_imp;		// Transient Spin Bump impulse (R/V) passed from Veh_DriveFrame
 float	gokart_spawn_cycle;	// cycles 1..6 for misc_gokart / impulse 136/138
 // ... on the player:
 .entity	veh_van;			// the vehicle he is driving (world = on foot)
@@ -241,4 +250,7 @@ void() misc_gokart_4;
 void() misc_gokart_5;
 void() misc_gokart_6;
 float	gk_map_spawned;
+float	gk_spawn_scanned;
 void() GK_MapSpawn;
+void() trigger_kart_boost;
+void(entity p, entity v) GK_TriggerSpinBump;

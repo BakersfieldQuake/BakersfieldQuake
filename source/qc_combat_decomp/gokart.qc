@@ -68,6 +68,14 @@ void(entity v) GK_InitKart =
 	v.gk_rkt_cd = 0;
 	v.gk_combo_n = 0;
 	v.gk_combo_t = 0;
+	v.gk_spin_cd = 0;
+	v.gk_spin_t = 0;
+	v.gk_spin_ang = 0;
+	v.gk_shield_t = 0;
+	v.gk_shield_pct = 0;
+	v.gk_horn_t = 0;
+	v.gk_pad_fx_t = 0;
+	v.gk_btn3_prev = FALSE;
 };
 
 // Cockpit view: the driver sees his own arms and hands on the wheel, but not the inside of his head.
@@ -242,93 +250,20 @@ void(entity v) GK_BoostExhaust =
 	pointparticles (veh_fx_boost, ex, fwd * -150, 3);
 };
 
-// Clean, compact Nitro & Drift HUD via centerprint toast. Network: a ~180 B reliable message, so it is only resent
-// when what it shows changes (10% nitro steps, colour, tag; no live speed number), at most 2x a second by the caller,
-// plus a 1.5 s keep-alive so the centerprint (scr_centertime 2) never fades while the text is unchanged.
+// One-time brief controls hint on entering a kart; live Nitro, Speed, Drift, Spin, Streak & Rocket HUD is drawn at 60fps in CSQC.
 void(entity p, entity v, float dirty) GK_UpdateHUD =
 {
-	local float pct, segs, i, cidx, tidx, key;
-	local string bar, ncolor, tag, line1, line2;
+	local string hdr, line2;
 
 	if (p.ishuman != 1)
 		return;
+	if (!dirty || v.gk_hud_t > 0)
+		return;
+	v.gk_hud_t = time + 9999;
 
-	pct = floor (bound (0, v.gk_nitro, 100) + 0.5);
-	segs = floor (pct / 10 + 0.49);
-	if (segs > 10)
-		segs = 10;
-	if (segs < 0)
-		segs = 0;
-
-	if (v.gk_boosting)
-		cidx = 0;
-	else if (pct >= 60)
-		cidx = 1;
-	else if (pct >= 25)
-		cidx = 2;
-	else
-		cidx = 3;
-
-	if (v.gk_boosting)
-		tidx = 1;
-	else if (time < v.gk_boost_t)
-		tidx = 2;
-	else if (v.gk_drift_tier == 3)
-		tidx = 3;
-	else if (v.gk_drift_tier == 2)
-		tidx = 4;
-	else if (v.gk_drift_tier == 1)
-		tidx = 5;
-	else if (v.veh_air && v.gk_air_t > 0.25)
-		tidx = 6;
-	else
-		tidx = 0;
-
-	key = segs + 11 * cidx + 44 * tidx;
-	if (!dirty && v.gk_hud_t > 0 && key == v.gk_hud_key && time < v.gk_hud_keep)
-		return;		// gk_hud_t == 0: just entered (vehicle_drive.qc), always send
-	v.gk_hud_key = key;
-	v.gk_hud_keep = time + 1.5;
-	v.gk_hud_t = time + 0.5;
-
-	if (cidx == 0)
-		ncolor = "^x0ff";
-	else if (cidx == 1)
-		ncolor = "^2";
-	else if (cidx == 2)
-		ncolor = "^3";
-	else
-		ncolor = "^1";
-
-	bar = "";
-	i = 0;
-	while (i < 10)
-	{
-		if (i < segs)
-			bar = strcat (bar, "|");
-		else
-			bar = strcat (bar, "^8.");
-		i = i + 1;
-	}
-
-	tag = "";
-	if (tidx == 1)
-		tag = "  ^x0ff>> NITRO <<";
-	else if (tidx == 2)
-		tag = "  ^xfe4>> TURBO! <<";
-	else if (tidx == 3)
-		tag = "  ^xe4f[PURPLE MT]";
-	else if (tidx == 4)
-		tag = "  ^xfa0[ORANGE MT]";
-	else if (tidx == 5)
-		tag = "  ^4[BLUE MT]";
-	else if (tidx == 6)
-		tag = "  ^5[AIR +NITRO]";
-
-	line1 = strcat ("^3NITRO ^7[", ncolor, bar, "^7] ", ncolor, ftos (segs * 10));
-	line1 = strcat (line1, "%", tag);
-	line2 = "^7WASD Drive  ^3SPACE^7 Drift  ^3SHIFT^7 Nitro  ^3M1^7 Horn / Hold Rocket  ^3K^7 Cam  ^3H^7 Exit";
-	centerprint (p, strcat (line1, "\n", line2));
+	hdr = (autocvar_bm_kartmode > 0) ? "^3GO-KART ^5[KART CHAOS!]" : "^3GO-KART READY!";
+	line2 = "^7WASD Drive  ^3SPACE^7 Drift  ^3SHIFT^7 Nitro  ^3R^7 Spin Bump  ^3M1^7 Horn / Hold Rocket  ^3K^7 Cam  ^3H^7 Exit";
+	centerprint (p, strcat (hdr, "\n", line2));
 };
 
 // Hull overlap test for trigger_push and info_skypad
@@ -397,6 +332,35 @@ float(entity v, entity driver) GK_CheckPads =
 	{
 		if (!bm_wasfreed (e) && GK_OverlapPad (bmin, bmax, e))
 		{
+			local float is_flat_boost;
+			is_flat_boost = (e.classname == "trigger_kart_boost" || (fabs (e.movedir_z) < 0.25 && vlen (e.movedir) > 0.1));
+			if (is_flat_boost)
+			{
+				hvel = e.movedir;
+				hvel_z = 0;
+				if (vlen (hvel) > 0.05)
+					hvel = normalize (hvel);
+				else
+					hvel = Veh_Fwd (v.angles_y);
+				vel = hvel * 1580;
+				vel_z = v.velocity_z;
+				v.gk_pad_cool = time + 0.45;
+				v.velocity = vel;
+				v.angles_y = vectoyaw (hvel);
+				v.gk_boost_t = max (v.gk_boost_t, time + 1.15);
+				v.gk_boost_pwr = max (v.gk_boost_pwr, 1580);
+				v.gk_nitro = min (100, v.gk_nitro + 25);
+				GK_BoostExhaust (v);
+				sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.90, ATTN_NORM, 126 + random () * 10);
+				if (driver != world && driver.ishuman == 1 && time >= v.gk_pad_fx_t)
+				{
+					v.gk_pad_fx_t = time + 1.1;
+					centerprint (driver, "^5>> BOOST PAD! ^3(+25 NITRO) <<");
+				}
+				if (e.spawnflags & PUSH_ONCE)
+					BM_PushRemove (e);
+				return TRUE;
+			}
 			spd = e.speed;
 			if (!spd)
 				spd = 1000;
@@ -773,11 +737,18 @@ float(entity v, entity hit, float spd) GK_RamLiving =
 		pointparticles (particleeffectnum ("TE_BLOOD"), hit.origin + '0 0 24', throw_vel * 0.35, 3);
 	}
 
-	// Reward driver with Nitro, hit-boost momentum, wheel feedback, and combo toast
+	// Reward driver with Nitro, hit-boost momentum, wheel feedback, horn bonus, and streak perks
 	drv_p = v.veh_driver;
 	if (drv_p != world && !bm_wasfreed (drv_p))
 	{
-		v.gk_nitro = min (100, v.gk_nitro + (killed ? 45 : 25));
+		local float honk_bonus, streak_perk;
+		local string pfx, sfx_tag;
+
+		honk_bonus = (time <= v.gk_horn_t);
+		if (honk_bonus)
+			v.gk_horn_t = 0;
+
+		v.gk_nitro = min (100, v.gk_nitro + (killed ? 45 : 25) + (honk_bonus ? 15 : 0));
 		v.gk_boost_t = max (v.gk_boost_t, time + 0.55);
 		v.gk_boost_pwr = max (v.gk_boost_pwr, max (spd, 1340));
 		GK_BoostExhaust (v);
@@ -789,34 +760,62 @@ float(entity v, entity hit, float spd) GK_RamLiving =
 		if (time > v.gk_combo_t)
 			v.gk_combo_n = 0;
 		v.gk_combo_n = v.gk_combo_n + 1;
-		v.gk_combo_t = time + 3.0;
+		v.gk_combo_t = time + 5.5;
+
+		streak_perk = 0;
+		if (v.gk_combo_n == 2)
+		{
+			streak_perk = 1;
+			v.gk_nitro = min (100, v.gk_nitro + 25);
+			if (v.gk_rkt_cd > time)
+				v.gk_rkt_cd = time + (v.gk_rkt_cd - time) * 0.5;
+			v.gk_shield_t = time + 12.0;
+			v.gk_shield_pct = 0.25;
+		}
+		else if (v.gk_combo_n >= 3)
+		{
+			streak_perk = 2;
+			v.gk_nitro = 100;
+			v.gk_rkt_cd = 0;
+			v.health = min (v.max_health, v.health + 25);
+			v.gk_shield_t = time + 12.0;
+			v.gk_shield_pct = 0.40;
+		}
 
 		if (drv_p.ishuman == 1)
 		{
 			cname = (!bm_wasfreed (hit) && hit.netname != "") ? hit.netname : "target";
+			pfx = honk_bonus ? "^3BEEP BEEP! " : "";
+			sfx_tag = "";
+			if (streak_perk == 1)
+				sfx_tag = " ^5[+SHIELD]";
+			else if (streak_perk == 2)
+				sfx_tag = " ^2[FRENZY SHIELD +25HP]";
+
+			if (honk_bonus)
+				sound7 (v, CHAN_AUTO, "bikes/spoke_ping.wav", 0.85, ATTN_NORM, 152);
+
 			if (killed)
 			{
 				if (drv_p.bm_fun_cp_t != time)
 				{
 					drv_p.bm_fun_cp_t = time;
 					if (v.gk_combo_n >= 3)
-						toast = strcat ("^1KART STRIKE x", ftos (v.gk_combo_n), "! ^7", cname, " ^3(+45 NITRO)");
+						toast = strcat (pfx, "^1KART STRIKE x", ftos (v.gk_combo_n), "! ^7", cname, " ^3(+45 NITRO)", sfx_tag);
 					else if (v.gk_combo_n == 2)
-						toast = strcat ("^1DOUBLE ROADKILL! ^7", cname, " ^3(+45 NITRO)");
+						toast = strcat (pfx, "^1DOUBLE ROADKILL! ^7", cname, " ^3(+45 NITRO)", sfx_tag);
 					else
-						toast = strcat ("^1ROADKILL! ^7", cname, " ^3(+45 NITRO)");
+						toast = strcat (pfx, "^1ROADKILL! ^7", cname, " ^3(+45 NITRO)");
 					centerprint (drv_p, toast);
-					v.gk_hud_t = time + 1.05;
 				}
 			}
 			else
 			{
 				sound7 (v, CHAN_AUTO, "bikes/spoke_ping.wav", 0.75, ATTN_NORM, 135);
 				if (v.gk_combo_n >= 2)
-					centerprint (drv_p, strcat ("^3LAUNCHED ^7", cname, " ^x0ff[x", ftos (v.gk_combo_n), " +25 NITRO]"));
+					centerprint (drv_p, strcat (pfx, "^3LAUNCHED ^7", cname, " ^x0ff[x", ftos (v.gk_combo_n), " +25 NITRO]", sfx_tag));
 				else
-					centerprint (drv_p, strcat ("^3LAUNCHED ^7", cname, " ^x0ff(+25 NITRO)"));
-				v.gk_hud_t = time + 0.85;
+					centerprint (drv_p, strcat (pfx, "^3LAUNCHED ^7", cname, " ^x0ff(+25 NITRO)"));
 			}
 		}
 	}
@@ -1240,6 +1239,194 @@ void(entity p, entity v) GK_FireRocket =
 	setorigin (missile, launch_org);
 };
 
+// Horn honk: sets BEEP BEEP roadkill window and scatters nearby crowd / random street NPCs!
+void(entity p, entity v) GK_Honk =
+{
+	local entity e;
+	local float voiced;
+
+	v.veh_horn_t = time + 0.55;
+	v.gk_horn_t = time + 2.0;
+	sound7 (v, CHAN_WEAPON, "vehicles/horn.wav", 0.9, ATTN_NORM, 125 + random () * 8);
+
+	voiced = 0;
+	e = findradius (v.origin + '0 0 22', 420);
+	while (e != world)
+	{
+		if (e.health > 0 && !bm_wasfreed (e))
+		{
+			if (e.classname == "npc_crowd" && !e.npc_dead)
+			{
+				if (e.cn_mood == 0)
+				{
+					e.cn_mood = 1;
+					e.cn_enemy = p;
+					e.cn_mood_end = time + 4.5;
+					if (voiced < 2 && time >= e.cn_voice_t)
+					{
+						e.cn_voice_t = time + 2.0;
+						sound (e, CHAN_VOICE, CN_FleeSound (e.cn_kind), 0.9, ATTN_NORM);
+						voiced = voiced + 1;
+					}
+				}
+			}
+			else if (e.rnpc_kind > 0 && !e.npc_dead)
+			{
+				e.npc_state = 2;
+				e.npc_phase_end = time + 3.0;
+				e.angles_y = vectoyaw (e.origin - v.origin) + (random () - 0.5) * 35;
+				if (voiced < 2 && time > e.npc_next_voice)
+				{
+					RandomNPC_PlayVoice (e, 2);
+					e.npc_next_voice = time + 2.2;
+					voiced = voiced + 1;
+				}
+			}
+		}
+		e = e.chain;
+	}
+};
+
+// 360-degree Spin Bump (R / V / M3): knocks back nearby foes, shunts enemy karts, and deflects incoming projectiles
+void(entity p, entity v) GK_TriggerSpinBump =
+{
+	local entity e, hits, nxt, driver;
+	local vector dir, away, throw_vel, ppos;
+	local float i, hits_n, defl_n, killed;
+
+	if (v.gk_nitro < 18 || time < v.gk_spin_cd)
+	{
+		if (p.ishuman == 1)
+			sound7 (v, CHAN_AUTO, "weapons/guncock.wav", 0.45, ATTN_NORM, 88);
+		return;
+	}
+
+	v.gk_nitro = max (0, v.gk_nitro - 18);
+	if (v.gk_nitro <= 0)
+		v.gk_boosting = FALSE;
+	v.gk_spin_cd = time + 1.60;
+	v.gk_spin_t = time + 0.32;
+	v.gk_boost_t = max (v.gk_boost_t, time + 0.35);
+	v.gk_boost_pwr = max (v.gk_boost_pwr, 1280);
+
+	sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.88, ATTN_NORM, 136);
+	sound7 (v, CHAN_BODY, "vehicles/tire_bounce.wav", 0.80, ATTN_NORM, 125);
+	Veh_AddShake (p, 2.5, 0.16);
+
+	i = 0;
+	while (i < 6)
+	{
+		ppos = v.origin + Veh_Fwd (i * 60) * 34 + '0 0 14';
+		if (veh_fx_sparks > 0)
+			pointparticles (veh_fx_sparks, ppos, Veh_Fwd (i * 60) * 140, 1);
+		if (gk_fx_smoke > 0)
+			pointparticles (gk_fx_smoke, ppos, Veh_Fwd (i * 60) * 90 + '0 0 24', 1);
+		i = i + 1;
+	}
+
+	hits = world;
+	defl_n = 0;
+	e = findradius (v.origin + '0 0 22', 140);
+	while (e != world)
+	{
+		if (e != v && e != p && !bm_wasfreed (e))
+		{
+			if ((e.classname == "missile" || e.classname == "grenade" || e.classname == "proximity_grenade" || e.classname == "mm_shot" || e.classname == "dookie" || e.classname == "minibanana" || e.classname == "bigbanana" || e.classname == "nail" || e.classname == "spike" || e.classname == "laser") && e.owner != p && e.owner != v && e.gk_shooter != p)
+			{
+				away = e.origin - (v.origin + '0 0 20');
+				away_z = 0;
+				dir = (vlen (away) > 1) ? normalize (away) : Veh_Fwd (v.angles_y);
+				e.velocity = dir * max (850, vlen (e.velocity)) + '0 0 110';
+				e.angles = vectoangles (e.velocity);
+				e.owner = p;
+				if (e.gk_seek != world)
+					e.gk_seek = world;
+				if (veh_fx_sparks > 0)
+					pointparticles (veh_fx_sparks, e.origin, dir * 120, 2);
+				defl_n = defl_n + 1;
+			}
+			else if (GK_IsLivingTarget (e) || GK_IsSmashableProp (e) || (e.veh_kind > 0 && e.veh_state != VEH_STATE_WRECK))
+			{
+				e.gk_ram_next = hits;
+				hits = e;
+			}
+		}
+		e = e.chain;
+	}
+
+	driver = GK_DamageAttacker (v);
+	hits_n = 0;
+	while (hits != world)
+	{
+		nxt = hits.gk_ram_next;
+		hits.gk_ram_next = world;
+		if (!bm_wasfreed (hits) && !bm_wasfreed (v) && v.veh_state != VEH_STATE_WRECK)
+		{
+			away = hits.origin - v.origin;
+			away_z = 0;
+			dir = (vlen (away) > 1) ? normalize (away) : Veh_Fwd (v.angles_y);
+			if (hits.veh_kind > 0)
+			{
+				if (time >= hits.veh_hit_t)
+				{
+					hits.veh_hit_t = time + 0.35;
+					hits.velocity = hits.velocity + dir * 480 + '0 0 90';
+					if (veh_fx_sparks > 0)
+						pointparticles (veh_fx_sparks, hits.origin + '0 0 20', dir * 140, 2);
+					veh_runover = TRUE;
+					T_Damage (hits, v, driver, 36);
+					veh_runover = FALSE;
+					hits_n = hits_n + 1;
+				}
+			}
+			else if (GK_IsSmashableProp (hits))
+			{
+				GK_SmashProp (v, hits, 800);
+			}
+			else if (GK_IsLivingTarget (hits))
+			{
+				if (!(teamplay == 1 || CTF_ENABLED) || driver == world || hits.team <= 0 || hits.team != driver.team)
+				{
+					throw_vel = dir * 720 + '0 0 380';
+					hits.veh_hit_t = time + 0.45;
+					hits.flags = hits.flags - (hits.flags & FL_ONGROUND);
+					hits.velocity = throw_vel;
+					veh_runover = 2;
+					T_Damage (hits, v, driver, 54);
+					veh_runover = FALSE;
+					killed = (bm_wasfreed (hits) || hits.health <= 0);
+					if (!killed)
+					{
+						hits.flags = hits.flags - (hits.flags & FL_ONGROUND);
+						hits.velocity = throw_vel;
+						if (hits.classname == "player")
+						{
+							hits.gk_launch_until = time + 0.70;
+							hits.gk_throw_slam_t = time + 1.30;
+							hits.gk_thrown_by = (driver != world && driver.classname == "player") ? driver : world;
+							if (hits.ishuman == 1)
+								hits.disableclientprediction = 1;
+							hits.punchangle = '14 0 14';
+						}
+					}
+					v.gk_nitro = min (100, v.gk_nitro + (killed ? 25 : 15));
+					hits_n = hits_n + 1;
+				}
+			}
+		}
+		hits = nxt;
+	}
+
+	if (defl_n > 0)
+	{
+		sound7 (v, CHAN_AUTO, "bikes/spoke_ping.wav", 0.9, ATTN_NORM, 148);
+		if (p.ishuman == 1)
+			centerprint (p, "^5SPIN DEFLECT!");
+	}
+	else if (hits_n > 0)
+		sound7 (v, CHAN_BODY, "vehicles/tire_thud1.wav", 0.95, ATTN_NORM, 96);
+};
+
 float	GK_COCKPIT_TILT		= 32;		// degrees the cockpit view looks down, to show the wheel and hands
 float	GK_COCKPIT_X		= -8;		// cockpit eye in kart space (driver head: x -9.5..0, z 34.5..45; shoulders z <= 38)
 float	GK_COCKPIT_Z		= 40;
@@ -1248,11 +1435,12 @@ void(entity p, entity v, float dt) GK_DriveCamera =
 {
 	local entity cam;
 	local vector fwd, pos, tgt, ang, vel_xy;
-	local float yaw, pitch, d, spd, lead, cdist, cup, lock_view;
+	local float yaw, pitch, d, spd, lead, cdist, cup, lock_view, drv_yaw;
 	local float want_dist, spd_frac, vf_cam, look_fwd, tgt_yaw, vel_d, want_pitch, boosted;
 
 	cam = v.veh_cament;
-	fwd = Veh_Fwd (v.angles_y);
+	drv_yaw = Veh_NormYaw (v.angles_y - v.gk_spin_ang);
+	fwd = Veh_Fwd (drv_yaw);
 	vel_xy = v.velocity;
 	vel_xy_z = 0;
 	spd = vlen (vel_xy);
@@ -1284,7 +1472,7 @@ void(entity p, entity v, float dt) GK_DriveCamera =
 		{
 			lead = 0 - v.veh_steer * 10 * bound (0, spd / 240, 1);
 			p.veh_cam_look = p.veh_cam_look + (lead - p.veh_cam_look) * min (1, dt * 6);
-			yaw = Veh_NormYaw (v.angles_y + p.veh_cam_look);
+			yaw = Veh_NormYaw (drv_yaw + p.veh_cam_look);
 			pitch = GK_COCKPIT_TILT - v.angles_x;
 			p.veh_cam_yaw = yaw;
 			p.veh_cam_pitch = pitch;
@@ -1323,11 +1511,11 @@ void(entity p, entity v, float dt) GK_DriveCamera =
 		{
 			vf_cam = vel_xy * fwd;
 			look_fwd = 14 + 18 * bound (0, vf_cam / GK_TOP_CRUISE, 1);
-			tgt_yaw = v.angles_y;
+			tgt_yaw = drv_yaw;
 			if (spd > 180 && vf_cam > 80)
 			{
-				vel_d = Veh_AngDelta (vectoyaw (vel_xy), v.angles_y);
-				tgt_yaw = Veh_NormYaw (v.angles_y + bound (-22, vel_d * 0.45, 22));
+				vel_d = Veh_AngDelta (vectoyaw (vel_xy), drv_yaw);
+				tgt_yaw = Veh_NormYaw (drv_yaw + bound (-22, vel_d * 0.45, 22));
 			}
 			d = Veh_AngDelta (tgt_yaw, p.veh_cam_yaw);
 			p.veh_cam_yaw = Veh_NormYaw (p.veh_cam_yaw + d * min (1, dt * 7.2));
@@ -1375,9 +1563,16 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	local float ctop, k, launch, power, d, z, imp, vn, new_tier, mt_dur, mt_pwr, mt_nitro, grav;
 	local float pitch_tgt, roll_tgt, hud_dirty, pass, old_solid, climbed, is_boosted;
 	local float lat_grip, vf1, vl1, peeling, skidding, slip_mag, m1, rkt_ready;
+	local float spin_btn, spin_edge, st_flags;
 	local vector fwd, lft, fwd1, lft1, vel, vel_world, org0, org1, org2, n, tang;
 	local entity hit, restore1, restore2, restore3, restore4;
 	local float rsol1, rsol2, rsol3, rsol4, rcnt, gone, is_living, is_prop, is_veh;
+
+	if (v.gk_spin_ang != 0)
+	{
+		v.angles_y = Veh_NormYaw (v.angles_y - v.gk_spin_ang);
+		v.gk_spin_ang = 0;
+	}
 
 	hud_dirty = FALSE;
 	started = (time >= v.veh_start_t);
@@ -1387,11 +1582,19 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	spc = (p.button2 != 0);
 	spc_edge = (spc && !v.gk_hop_prev);
 	v.gk_hop_prev = spc;
+	spin_btn = (p.button3 != 0);
+	spin_edge = (gk_spin_imp || (spin_btn && !v.gk_btn3_prev));
+	v.gk_btn3_prev = spin_btn;
+	gk_spin_imp = FALSE;
 
 	if (!started)
 	{
 		thr = 0;
 		brk = 0;
+	}
+	else if (spin_edge)
+	{
+		GK_TriggerSpinBump (p, v);
 	}
 
 	// Snappy arcade steering input easing
@@ -1484,7 +1687,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	}
 	else
 	{
-		v.gk_nitro = min (100, v.gk_nitro + 14 * dt);
+		v.gk_nitro = min (100, v.gk_nitro + ((autocvar_bm_kartmode > 0) ? 22 : 14) * dt);
 		if (v.veh_air && v.gk_air_t > 0.60)
 			v.gk_nitro = min (100, v.gk_nitro + 22 * dt);
 	}
@@ -1516,6 +1719,8 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 				k = 1.45;
 			else if (steer_in * v.gk_drift_dir < -0.2)
 				k = 0.65;
+			if (autocvar_bm_kartmode > 0)
+				k = k * 1.25;
 			v.gk_drift_charge = v.gk_drift_charge + dt * k;
 
 			new_tier = 0;
@@ -1648,10 +1853,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		if (!v.gk_rkt_aim)
 		{
 			if (started && time >= v.veh_horn_t)
-			{
-				v.veh_horn_t = time + 0.55;
-				sound7 (v, CHAN_WEAPON, "vehicles/horn.wav", 0.9, ATTN_NORM, 125 + random () * 8);
-			}
+				GK_Honk (p, v);
 		}
 		else
 		{
@@ -1709,7 +1911,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		{
 			p.gk_st_mode = 0;
 			p.gk_st_prog = 0;
-			p.gk_st_nitro = 0;
+			p.gk_st_nitro = floor (bound (0, v.gk_nitro, 100) + 0.5);
 		}
 	}
 
@@ -2197,9 +2399,54 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		v.frame = 12 + v.veh_anim;
 	}
 
-	// ---- Nitro / Drift HUD: at most 2 Hz, and only when its text changes (GK_UpdateHUD sets gk_hud_t)
-	if (time >= v.gk_hud_t)
-		GK_UpdateHUD (p, v, hud_dirty);
+	// ---- Nitro / Drift HUD: one-time controls toast on entry; 60fps telemetry via clientstats
+	if (time >= v.gk_hud_t || v.gk_hud_t == 0)
+		GK_UpdateHUD (p, v, (v.gk_hud_t == 0) || hud_dirty);
+
+	if (time < v.gk_spin_t)
+	{
+		v.gk_spin_ang = Veh_NormYaw (360 * (1 - (v.gk_spin_t - time) / 0.32));
+		v.angles_y = Veh_NormYaw (yaw1 + v.gk_spin_ang);
+	}
+	else
+	{
+		v.gk_spin_ang = 0;
+	}
+
+	if (p.ishuman == 1)
+	{
+		if (time > v.gk_combo_t)
+			v.gk_combo_n = 0;
+		p.gk_st_speed = floor (spd + 0.5);
+		p.gk_st_nitro = floor (bound (0, v.gk_nitro, 100) + 0.5);
+		if (time >= v.gk_spin_cd)
+			p.gk_st_spin = 100;
+		else
+			p.gk_st_spin = floor (bound (0, (1 - (v.gk_spin_cd - time) / 1.60) * 100, 100) + 0.5);
+		p.gk_st_combo = bound (0, v.gk_combo_n, 99);
+		st_flags = 1;
+		if (is_boosted)
+			st_flags = st_flags | 2;
+		if (v.veh_air)
+			st_flags = st_flags | 4;
+		if (time >= v.gk_spin_cd && v.gk_nitro >= 18)
+			st_flags = st_flags | 8;
+		if (time < v.gk_shield_t)
+			st_flags = st_flags | 16;
+		if (autocvar_bm_kartmode > 0)
+			st_flags = st_flags | 32;
+		if (v.gk_drift_tier == 1)
+			st_flags = st_flags | 64;
+		else if (v.gk_drift_tier == 2)
+			st_flags = st_flags | 128;
+		else if (v.gk_drift_tier >= 3)
+			st_flags = st_flags | 192;
+		if (v.gk_combo_n == 2)
+			st_flags = st_flags | 256;
+		else if (v.gk_combo_n >= 3)
+			st_flags = st_flags | 512;
+		p.gk_st_flags = st_flags;
+	}
 
 	// ---- Seat Driver & Update Mario Kart Chase Camera
 	setorigin (p, v.origin - Veh_Fwd (yaw1) * 9 + '0 0 18');

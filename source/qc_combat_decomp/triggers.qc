@@ -883,6 +883,19 @@ void() trigger_push =
 	bm_push_head = self;
 };
 
+void() trigger_kart_boost =
+{
+	InitTrigger();
+	precache_sound("john_bird/swoop.wav");
+	self.touch = trigger_push_touch;
+	if (!self.speed)
+	{
+		self.speed = 158;
+	}
+	self.bm_push_next = bm_push_head;
+	bm_push_head = self;
+};
+
 void() trigger_monsterjump_touch =
 {
 	if (((other.flags & 35) != FL_MONSTER))

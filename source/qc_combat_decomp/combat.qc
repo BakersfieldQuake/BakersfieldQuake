@@ -181,6 +181,10 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 		targ.veh_blast_infl = inflictor;
 		targ.veh_blast_t = time;
 	}
+	if ((Veh_IsKart(targ.veh_kind) && (time < targ.gk_shield_t) && (targ.gk_shield_pct > 0) && (attacker != targ) && (attacker != targ.veh_driver)))
+	{
+		damage = max(1, (damage * (1 - targ.gk_shield_pct)));
+	}
 	if (((targ.classname == "wt_part_tank") || (targ.classname == "wt_part_catwalk") || (targ.classname == "wt_part_legs")))
 	{
 		local vector _wt_hit;

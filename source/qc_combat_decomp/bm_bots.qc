@@ -1764,7 +1764,10 @@ float() BM_BotDriveVehicle =
 
 	if (!self.bm_bot_veh_end)
 	{
-		self.bm_bot_veh_end = time + 14 + random () * 14;
+		if (is_kart && autocvar_bm_kartmode > 0)
+			self.bm_bot_veh_end = time + 45 + random () * 30;
+		else
+			self.bm_bot_veh_end = time + 14 + random () * 14;
 		self.bm_bot_veh_stuck_org = veh.origin;
 		self.bm_bot_veh_stuck_t = time + 1.0;
 		self.bm_bot_veh_stuck_n = 0;
@@ -1803,16 +1806,20 @@ float() BM_BotDriveVehicle =
 	}
 	self.enemy = (vis_foe != world) ? vis_foe : foe;
 
-	// Exit when vehicle is burning, drive timer expires, or wedged
+	// Extend kart timer in Kart Chaos if an enemy is nearby; exit when burning, timer expires, or wedged
+	if (is_kart && autocvar_bm_kartmode > 0 && !on_fire && self.bm_bot_veh_stuck_n < 3 && time >= self.bm_bot_veh_end && foe != world && foe_d < 950)
+		self.bm_bot_veh_end = time + 12;
+
 	if (on_fire || time >= self.bm_bot_veh_end || self.bm_bot_veh_stuck_n >= 3)
 	{
 		self.button0 = FALSE;
 		self.button2 = FALSE;
+		self.button3 = FALSE;
 		self.button4 = FALSE;
 		self.keys = 0;
 		self.impulse = 86;
 		self.bm_bot_veh_end = 0;
-		self.bm_bot_veh_cd = time + 7 + random () * 6;
+		self.bm_bot_veh_cd = time + ((autocvar_bm_kartmode > 0) ? (2 + random () * 2) : (7 + random () * 6));
 		return TRUE;
 	}
 
@@ -1931,6 +1938,7 @@ float() BM_BotDriveVehicle =
 
 	self.button0 = FALSE;
 	self.button2 = FALSE;
+	self.button3 = FALSE;
 	self.button4 = FALSE;
 
 	if (is_tank)
@@ -1960,6 +1968,10 @@ float() BM_BotDriveVehicle =
 			self.button2 = TRUE;
 		else if (time >= self.bm_bot_veh_rev && veh.gk_speed > 230 && fabs (diff) > 28 && random () < 0.025)
 			self.bm_bot_veh_drift_t = time + 0.65 + random () * 0.65;
+
+		// Spin Bump if an enemy is right next to the kart!
+		if (vis_foe != world && vis_d < 155 && veh.gk_nitro >= 18 && time >= veh.gk_spin_cd)
+			self.button3 = TRUE;
 
 		// Charge & fire heat-seeking rocket (hold M1 until armed, then release) or honk horn playfully
 		if (vis_foe != world && vis_d < 1850 && veh.gk_nitro >= GK_RKT_NITRO_COST && time >= veh.gk_rkt_cd)
@@ -2245,13 +2257,18 @@ void() BM_BotPostAI =
 						prey = veh;
 					veh = find (veh, classname, "misc_mm_tank");
 				}
-				if (prey == world)
+				if (prey == world || autocvar_bm_kartmode > 0)
 				{
-					veh = findradius (self.origin, 1400);
-					while (veh && prey == world)
+					local float krad;
+					krad = (autocvar_bm_kartmode > 0) ? 2600 : 1400;
+					veh = findradius (self.origin, krad);
+					while (veh && (prey == world || autocvar_bm_kartmode > 0))
 					{
 						if (Veh_IsKart (veh.veh_kind) && veh.veh_state == VEH_STATE_IDLE && veh.veh_driver == world)
+						{
 							prey = veh;
+							break;
+						}
 						veh = veh.chain;
 					}
 				}

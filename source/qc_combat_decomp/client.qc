@@ -1748,7 +1748,6 @@ void() CTF_team_spawn =
 .float	gk_spawn_kyaw;		// spawn point: 1000 + kart heading once checked (999 = no room for a kart)
 float	gk_spawn_n;			// deathmatch spawns on this map
 float	gk_spawn_k;			// ...of which have room for a kart
-float	gk_spawn_scanned;
 float	GK_SPAWN_RUN		= 320;		// a kart spawn needs this much clear road ahead
 
 // the hand-picked Downtown street spawns: their heading, or -1
@@ -1793,10 +1792,11 @@ float(entity spot, float yaw) Spawn_KartRoom =
 // the way the kart faces (clear road ahead), or -1 when this spawn is an ordinary one; worked out once per spawn
 float(entity spot) Spawn_KartYaw =
 {
-	local float yaw, best, room, i, y;
+	local float yaw, best, room, i, y, req_run;
 
 	if (spot.gk_spawn_kyaw)
 		return spot.gk_spawn_kyaw - 1000;
+	req_run = (autocvar_bm_kartmode > 0) ? 120 : GK_SPAWN_RUN;
 	yaw = Spawn_KartYawDowntown (spot);
 	if (yaw < 0)
 	{
@@ -1804,7 +1804,7 @@ float(entity spot) Spawn_KartYaw =
 		best = Spawn_KartRoom (spot, spot.angles_y);
 		yaw = spot.angles_y;
 		i = 0;
-		while (i < 8 && best < GK_SPAWN_RUN)
+		while (i < 8 && best < req_run)
 		{
 			y = spot.angles_y + 45 * (i + 1);
 			room = Spawn_KartRoom (spot, y);
@@ -1815,7 +1815,7 @@ float(entity spot) Spawn_KartYaw =
 			}
 			i = i + 1;
 		}
-		if (best < GK_SPAWN_RUN)
+		if (best < req_run)
 			yaw = -1;
 		else
 			yaw = Veh_NormYaw (yaw);
@@ -1834,6 +1834,7 @@ void() Spawn_KartScan =
 	e = find (world, classname, "info_player_deathmatch");
 	while (e != world)
 	{
+		e.gk_spawn_kyaw = 0;
 		gk_spawn_n = gk_spawn_n + 1;
 		if (Spawn_KartYaw (e) >= 0)
 			gk_spawn_k = gk_spawn_k + 1;
@@ -1909,14 +1910,22 @@ void(entity p, entity spot) Spawn_CheckKart =
 	if (spot == world)
 		return;
 	yaw = -1;
-	want = ((p.ishuman == 1 || random () < 0.55) && !CTF_ENABLED && autocvar_bm_kartspawn > 0 && !intermission_running);
+	if (autocvar_bm_kartmode > 0)
+		want = (!CTF_ENABLED && !intermission_running);
+	else
+		want = ((p.ishuman == 1 || random () < 0.55) && !CTF_ENABLED && autocvar_bm_kartspawn > 0 && !intermission_running);
 	if (want)
 	{
 		if (!gk_spawn_scanned)
 			Spawn_KartScan ();
 		yaw = Spawn_KartYaw (spot);
-		if (yaw < 0 || gk_spawn_k <= 0 || random () >= autocvar_bm_kartspawn * gk_spawn_n / gk_spawn_k)
+		if (yaw < 0)
 			want = FALSE;
+		else if (autocvar_bm_kartmode <= 0)
+		{
+			if (gk_spawn_k <= 0 || random () >= autocvar_bm_kartspawn * gk_spawn_n / gk_spawn_k)
+				want = FALSE;
+		}
 	}
 	if (!want)
 	{

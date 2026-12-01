@@ -1664,7 +1664,7 @@ float(entity v) Veh_SpawnKartExpired =
 		return FALSE;
 	if (!v.gk_idle_t)
 	{
-		v.gk_idle_t = time + 25;
+		v.gk_idle_t = time + ((autocvar_bm_kartmode > 0) ? 12 : 25);
 		return FALSE;
 	}
 	if (time < v.gk_idle_t)
@@ -1742,7 +1742,7 @@ void() Veh_Think =
 			if (!self.veh_temp && autocvar_veh_respawn > 0)
 			{
 				self.think = Veh_TryRespawn;
-				self.nextthink = time + min (autocvar_veh_respawn, 15);
+				self.nextthink = time + ((autocvar_bm_kartmode > 0) ? 3.0 : min (autocvar_veh_respawn, 15));
 				return;
 			}
 			if (self.gk_spawned)

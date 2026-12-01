@@ -41,6 +41,7 @@ var float	autocvar_bm_vote			= 1;		// 1 = players can vote on the map ("vote map
 var float	autocvar_bm_npcs			= 0;		// 1 = maps get their NPCs (street crowd, bar crowd, bosses, the Fox repair crew); 0 = none (2026-11-26)
 var float	autocvar_bm_traffic			= 0;		// 1 = AI cars and the spruce school bus drive around; 0 = clear streets (2026-11-26)
 var float	autocvar_bm_kartspawn		= 0.3;		// share of human spawns that start in a go-kart, on spawns with room to drive (0 = off)
+var float	autocvar_bm_kartmode		= 0;		// 1 = Kart Chaos: 100% kart spawns, fast kart respawns, boosted nitro & kart-crazy bots
 
 // Map-placed NPCs and traffic: off unless bm_npcs / bm_traffic. Map entities spawn before the first server frame
 // (framecount 0); the cheat summon impulses call the same spawn functions later, so those still work.
@@ -155,9 +156,13 @@ float(entity p) BM_ReloadDrop;		// how far below its usual place it is right now
 .float	gk_st_prog;			// Go-Kart rocket HUD: 0..100 charge/nitro/cooldown % (stat 110)
 .float	gk_st_nitro;		// Go-Kart rocket HUD: 0..100 current nitro % (stat 111)
 .float	gk_st_lock;			// Go-Kart rocket HUD: 1 = locked on a player (stat 120)
-.float	gk_st_tx;			// Go-Kart rocket HUD: locked target world X (stat 121)
-.float	gk_st_ty;			// ...Y (stat 122)
-.float	gk_st_tz;			// ...Z (stat 123)
+.float	gk_st_tx;			// Go-Kart rocket HUD: locked target world X (stat 125)
+.float	gk_st_ty;			// ...Y (stat 126)
+.float	gk_st_tz;			// ...Z (stat 127)
+.float	gk_st_speed;		// Go-Kart HUD: horizontal speed u/s (stat 133)
+.float	gk_st_flags;		// Go-Kart HUD: bitmask (1=driving,2=boost,4=air,8=spin_ready,16=shield,32=kartmode,64/128/192=drift_tier,256=streak2,512=streak3) (stat 134)
+.float	gk_st_spin;			// Go-Kart HUD: Spin Bump readiness 0..100 (stat 135)
+.float	gk_st_combo;		// Go-Kart HUD: active roadkill combo count (stat 136)
 .float	cy_st_mode;			// Cyrax Net HUD: 0=off, 1=charging, 2=pulling, 3=holding, 4=trapped (stat 128)
 .float	cy_st_prog;			// Cyrax Net HUD: 0..100 charge % or 0..300 remaining tenths (stat 129)
 .float	cy_st_flash;		// Cyrax Net HUD: incremented on each capture for green edge flash (stat 130)
@@ -267,6 +272,9 @@ float	bm_v_n;				// BM_VoteCount: humans, yes, no
 float	bm_v_yes;
 float	bm_v_no;
 string	bm_vote_map;		// the map being voted on, strzoned
+float	bm_vote_kind;		// 0 = map change, 1 = toggle Kart Chaos (bm_kartmode)
+float	bm_vote_kart_val;
+float	bm_kartmode_prev;
 
 // ---------------------------------------------------------------- per-frame cached cvars & active player list
 entity	bm_player_head;		// active connected "player" entities rebuilt once per frame in BM_StartFrame
