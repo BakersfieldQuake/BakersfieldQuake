@@ -221,7 +221,7 @@ jobs:
           for m in aerowalk bakersfielddowntown_lite bakersfieldish fox goldenwest hart kyle_range little_st_james lolmap1 morrorock ooika_lawrenceville slo_bike_kitchen soi6 terminal21; do
             rm -f out/BAKOQUAKE/BakersfieldQuake/maps/$m.* out/BAKOQUAKE/BakersfieldQuake/levelshots/$m.jpg
           done
-          rm -f out/BAKOQUAKE/BakersfieldQuake/zz_hart.pk3 out/BAKOQUAKE/BakersfieldQuake/zz_bakersfieldish.pk3
+          rm -f out/BAKOQUAKE/BakersfieldQuake/zz_hart.pk3 out/BAKOQUAKE/BakersfieldQuake/zz_bakersfieldish.pk3 out/BAKOQUAKE/BakersfieldQuake/zz_parkour.pk3 out/BAKOQUAKE/BakersfieldQuake/bm_up_30.cfg
           base_bakersfield=$(sha256sum out/BAKOQUAKE/BakersfieldQuake/bakersfield.pk3 | awk '{print $1}')
           base_q15=$(sha256sum out/BAKOQUAKE/quake15/q15.pk3 | awk '{print $1}')
           base_maps=$(LC_ALL=C sha256sum out/BAKOQUAKE/BakersfieldQuake/maps/*.bsp | sha256sum | awk '{print $1}')
