@@ -38,10 +38,6 @@ float	BMST_PLAYERMASK	= 80;		// bitmask of live visible human players in slots 0
 float	BMST_INTRO		= 69;
 float	BMST_BAKO_PADRE	= 120;		// Bakersfield-ish Padre Hotel structural integrity % (101=hidden, 1..99=damaged, 0=collapsed)
 float	BMST_BAKO_EVENT	= 121;		// Bakersfield-ish active collapse/rebuild event code
-float	BMST_PK_ON		= 161;		// Parkour Mode: 0=off, 1=ground/air, 2=wall, 3=ceiling
-float	BMST_PK_COMBO	= 162;		// Parkour Mode: momentum combo count
-float	BMST_PK_SPEED	= 163;		// Parkour Mode: speed u/s
-float	BMST_PK_TRICK	= 164;		// Parkour Mode: active trick / crawl code
 void(float w) BM_DrawBakoDestructHUD;
 
 // intro.dem screen milk drips (live gameplay bursts use 3D world milk only, with no white flash or HUD overlay)
@@ -2519,60 +2515,6 @@ void(float w, float h) BM_DrawIntroHUD =
 // panes): it could hide a player standing behind one. So it is switched on only for maps that have no such face.
 // source/mm_tools/perf/fence_solid.py lists them per map; run it before adding a map here. Every other map keeps the
 // engine default. bm_tracecull_auto 0 leaves the engine setting alone.
-void(float w, float h) Parkour_DrawHUD =
-{
-	local float pk_on, combo, spd, tr, y0;
-	local string hdr, trick_s, l1, l2, l3;
-
-	pk_on = getstati (BMST_PK_ON);
-	if (pk_on <= 0)
-		return;
-	if (getstati (STAT_HEALTH) <= 0 || intermission)
-		return;
-
-	combo = getstati (BMST_PK_COMBO);
-	spd = getstati (BMST_PK_SPEED);
-	tr = getstati (BMST_PK_TRICK);
-
-	if (pk_on == 2)
-		hdr = "^xfa3WALL CRAWLING!!";
-	else if (pk_on == 3)
-		hdr = "^x4efCEILING STROLLING!!";
-	else if (combo >= 5)
-		hdr = "^xff3HARDCORE PARKOUR!!";
-	else
-		hdr = "^xf72PARKOUR! PARKOUR!";
-
-	if (tr == 1) trick_s = "STARFISH BELLY-FLOP";
-	else if (tr == 2) trick_s = "BOTCHED CORRIDOR SOMERSAULT";
-	else if (tr == 3) trick_s = "SHAMELESS MICRO-HOP + THUMBS UP";
-	else if (tr == 4) trick_s = "LEAPFROG INTO SPLITS";
-	else if (tr == 5) trick_s = "720 HELICOPTER GAINER";
-	else if (tr == 6) trick_s = "BOX PLUNGE + LEG TANTRUM";
-	else if (tr == 7) trick_s = "HUMAN SURFBOARD LOG-ROLL";
-	else if (tr == 8) trick_s = "10.0 OLYMPIC JAZZ-HANDS STICK";
-	else if (tr == 9) trick_s = "PHANTOM PIGGYBACK BRONCO";
-	else if (tr == 10) trick_s = "BOTCHED CARTWHEEL FACEPLANT";
-	else if (tr == 11) trick_s = "720 HEADSPIN HELICOPTER";
-	else if (tr == 12) trick_s = "PANICKED DESK-MOUNTAIN SCRAMBLE";
-	else if (tr == 13) trick_s = "HEEL-SLIDE MOONWALK RECOVERY";
-	else if (tr == 14) trick_s = "LOONEY-TUNES BANANA SLIP";
-	else if (tr == 20) trick_s = "WALL ARROGANT POWER-STRUT";
-	else if (tr == 21) trick_s = "UNHINGED GREMLIN SPIDER CRAWL";
-	else if (tr == 22) trick_s = "UPSIDE-DOWN SMUG CEILING STROLL";
-	else if (tr == 23) trick_s = "NARUTO-WINGS OFFICE SPRINT";
-	else trick_s = "RUN INTO ANY WALL TO CRAWL";
-
-	y0 = BM_CornerBottomY (h) - 29;
-	l1 = strcat (hdr, "  ^3x", ftos (combo));
-	l2 = strcat ("^7", trick_s, "  ^8(", ftos (spd), " u/s)");
-	l3 = "^8[M1]^7 Trick  ^8[SPACE]^7 Jump/Flip  ^8[CTRL]^7 Roll/Drop  ^8[SHIFT]^7 Gainer  ^8[ALT]^7 Exit";
-
-	BM_ShadowColorRight (w - 8, y0, l1, 7.5, 0.96);
-	BM_ShadowColorRight (w - 8, y0 + 11, l2, 5.5, 0.94);
-	BM_ShadowColorRight (w - 8, y0 + 21, l3, 4.6, 0.86);
-};
-
 float(string n) BM_MapIs =
 {
 	if (mapname == n)

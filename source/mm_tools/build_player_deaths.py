@@ -2857,7 +2857,6 @@ def resolve_picks(args):
 def main():
     import hashlib
     import build_player_actions as bpa
-    import build_player_parkour as bpk
 
     ap = argparse.ArgumentParser(description="Build classic Ranger custom death & action animations, voting HTML, and zz_player_deaths.pk3.")
     ap.add_argument("--bakersfield-pk3", type=str, default=BAKER_PK3, help="Path to base bakersfield.pk3")
@@ -2890,7 +2889,6 @@ def main():
     selected = [by_id[picks[c["cat"]]] for c in CATEGORIES]
     act_by_id = {a["id"]: a for a in all_actions}
     selected_actions = [act_by_id[action_picks[c["cat"]]] for c in bpa.ACTION_CATEGORIES]
-    selected_actions.extend(bpk.generate_parkour_anims(rig))
 
     new_mdl, manifest = build_player_id1_with_deaths(mdl_info, selected, anorms, action_anims=selected_actions)
 

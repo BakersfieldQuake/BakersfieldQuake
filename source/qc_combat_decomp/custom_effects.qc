@@ -816,12 +816,9 @@ void() v_weapon_position_think =
 		return;
 	}
 	weapon_swap_anim();
-	if ((self.owner.v_weapon_position_helper == 0) || self.owner.pk_on)
+	if ((self.owner.v_weapon_position_helper == 0))
 	{
-		if (!self.owner.pk_on)
-			self.owner.weaponmodel = self.model;
-		else
-			self.owner.weaponmodel = "";
+		self.owner.weaponmodel = self.model;
 		remove(self);
 		return;
 	}

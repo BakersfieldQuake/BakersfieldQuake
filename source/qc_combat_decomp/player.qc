@@ -2667,7 +2667,6 @@ void() PlayerDie =
 	HeldVwep_Clear(self);
 	Underdog_ClearFx(self);
 	Para_Reset(self);
-	Parkour_Reset(self);
 	if ((autocvar_chasecam_death_view && !cvar("chase_active")))
 	{
 		stuffcmd(self, "chase_active 1\n");

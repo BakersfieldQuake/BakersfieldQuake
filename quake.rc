@@ -134,8 +134,7 @@ alias bm_up_25 "exec bm_up_26.cfg; bm_up_26"
 alias bm_up_26 "exec bm_up_27.cfg; bm_up_27"
 alias bm_up_27 "exec bm_up_28.cfg; bm_up_28"
 alias bm_up_28 "exec bm_up_29.cfg; bm_up_29"
-alias bm_up_29 "exec bm_up_30.cfg; bm_up_30"
-alias bm_up_30 "seta bm_defver 30"
+alias bm_up_29 "seta bm_defver 29"
 bm_up_$bm_defver
 
 // Always start in FPS bindmap 0, and re-apply user vehicle_binds.cfg if present (survives bm_binds.cfg unbindall)

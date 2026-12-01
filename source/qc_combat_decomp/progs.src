@@ -47,7 +47,6 @@ bm_killcam_defs.qc
 proj_collide_defs.qc
 flyby_defs.qc
 bako_destruct_defs.qc
-parkour_defs.qc
 waypoints.map_dm1.qc
 waypoints.map_dm2.qc
 waypoints.map_dm3.qc
@@ -177,7 +176,6 @@ KickGibs.qc
 player.qc
 player_deaths_frames.qc
 player_deaths.qc
-parkour.qc
 monsters.qc
 revive.qc
 lg_fatality.qc
