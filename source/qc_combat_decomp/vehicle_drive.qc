@@ -1032,7 +1032,12 @@ void(entity p, entity v, float dt) Veh_DriveCamera =
 	{
 		// 3rd-person chase: elevated cleanly above the tall L2H2 roof with speed pullback, look-ahead, and drift yaw lag
 		cdist = max (180, hl * 2.30);
-		if (v.veh_kind == VEH_VAN)
+		if (v.gk_para_on && v.veh_kind == VEH_VAN)
+		{
+			cdist = 385;
+			cup = 135;
+		}
+		else if (v.veh_kind == VEH_VAN)
 			cup = VD_CAM_UP;
 		else
 			cup = max (62, ht + 22);
@@ -1868,7 +1873,7 @@ void(entity p, entity v) Veh_TryExit =
 	local vector vel, outd;
 	local entity r;
 
-	if (v.gk_para_on && Veh_IsKart (v.veh_kind))
+	if (v.gk_para_on && (Veh_IsKart (v.veh_kind) || v.veh_kind == VEH_VAN))
 	{
 		Para_KartBailToChute (p, v);
 		return;
@@ -2336,6 +2341,19 @@ float() Veh_DriveFrame =
 			sound (v, CHAN_WEAPON, "vehicles/horn_tuktuk.wav", 1, ATTN_NORM);
 		else
 			sound (v, CHAN_WEAPON, "vehicles/horn.wav", 1, ATTN_NORM);
+	}
+
+	if (v.gk_para_on)
+	{
+		local float v_spc_edge, v_cr_now, v_cr_edge;
+
+		v_spc_edge = (hb && !v.gk_hop_prev);
+		v.gk_hop_prev = hb;
+		v_cr_now = (self.movement_z < -50);
+		v_cr_edge = (v_cr_now && !self.para_crouch_prev);
+		self.para_crouch_prev = v_cr_now;
+		if (Para_KartDriveStep (self, v, dt, thr, brk, steer_in, v_spc_edge, v_cr_edge, FALSE))
+			return TRUE;
 	}
 
 	// the wheel eases toward the key: snappy turn-in, quick self-centering, fastest counter-steer

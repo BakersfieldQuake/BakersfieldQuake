@@ -29,6 +29,7 @@ import os
 import re
 import sys
 import tempfile
+import wave
 import zipfile
 from pathlib import Path
 
@@ -783,6 +784,99 @@ def _build_para_ranger_md3(bakersfield_pk3: Path) -> dict:
     }
 
 
+def _pcm_wav_bytes(samples: np.ndarray, sr: int = 22050) -> bytes:
+    """Encode float64 mono [-1, 1] array to deterministic 16-bit PCM WAV bytes."""
+    s = np.asarray(samples, dtype=np.float64)
+    s = s - np.mean(s)
+    pk = float(np.max(np.abs(s)))
+    if pk > 1e-6:
+        s = s * min(1.0, 0.92 / pk)
+    pcm = np.clip(np.round(s * 32767.0), -32768, 32767).astype("<i2")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(pcm.tobytes())
+    return buf.getvalue()
+
+
+def _band_noise(rng: np.random.Generator, n: int, sr: int, lo_hz: float, hi_hz: float) -> np.ndarray:
+    x = rng.standard_normal(n)
+    freqs = np.fft.rfftfreq(n, d=1.0 / sr)
+    spec = np.fft.rfft(x)
+    gain = np.ones_like(freqs)
+    if lo_hz > 0:
+        gain *= 1.0 / np.sqrt(1.0 + (lo_hz / np.maximum(freqs, 1.0)) ** 4)
+    if hi_hz > 0:
+        gain *= 1.0 / np.sqrt(1.0 + (freqs / hi_hz) ** 4)
+    return np.fft.irfft(spec * gain, n=n)
+
+
+def _make_sound_open_wav(sr: int = 22050) -> bytes:
+    """Canopy snap-open: crisp nylon unfurl rip + deep air-catch billow thump."""
+    rng = np.random.default_rng(19960622)
+    dur = 0.78
+    n = int(round(dur * sr))
+    t = np.arange(n, dtype=np.float64) / sr
+
+    # Nylon unfurl snap (0..0.18s)
+    rip = _band_noise(rng, n, sr, 900.0, 4200.0)
+    rip_env = np.exp(-((t - 0.045) / 0.045) ** 2) * 0.65 + np.exp(-((t - 0.14) / 0.035) ** 2) * 0.45
+
+    # Deep air-catch boom as canopy pressurizes (0.12..0.48s)
+    thump_f = 105.0 * np.exp(-np.maximum(0.0, t - 0.11) * 7.5) + 34.0
+    phase = 2.0 * math.pi * np.cumsum(thump_f) / sr
+    thump_env = np.where(t >= 0.10, np.sin(np.clip((t - 0.10) / 0.05, 0.0, 1.0) * math.pi * 0.5) * np.exp(-np.maximum(0.0, t - 0.10) * 6.0), 0.0)
+    thump = np.sin(phase) * thump_env * 0.95
+
+    # Broad pressurized fabric whoosh tail
+    whoosh = _band_noise(rng, n, sr, 140.0, 1400.0)
+    whoosh_env = np.sin(np.clip(t / 0.22, 0.0, 1.0) * math.pi * 0.5) * np.exp(-np.maximum(0.0, t - 0.14) * 3.8)
+
+    sig = rip * rip_env + thump + whoosh * whoosh_env * 0.75
+    fade = np.minimum(1.0, (dur - t) / 0.04)
+    return _pcm_wav_bytes(sig * np.clip(fade, 0.0, 1.0), sr)
+
+
+def _make_sound_cut_wav(sr: int = 22050) -> bytes:
+    """Buckle release clack + sharp air-slice swoosh when cutting canopy."""
+    rng = np.random.default_rng(19960623)
+    dur = 0.42
+    n = int(round(dur * sr))
+    t = np.arange(n, dtype=np.float64) / sr
+
+    # Metallic/nylon release snap at t=0..0.04s
+    snap = (np.sin(2.0 * math.pi * 1380.0 * t) * 0.6 + np.sin(2.0 * math.pi * 2950.0 * t) * 0.4) * np.exp(-t * 85.0)
+    # Rapid wind-slice whoosh
+    air = _band_noise(rng, n, sr, 420.0, 3200.0)
+    air_env = np.sin(np.clip(t / 0.06, 0.0, 1.0) * math.pi * 0.5) * np.exp(-np.maximum(0.0, t - 0.05) * 6.5)
+
+    sig = snap * 0.85 + air * air_env * 0.90
+    fade = np.minimum(1.0, (dur - t) / 0.03)
+    return _pcm_wav_bytes(sig * np.clip(fade, 0.0, 1.0), sr)
+
+
+def _make_sound_wind_wav(sr: int = 22050) -> bytes:
+    """Seamless rushing wind + subtle nylon canopy flutter loop."""
+    rng = np.random.default_rng(19960624)
+    dur = 1.60
+    n = int(round(dur * sr))
+    ov = int(round(0.20 * sr))
+    raw_n = n + ov
+    t = np.arange(raw_n, dtype=np.float64) / sr
+
+    rush = _band_noise(rng, raw_n, sr, 130.0, 1550.0)
+    flutter = _band_noise(rng, raw_n, sr, 260.0, 900.0) * (0.28 + 0.14 * np.sin(2.0 * math.pi * 5.0 * t))
+    raw = rush * 0.75 + flutter * 0.45
+
+    # Crossfade head & tail for click-free looping
+    w = np.linspace(0.0, 1.0, ov)
+    loop = raw[:n].copy()
+    loop[:ov] = raw[:ov] * w + raw[n:n + ov] * (1.0 - w)
+    return _pcm_wav_bytes(loop, sr)
+
+
 def _write_reproducible_pk3(out_pk3: Path, entries: dict[str, bytes]) -> None:
     out_pk3.parent.mkdir(parents=True, exist_ok=True)
     tmp_pk3 = out_pk3.with_suffix(".pk3.tmp")
@@ -815,6 +909,9 @@ def build_zz_parachute(bakersfield_pk3: Path, out_pk3: Path) -> Path:
         "progs/parachute.md3_0.skin": f"canopy,{SHADER_CANOPY}\nrigging,{SHADER_HARNESS}\n".encode("ascii"),
         "progs/parachute_kart.md3_0.skin": f"canopy,{SHADER_CANOPY}\nrigging,{SHADER_HARNESS}\n".encode("ascii"),
         "progs/para_ranger.md3_0.skin": f"ranger_body,{SHADER_RANGER}\n".encode("ascii"),
+        "sound/parachute/open.wav": _make_sound_open_wav(),
+        "sound/parachute/cut.wav": _make_sound_cut_wav(),
+        "sound/parachute/wind.wav": _make_sound_wind_wav(),
     }
 
     with tempfile.TemporaryDirectory(prefix="zz_parachute_build_") as tmp:

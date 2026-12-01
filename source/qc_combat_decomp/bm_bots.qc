@@ -1758,7 +1758,7 @@ float() BM_BotDriveVehicle =
 		return FALSE;
 
 	is_kart = (!is_tank && Veh_IsKart (veh.veh_kind));
-	if (is_kart && veh.gk_para_on)
+	if ((!is_tank && veh.gk_para_on) || (is_tank && veh.mmt_para_on))
 	{
 		self.bm_bot_veh_end = time + 18;
 		self.bm_bot_veh_stuck_t = time + 1.5;

@@ -1351,7 +1351,12 @@ vector(entity p, entity tank) MMT_GetCrosshairTarget =
 	makevectors (look_ang);
 
 	pivot = tank.origin + '0 0 98';
-	if (p.mmt_cam_mode)
+	if (tank.mmt_para_on)
+	{
+		dist_back = 470;
+		lift_up = 115;
+	}
+	else if (p.mmt_cam_mode)
 	{
 		dist_back = 385;
 		lift_up = 58;
@@ -1741,6 +1746,7 @@ void(entity tank, entity p, float forced) MMT_Leave =
 		remove (tank.mmt_cam);
 		tank.mmt_cam = world;
 	}
+	Para_TankDetach (tank, FALSE);
 };
 
 void(entity p, entity tank) MMT_Enter =
@@ -2076,6 +2082,11 @@ float() MMTank_DriveFrame =
 	if (self.impulse == 86)
 	{
 		self.impulse = 0;
+		if (tank.mmt_para_on)
+		{
+			Para_TankBailToChute (self, tank);
+			return TRUE;
+		}
 		MMT_Leave (tank, self, FALSE);
 		return TRUE;
 	}
@@ -2101,6 +2112,19 @@ float() MMTank_DriveFrame =
 	thr = bound (-1, self.movement_x / 160, 1);
 	steer_in = bound (-1, self.movement_y / 160, 1);
 	brake_on = self.button2;
+
+	if (tank.mmt_para_on)
+	{
+		local float t_spc_edge, t_cr_now, t_cr_edge;
+
+		t_spc_edge = (brake_on && !self.para_jump_prev);
+		self.para_jump_prev = brake_on;
+		t_cr_now = (self.movement_z < -50);
+		t_cr_edge = (t_cr_now && !self.para_crouch_prev);
+		self.para_crouch_prev = t_cr_now;
+		if (Para_TankDriveStep (self, tank, dt, thr, steer_in, t_spc_edge, t_cr_edge))
+			return TRUE;
+	}
 
 	pack = MMT_ClampPack (autocvar_mm_tank_soundpack);
 	if (brake_on && time >= tank.mmt_horn_t)
@@ -2320,6 +2344,7 @@ void(entity tank, float forced) MMT_CatastrophicExplode =
 		atk = tank;
 
 	MMT_EjectOrKillDriver (tank, atk);
+	Para_TankDetach (tank, FALSE);
 
 	if (tank.mmt_turret != world)
 		tank.mmt_turret.effects = tank.mmt_turret.effects | EF_NODRAW;
@@ -2531,6 +2556,7 @@ void(entity tank) MMT_FreeChildren =
 	if (tank.mmt_wheelman != world) { remove (tank.mmt_wheelman); tank.mmt_wheelman = world; }
 	if (tank.mmt_bar_prop != world) { remove (tank.mmt_bar_prop); tank.mmt_bar_prop = world; }
 	if (tank.mmt_cam != world) { remove (tank.mmt_cam); tank.mmt_cam = world; }
+	Para_TankDetach (tank, FALSE);
 };
 
 void() MMT_Think =

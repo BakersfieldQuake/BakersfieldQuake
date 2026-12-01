@@ -471,7 +471,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: pk3cache/zz_player_deaths.pk3
-          key: zz_player_deaths-${{ env.BASE_BAKERSFIELD_SHA256 }}-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/build_player_deaths.py', 'repo/source/mm_tools/build_player_actions.py', 'repo/source/mm_tools/gokart_driver.py', 'repo/source/mm_tools/id1/player.mdl', 'repo/source/mm_tools/id1/h_player.mdl') }}
+          key: zz_player_deaths-${{ env.BASE_BAKERSFIELD_SHA256 }}-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/build_player_deaths.py', 'repo/source/mm_tools/build_player_actions.py', 'repo/source/mm_tools/build_player_parkour.py', 'repo/source/mm_tools/gokart_driver.py', 'repo/source/mm_tools/id1/player.mdl', 'repo/source/mm_tools/id1/h_player.mdl') }}
 
       - name: Cache zz_robdrone.pk3
         id: cache_robdrone
@@ -931,6 +931,12 @@ jobs:
           mkdir -p pk3cache
           python -I repo/source/mm_tools/selected_sounds/build_selected_sounds_pk3.py pk3cache/zz_selected_sounds.pk3 --verify-repro
 
+      - name: Build zz_parkour.pk3
+        # Parkour shout clips (source/mm_tools/parkour/assets). Pure stdlib zip, needs no cache.
+        run: |
+          mkdir -p pk3cache
+          python -I repo/source/mm_tools/parkour/build_parkour_pk3.py pk3cache/zz_parkour.pk3 --verify-repro
+
       - name: Build zz_console.pk3
         # Crisp high-contrast classic Quake font (gfx/conchars.png). Pure stdlib zip, needs no cache.
         run: |
@@ -1015,7 +1021,7 @@ jobs:
 
       - name: Add overlay pk3s to the package
         run: |
-          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 out/BAKOQUAKE/BakersfieldQuake/
+          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_parkour.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 out/BAKOQUAKE/BakersfieldQuake/
           sha256sum pk3cache/*.pk3
 
       - name: Cache fteqcc
@@ -1242,6 +1248,9 @@ jobs:
                       "progs/para_harness.png",
                       "progs/para_ranger.png",
                       "scripts/parachute.shader",
+                      "sound/parachute/open.wav",
+                      "sound/parachute/cut.wav",
+                      "sound/parachute/wind.wav",
                   ):
                       if req not in pnames:
                           errors.append(f"zz_parachute.pk3 lacks {req}")
@@ -1485,6 +1494,7 @@ jobs:
                                           "sound/wcannon/wc_lrun13.wav", "sound/megaman/boom28.wav",
                                           "sound/wcannon/wc_remix_trap.wav", "sound/wcannon/wc_remix_yodel.wav",
                                           "sound/funny/fart2.wav", "sound/dookie/dk_dotdot.wav")),
+              ("zz_parkour.pk3", ("sound/parkour/parkour1.wav", "sound/parkour/parkour8.wav", "sound/parkour/parkour_box.wav")),
           ):
               pk3_path = os.path.join(root, "BakersfieldQuake", pk3_name)
               if not os.path.isfile(pk3_path):
