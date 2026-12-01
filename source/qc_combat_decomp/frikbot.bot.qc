@@ -1221,10 +1221,18 @@ void() BotFrame =
 		{
 			if ((active_clients & ClientBitFlag(num)))
 			{
-				frik_obstacles();
-				CL_KeyMove();
-				SV_ClientThink();
-				SV_Physics_Client();
+				if (self.para_on)
+				{
+					Para_BotSteer();
+					SV_Physics_Client();
+				}
+				else
+				{
+					frik_obstacles();
+					CL_KeyMove();
+					SV_ClientThink();
+					SV_Physics_Client();
+				}
 			}
 		}
 		self = nextent(self);

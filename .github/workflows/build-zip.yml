@@ -404,6 +404,13 @@ jobs:
           path: pk3cache/zz_rocketrider.pk3
           key: zz_rocketrider-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/rocket_rider/build_rocketrider_pk3.py', 'repo/source/mm_tools/rocket_rider/build_v1_classic.py', 'repo/source/mm_tools/rocket_rider/common.py', 'repo/source/mm_tools/gokart_driver.py', 'repo/source/mm_tools/md3lib.py', 'repo/source/mm_tools/id1/player.mdl') }}
 
+      - name: Cache zz_parachute.pk3
+        id: cache_parachute
+        uses: actions/cache/restore@v6
+        with:
+          path: pk3cache/zz_parachute.pk3
+          key: zz_parachute-${{ env.BASE_BAKERSFIELD_SHA256 }}-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/build_parachute_pk3.py', 'repo/source/mm_tools/gokart_driver.py', 'repo/source/mm_tools/md3lib.py', 'repo/source/mm_tools/id1/player.mdl') }}
+
       - name: Cache zz_johnbird.pk3
         id: cache_johnbird
         uses: actions/cache/restore@v6
@@ -641,6 +648,19 @@ jobs:
         with:
           path: pk3cache/zz_rocketrider.pk3
           key: ${{ steps.cache_rocketrider.outputs.cache-primary-key }}
+
+      - name: Build zz_parachute.pk3
+        if: steps.cache_parachute.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p pk3cache
+          python -I repo/source/mm_tools/build_parachute_pk3.py out/BAKOQUAKE/BakersfieldQuake/bakersfield.pk3 pk3cache/zz_parachute.pk3
+
+      - name: Save zz_parachute.pk3 cache
+        if: steps.cache_parachute.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: pk3cache/zz_parachute.pk3
+          key: ${{ steps.cache_parachute.outputs.cache-primary-key }}
 
       - name: Build zz_johnbird.pk3
         if: steps.cache_johnbird.outputs.cache-hit != 'true'
@@ -995,7 +1015,7 @@ jobs:
 
       - name: Add overlay pk3s to the package
         run: |
-          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 out/BAKOQUAKE/BakersfieldQuake/
+          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 out/BAKOQUAKE/BakersfieldQuake/
           sha256sum pk3cache/*.pk3
 
       - name: Cache fteqcc
@@ -1204,6 +1224,27 @@ jobs:
                   ):
                       if req not in rnames:
                           errors.append(f"zz_rocketrider.pk3 lacks {req}")
+
+          parachute = os.path.join(root, "BakersfieldQuake", "zz_parachute.pk3")
+          if not os.path.isfile(parachute):
+              errors.append("missing BakersfieldQuake/zz_parachute.pk3")
+          else:
+              with zipfile.ZipFile(parachute) as z:
+                  pnames = set(z.namelist())
+                  for req in (
+                      "progs/parachute.md3",
+                      "progs/parachute.md3_0.skin",
+                      "progs/parachute_kart.md3",
+                      "progs/parachute_kart.md3_0.skin",
+                      "progs/para_ranger.md3",
+                      "progs/para_ranger.md3_0.skin",
+                      "progs/para_canopy.png",
+                      "progs/para_harness.png",
+                      "progs/para_ranger.png",
+                      "scripts/parachute.shader",
+                  ):
+                      if req not in pnames:
+                          errors.append(f"zz_parachute.pk3 lacks {req}")
 
           johnbird = os.path.join(root, "BakersfieldQuake", "zz_johnbird.pk3")
           if not os.path.isfile(johnbird):

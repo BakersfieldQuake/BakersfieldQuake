@@ -284,7 +284,7 @@ float(entity p, float kind) HeldVwep_ShouldShow =
 		return FALSE;
 	if (p.bm_rl_slot && !p.bm_rl_quiet && p.health > 0 && !M4_ShowsReload(p))
 		return FALSE;
-	if (FD_Flying(p) || Veh_Driving(p) || p.veh_ride != world || JohnBird_Flying(p) || RocketRider_Flying(p) || MMTank_Driving(p) || EricCannon_Active(p))
+	if (FD_Flying(p) || Veh_Driving(p) || p.veh_ride != world || JohnBird_Flying(p) || RocketRider_Flying(p) || MMTank_Driving(p) || EricCannon_Active(p) || Para_Active(p))
 		return FALSE;
 
 	if (kind == HELD_MILKY)
@@ -2090,6 +2090,7 @@ void() PutClientInServer =
 	JohnBird_Reset(self);	// clear sticky slow / burning / CSQC stats on spawn
 	RocketRider_Reset(self);	// restore camera/body if respawning after Rocket Rider death
 	KC_Reset(self);
+	Para_Reset(self);
 	Practice_OnPlayerSpawn(self);
 	Hammer_Spawn();	// no charge left over (hammer.qc)
 	W_SetCurrentAmmo();
@@ -2223,7 +2224,7 @@ void() PutClientInServer =
 	Underdog_Spawn();
 	BM_PlayerSpawned();	// spawn protection
 	FloatHead_StartSpawner();	// floating heads in deathmatch (floathead.qc)
-	Spawn_CheckKart(self, spot);	// some Downtown spawns start in a go-kart
+	Para_CheckSpawn(self, spot);	// Downtown sky-parachute / sky-kart / street-kart spawn dispatcher
 	if (intermission_running)
 		BM_JoinIntermission(self);	// audit 2026-11-26
 };
@@ -2979,6 +2980,8 @@ float(entity p) CL_InVehicleHidden =
 		return TRUE;
 	if ((p.ec_cannon_ent != world && !bm_wasfreed(p.ec_cannon_ent)) || p.ec_watch_until > time)
 		return TRUE;
+	if (p.para_on)
+		return TRUE;
 	return FALSE;
 };
 
@@ -3045,7 +3048,7 @@ void() PlayerPreThink =
 			self.PLR_SNDSPD = 100;
 		}
 	}
-	if ((autocvar_coop_life_pool && (self.health > 0)) && !Veh_Driving(self) && (self.veh_ride == world) && !JohnBird_Flying(self) && !RocketRider_Flying(self) && !MMTank_Driving(self) && !EricCannon_Active(self) && !FD_Flying(self))
+	if ((autocvar_coop_life_pool && (self.health > 0)) && !Veh_Driving(self) && (self.veh_ride == world) && !JohnBird_Flying(self) && !RocketRider_Flying(self) && !MMTank_Driving(self) && !EricCannon_Active(self) && !FD_Flying(self) && !Para_Active(self))
 	{
 		self.clientcamera = self;
 	}
@@ -4191,7 +4194,12 @@ void() PlayerPostThink =
 		{
 			if ((self.jump_flag < -650))
 			{
-				if ((time < self.skypad_safe_t))
+				if ((time < self.para_safe_t))
+				{
+					self.para_safe_t = 0;
+					sound7(self, CHAN_VOICE, "player/land.wav", 1, ATTN_NORM, SNDSPD);
+				}
+				else if ((time < self.skypad_safe_t))
 				{
 					self.skypad_safe_t = 0;
 					SkyPad_LandWave();

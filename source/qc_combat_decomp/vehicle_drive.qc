@@ -1545,6 +1545,7 @@ void(entity v, vector pos, vector vel, float forced) Veh_Leave =
 		remove (v.veh_driverent);
 		v.veh_driverent = world;
 	}
+	Para_KartDetach (v, FALSE);
 	if (Veh_IsKart (v.veh_kind) && v.gk_spin_ang != 0)
 	{
 		v.angles_y = Veh_NormYaw (v.angles_y - v.gk_spin_ang);
@@ -1867,6 +1868,12 @@ void(entity p, entity v) Veh_TryExit =
 	local vector vel, outd;
 	local entity r;
 
+	if (v.gk_para_on && Veh_IsKart (v.veh_kind))
+	{
+		Para_KartBailToChute (p, v);
+		return;
+	}
+
 	spd = vlen (v.velocity);
 	if (!Veh_ExitSpot (v, p))
 	{
@@ -2056,6 +2063,7 @@ void(entity p, entity v) Veh_Enter =
 		remove (v.veh_driverent);
 		v.veh_driverent = world;
 	}
+	Para_KartDetach (v, FALSE);
 	if (Veh_IsKart (v.veh_kind))
 	{
 		de = spawn ();

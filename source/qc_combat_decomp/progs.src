@@ -30,6 +30,7 @@ m4_defs.qc
 jetpack_defs.qc
 milky_defs.qc
 vehicles_defs.qc
+parachute_defs.qc
 triple_wheeled_defs.qc
 john_bird_defs.qc
 cyrax_defs.qc
@@ -170,6 +171,7 @@ world.qc
 gibs_precache.qc
 splash.qc
 client.qc
+parachute.qc
 KickGibs.qc
 player.qc
 player_deaths_frames.qc
