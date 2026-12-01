@@ -1212,6 +1212,9 @@ void() Veh_SpawnReset =
 	self.veh_ride = world;
 	self.veh_seat = 0;
 	self.veh_bail_safe_t = 0;
+	self.gk_launch_until = 0;
+	self.gk_throw_slam_t = 0;
+	self.gk_thrown_by = world;
 };
 
 // World-space drive-by seat offset for passenger `seat` (1..5): sits around the perimeter/bed/roof above Veh_DrivenTopZ
@@ -1689,11 +1692,11 @@ void(entity v, float dt) Veh_CoastStep =
 			{
 				imp = 0 - vn;
 				living = FALSE;
-				if (vd_hitent != world && vd_hitent.takedamage && ((vd_hitent.flags & FL_CLIENT) || (vd_hitent.flags & FL_MONSTER)))
+				if (GK_IsLivingTarget (vd_hitent))
 				{
 					living = TRUE;
-					Veh_RamHit (v, vd_hitent, imp);
-					vel = vel * 0.95;
+					GK_RamLiving (v, vd_hitent, vlen (vel));
+					vel = vel * 0.98;
 				}
 				else
 				{

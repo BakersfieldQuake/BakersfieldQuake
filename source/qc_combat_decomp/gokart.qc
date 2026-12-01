@@ -66,6 +66,8 @@ void(entity v) GK_InitKart =
 	v.gk_rkt_charge = 0;
 	v.gk_rkt_armed = FALSE;
 	v.gk_rkt_cd = 0;
+	v.gk_combo_n = 0;
+	v.gk_combo_t = 0;
 };
 
 // Cockpit view: the driver sees his own arms and hands on the wheel, but not the inside of his head.
@@ -639,20 +641,43 @@ float(entity e) GK_IsSmashableProp =
 	return FALSE;
 };
 
-// Kart hits a player, bot, or monster: massive launch knockback + 25-65 HP (lethal at full Shift boost)
+// Living targets include players, bots, monsters, and ambient street/party humanoid NPCs
+float(entity e) GK_IsLivingTarget =
+{
+	if (e == world || !e.takedamage || e.health <= 0)
+		return FALSE;
+	if (e.veh_kind > 0 || e.classname == "veh_van_clip" || e.classname == "misc_mm_tank")
+		return FALSE;
+	if (GK_IsSmashableProp (e))
+		return FALSE;
+	if ((e.flags & FL_CLIENT) || (e.flags & FL_MONSTER))
+		return TRUE;
+	if (e.solid == SOLID_SLIDEBOX && e.bako_group == 0 && e.classname != "func_breakable")
+		return TRUE;
+	return FALSE;
+};
+
+// Kart hits a player, bot, or monster: high speed-scaled damage, huge forward/arc throw if they survive,
+// nitro/boost reward, combo callout, and wall-slam follow-through
 float(entity v, entity hit, float spd) GK_RamLiving =
 {
-	local entity driver;
-	local float dmg;
-	local vector dir;
+	local entity driver, drv_p;
+	local float dmg, boosted, horiz, vz, side_amt, killed;
+	local vector dir, lft, away, throw_vel;
+	local string cname, toast;
 
-	if (time < hit.veh_hit_t || hit.veh_ride == v || (hit.veh_last_van == v && time < hit.veh_bail_safe_t))
+	if (hit == v.veh_driver || time < hit.veh_hit_t || hit.veh_ride == v || (hit.veh_last_van == v && time < hit.veh_bail_safe_t))
 		return FALSE;
-	if (spd < 150)
+	if (hit.veh_van != world || hit.mmt_tank != world || hit.jb_vehicle != world || hit.rr_vehicle != world)
+		return FALSE;
+	if (spd < 130)
 		return FALSE;
 
 	driver = GK_DamageAttacker (v);
+	if (((teamplay == 1) || CTF_ENABLED) && driver != world && hit.team > 0 && hit.team == driver.team && hit != driver)
+		return FALSE;
 
+	lft = Veh_Lft (v.angles_y);
 	dir = v.velocity;
 	dir_z = 0;
 	if (vlen (dir) > 10)
@@ -660,26 +685,267 @@ float(entity v, entity hit, float spd) GK_RamLiving =
 	else
 		dir = Veh_Fwd (v.angles_y);
 
-	if (v.gk_boosting && spd >= 1150)
-		dmg = 125;		// lethal only at full Shift boost
+	away = hit.origin - v.origin;
+	away_z = 0;
+	side_amt = bound (-0.35, (away * lft) / 36, 0.35);
+	if (v.gk_drift_dir != 0)
+		side_amt = bound (-0.55, side_amt - v.gk_drift_dir * 0.30, 0.55);
+	dir = normalize (dir + lft * side_amt);
+
+	boosted = (v.gk_boosting || time < v.gk_boost_t);
+	if (spd <= 1000)
+		dmg = bound (55, 55 + (spd - 130) * (75 / 870), 130);
 	else
-		dmg = bound (25, 25 + (spd - 200) * (40 / 850), 65);
+		dmg = 130 + (spd - 1000) * 0.14;
+	if (boosted)
+	{
+		dmg = dmg + 40;
+		if (spd >= 700 && dmg < 140)
+			dmg = 140;
+	}
+	if (v.gk_drift_dir != 0 || v.veh_air)
+		dmg = dmg + 20;
+
+	horiz = 840 + spd * 0.92 + (boosted ? 180 : 0) + ((v.gk_drift_dir != 0) ? 140 : 0);
+	vz = min (920, 480 + spd * 0.28 + (boosted ? 90 : 0) + ((v.gk_drift_dir != 0) ? 70 : 0));
+	throw_vel = dir * horiz + '0 0 1' * vz;
 
 	hit.veh_hit_t = time + 0.45;
 	hit.flags = hit.flags - (hit.flags & FL_ONGROUND);
-	setorigin (hit, hit.origin + '0 0 4');
-	hit.velocity = dir * (560 + spd * 0.55) + '0 0 1' * (380 + spd * 0.25);
+	tracebox (hit.origin, hit.mins, hit.maxs, hit.origin + '0 0 8', TRUE, hit);
+	if (!trace_startsolid)
+		setorigin (hit, trace_endpos);
+	hit.velocity = throw_vel;
 
-	sound7 (hit, CHAN_BODY, "vehicles/tire_thud1.wav", 1, ATTN_NORM, 78 + random () * 18);
-	if (veh_fx_sparks > 0)
-		pointparticles (veh_fx_sparks, hit.origin + '0 0 24', '0 0 0', 1);
-
-	veh_runover = TRUE;
+	veh_runover = 2;
 	T_Damage (hit, v, driver, dmg);
 	veh_runover = FALSE;
-	if ((hit.flags & FL_MONSTER) && hit.health <= 0)
-		hit.solid = SOLID_NOT;
+
+	killed = (bm_wasfreed (hit) || hit.health <= 0);
+	if (autocvar_veh_debug)
+	{
+		dprint ("GK ram ");
+		dprint (hit.classname);
+		dprint (" spd=");
+		dprint (ftos (floor (spd)));
+		dprint (" dmg=");
+		dprint (ftos (floor (dmg)));
+		dprint (" horiz=");
+		dprint (ftos (floor (horiz)));
+		dprint (" vz=");
+		dprint (ftos (floor (vz)));
+		dprint (" killed=");
+		dprint (ftos (killed));
+		dprint ("\n");
+	}
+	if (!killed)
+	{
+		// Victim survived: guarantee clean high-arc throw (override generic T_Damage radial push)
+		hit.flags = hit.flags - (hit.flags & FL_ONGROUND);
+		hit.velocity = throw_vel;
+		if (hit.classname == "player")
+		{
+			hit.gk_launch_until = time + 0.75;
+			hit.gk_throw_slam_t = time + 1.40;
+			hit.gk_thrown_by = (driver != world && driver.classname == "player") ? driver : world;
+			if (hit.ishuman == 1)
+				hit.disableclientprediction = 1;
+			hit.punchangle = '16 0 0' + '0 0 1' * (((random () < 0.5) ? 1 : -1) * (14 + random () * 10));
+		}
+		sound7 (hit, CHAN_BODY, "vehicles/tire_thud1.wav", 1, ATTN_NORM, 72 + random () * 16);
+		sound7 (hit, CHAN_AUTO, "floathead/boing.wav", 0.95, ATTN_NORM, 92 + random () * 24);
+		if (veh_fx_sparks > 0)
+			pointparticles (veh_fx_sparks, hit.origin + '0 0 24', throw_vel * 0.25, 2);
+		if (gk_fx_smoke > 0)
+			pointparticles (gk_fx_smoke, hit.origin + '0 0 12', throw_vel * 0.15, 3);
+	}
+	else if (!bm_wasfreed (hit))
+	{
+		if (!(hit.flags & FL_CLIENT))
+			hit.solid = SOLID_NOT;
+		sound7 (hit, CHAN_BODY, "vehicles/tire_thud1.wav", 1, ATTN_NORM, 68 + random () * 14);
+		if (boosted || dmg >= 135)
+			sound7 (hit, CHAN_AUTO, "hammer/frying_pan.wav", 0.90, ATTN_NORM, 98 + random () * 16);
+		else
+			sound7 (hit, CHAN_AUTO, "vehicles/tire_thud2.wav", 0.95, ATTN_NORM, 82 + random () * 14);
+		if (veh_fx_sparks > 0)
+			pointparticles (veh_fx_sparks, hit.origin + '0 0 24', throw_vel * 0.25, 2);
+		pointparticles (particleeffectnum ("TE_BLOOD"), hit.origin + '0 0 24', throw_vel * 0.35, 3);
+	}
+
+	// Reward driver with Nitro, hit-boost momentum, wheel feedback, and combo toast
+	drv_p = v.veh_driver;
+	if (drv_p != world && !bm_wasfreed (drv_p))
+	{
+		v.gk_nitro = min (100, v.gk_nitro + (killed ? 45 : 25));
+		v.gk_boost_t = max (v.gk_boost_t, time + 0.55);
+		v.gk_boost_pwr = max (v.gk_boost_pwr, max (spd, 1340));
+		GK_BoostExhaust (v);
+		sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.72, ATTN_NORM, 128);
+		Veh_AddShake (drv_p, bound (2.0, spd / 240, 6.0), 0.22);
+		if (!v.veh_air)
+			v.veh_land_dip = -4.5;
+
+		if (time > v.gk_combo_t)
+			v.gk_combo_n = 0;
+		v.gk_combo_n = v.gk_combo_n + 1;
+		v.gk_combo_t = time + 3.0;
+
+		if (drv_p.ishuman == 1)
+		{
+			cname = (!bm_wasfreed (hit) && hit.netname != "") ? hit.netname : "target";
+			if (killed)
+			{
+				if (drv_p.bm_fun_cp_t != time)
+				{
+					drv_p.bm_fun_cp_t = time;
+					if (v.gk_combo_n >= 3)
+						toast = strcat ("^1KART STRIKE x", ftos (v.gk_combo_n), "! ^7", cname, " ^3(+45 NITRO)");
+					else if (v.gk_combo_n == 2)
+						toast = strcat ("^1DOUBLE ROADKILL! ^7", cname, " ^3(+45 NITRO)");
+					else
+						toast = strcat ("^1ROADKILL! ^7", cname, " ^3(+45 NITRO)");
+					centerprint (drv_p, toast);
+					v.gk_hud_t = time + 1.05;
+				}
+			}
+			else
+			{
+				sound7 (v, CHAN_AUTO, "bikes/spoke_ping.wav", 0.75, ATTN_NORM, 135);
+				if (v.gk_combo_n >= 2)
+					centerprint (drv_p, strcat ("^3LAUNCHED ^7", cname, " ^x0ff[x", ftos (v.gk_combo_n), " +25 NITRO]"));
+				else
+					centerprint (drv_p, strcat ("^3LAUNCHED ^7", cname, " ^x0ff(+25 NITRO)"));
+				v.gk_hud_t = time + 0.85;
+			}
+		}
+	}
 	return TRUE;
+};
+
+// Catch living targets overlapping the kart hull that GK_Sweep skipped (e.g. trace_startsolid on turn, side-swipe, or hop)
+void(entity v, entity p, float spd) GK_CheckOverlapRam =
+{
+	local entity e, hits, nxt;
+	local vector d;
+	local float c, s, lx, ly;
+
+	if (spd < 130)
+		return;
+
+	c = Veh_Cos (v.angles_y);
+	s = Veh_Sin (v.angles_y);
+	hits = world;
+	e = findradius (v.origin + '0 0 22', 64);
+	while (e != world)
+	{
+		if (e != v && e != p && GK_IsLivingTarget (e))
+		{
+			if (time >= e.veh_hit_t && e.veh_ride != v && e.veh_van == world && e.mmt_tank == world && e.jb_vehicle == world && e.rr_vehicle == world)
+			{
+				if (e.absmin_z <= v.origin_z + 52 && e.absmax_z >= v.origin_z - 16)
+				{
+					d = e.origin - v.origin;
+					lx = c * d_x + s * d_y;
+					ly = 0 - s * d_x + c * d_y;
+					if (fabs (lx) <= 48 && fabs (ly) <= 34)
+					{
+						e.gk_ram_next = hits;
+						hits = e;
+					}
+				}
+			}
+		}
+		e = e.chain;
+	}
+
+	while (hits != world)
+	{
+		nxt = hits.gk_ram_next;
+		hits.gk_ram_next = world;
+		if (!bm_wasfreed (v) && p.veh_van == v && v.veh_state != VEH_STATE_WRECK)
+			GK_RamLiving (v, hits, spd);
+		hits = nxt;
+	}
+};
+
+// Follow-through for surviving kart-launched players/bots: wall-slam bounce & hard landing thud
+void() GK_ThrownStep =
+{
+	local vector hvel;
+	local float hspd, slam_dmg;
+	local entity atk;
+
+	if (time >= self.gk_throw_slam_t)
+		return;
+	if (self.health <= 0 || self.veh_van != world || self.mmt_tank != world || self.jb_vehicle != world || self.rr_vehicle != world)
+	{
+		self.gk_throw_slam_t = 0;
+		self.gk_launch_until = 0;
+		return;
+	}
+
+	if ((self.flags & FL_ONGROUND) && self.jump_flag < -480)
+	{
+		sound7 (self, CHAN_BODY, "vehicles/tire_thud2.wav", 0.90, ATTN_NORM, 84 + random () * 16);
+		if (gk_fx_smoke > 0)
+			pointparticles (gk_fx_smoke, self.origin - '0 0 18', '0 0 40', 3);
+		self.punchangle_x = 12;
+		self.gk_throw_slam_t = 0;
+		self.gk_launch_until = 0;
+		if (self.jump_flag < -680)
+		{
+			atk = self.gk_thrown_by;
+			if (atk == world || bm_wasfreed (atk) || atk.classname != "player")
+				atk = world;
+			slam_dmg = bound (15, (0 - self.jump_flag - 620) * 0.06, 30);
+			veh_runover = 3;
+			T_Damage (self, atk, atk, slam_dmg);
+			veh_runover = FALSE;
+		}
+		return;
+	}
+
+	if (!(self.flags & FL_ONGROUND))
+	{
+		hvel = self.velocity;
+		hvel_z = 0;
+		hspd = vlen (hvel);
+		if (hspd > 520)
+		{
+			tracebox (self.origin, self.mins, self.maxs, self.origin + normalize (hvel) * 26, TRUE, self);
+			if (!trace_startsolid && trace_fraction < 1 && trace_plane_normal_z < 0.45 && trace_plane_normal_z > -0.45)
+			{
+				self.velocity = (self.velocity - trace_plane_normal * (1.45 * (self.velocity * trace_plane_normal))) * 0.45;
+				if (self.velocity_z < 180)
+					self.velocity_z = 180;
+				sound7 (self, CHAN_BODY, "vehicles/tire_thud1.wav", 1, ATTN_NORM, 76 + random () * 16);
+				if (veh_fx_sparks > 0)
+					pointparticles (veh_fx_sparks, trace_endpos, trace_plane_normal * 80, 2);
+				if (gk_fx_smoke > 0)
+					pointparticles (gk_fx_smoke, trace_endpos, trace_plane_normal * 50, 3);
+				self.punchangle = '14 0 0' + '0 0 1' * (((random () < 0.5) ? 1 : -1) * (14 + random () * 10));
+				self.gk_throw_slam_t = 0;
+				atk = self.gk_thrown_by;
+				if (atk == world || bm_wasfreed (atk) || atk.classname != "player")
+					atk = world;
+				slam_dmg = bound (16, hspd * 0.032, 38);
+				if (autocvar_veh_debug)
+				{
+					dprint ("GK wall-slam ");
+					dprint (self.classname);
+					dprint (" hspd=");
+					dprint (ftos (floor (hspd)));
+					dprint (" dmg=");
+					dprint (ftos (floor (slam_dmg)));
+					dprint ("\n");
+				}
+				veh_runover = 3;
+				T_Damage (self, atk, atk, slam_dmg);
+				veh_runover = FALSE;
+			}
+		}
+	}
 };
 
 // Kart smashes cleanly through breakable street/room props (bikes, LAN gear, rocket trashcans)
@@ -1629,8 +1895,8 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		if (GK_Sweep (v, org0, yaw0, org1, yaw1, 22))
 			break;
 
-		// Living target or breakable street/room prop: plow cleanly through at 95% speed (only when actually launched/smashed!)
-		is_living = (vd_hitent != world && vd_hitent.takedamage && ((vd_hitent.flags & FL_CLIENT) || (vd_hitent.flags & FL_MONSTER)));
+		// Living target or breakable street/room prop: plow cleanly through at 98% speed (only when actually launched/smashed!)
+		is_living = GK_IsLivingTarget (vd_hitent);
 		is_prop = (!is_living && GK_IsSmashableProp (vd_hitent));
 		if (is_living || is_prop)
 		{
@@ -1649,7 +1915,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 			}
 			if (plowed)
 			{
-				vel = vel * 0.95;
+				vel = vel * 0.98;
 				org1 = org0;
 				org1_x = org0_x + vel_x * dt;
 				org1_y = org0_y + vel_y * dt;
@@ -1879,6 +2145,9 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	if (restore3 != world && !bm_wasfreed (restore3) && restore3.health > 0 && restore3.takedamage != DAMAGE_NO) restore3.solid = rsol3;
 	if (restore4 != world && !bm_wasfreed (restore4) && restore4.health > 0 && restore4.takedamage != DAMAGE_NO) restore4.solid = rsol4;
 	Veh_DriveBounds (v);
+	GK_CheckOverlapRam (v, p, spd);
+	if (p.veh_van != v || bm_wasfreed (v))
+		return TRUE;
 
 	// Out of the world: setorigin movement never touches trigger_hurt/teleporters, so a kart that drops below the map
 	// or into sky would fall forever and a map kart would never respawn. Blow it up the deferred way (on its own think).

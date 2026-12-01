@@ -4171,6 +4171,7 @@ void() PlayerPostThink =
 	}
 	W_WeaponFrame();
 	PD_ActionPostThink();
+	GK_ThrownStep();
 	if ((((self.jump_flag < -300) && (self.flags & FL_ONGROUND)) && (self.health > 0)))
 	{
 		if ((self.watertype == CONTENT_WATER))
@@ -4385,9 +4386,24 @@ void(entity targ, entity attacker) ClientObituary =
 			if (veh_runover)
 			{
 				bprint(targ.netname);
-				bprint(" was run over by ");
-				bprint(attacker.netname);
-				bprint("'s van\n");
+				if (veh_runover == 2)
+				{
+					bprint(" was roadkilled by ");
+					bprint(attacker.netname);
+					bprint("'s go-kart\n");
+				}
+				else if (veh_runover == 3)
+				{
+					bprint(" was slammed into a wall by ");
+					bprint(attacker.netname);
+					bprint("'s go-kart\n");
+				}
+				else
+				{
+					bprint(" was run over by ");
+					bprint(attacker.netname);
+					bprint("'s van\n");
+				}
 				if (deathmatch && (targ != attacker))
 				{
 					attacker.frags = (attacker.frags + 1);		// the run-over branch returned before the frag was counted
@@ -4709,6 +4725,16 @@ void(entity targ, entity attacker) ClientObituary =
 				return;
 			}
 			bprint(targ.netname);
+			if (veh_runover == 2)
+			{
+				bprint(" was flattened by a runaway go-kart\n");
+				return;
+			}
+			if (veh_runover == 3)
+			{
+				bprint(" got slammed into a wall by a go-kart\n");
+				return;
+			}
 			if (veh_inflicting)
 			{
 				bprint(" was blown sky-high by an exploding vehicle\n");
