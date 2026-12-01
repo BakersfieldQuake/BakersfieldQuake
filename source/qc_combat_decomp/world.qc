@@ -678,6 +678,7 @@ void() worldspawn =
 				{
 					precache_model("progs/player_id1.mdl");
 					PD_Precache();
+					Parkour_Precache();
 					precache_model("progs/player.mdl");
 					precache_model("progs/h_player.mdl");
 					if ((autocvar_player_model == 5))

@@ -641,6 +641,10 @@ void() BM_Stats =
 	clientstat (157, 2, tw_st_step);		// Dual Wield flash bitmask + active cascade step
 	clientstat (158, 2, bm_st_hitsnd);		// Unreliable CSQC hit-sound counter (hitsound.qc / proj_collide.qc)
 	clientstat (160, 2, bm_st_balloon);		// 1 while local player wears the First-Place Balloon
+	clientstat (161, 2, pk_st_on);			// Parkour Mode: 0=off, 1=ground/air, 2=wall, 3=ceiling
+	clientstat (162, 2, pk_st_combo);		// Parkour Mode: momentum combo count
+	clientstat (163, 2, pk_st_speed);		// Parkour Mode: speed u/s
+	clientstat (164, 2, pk_st_trick);		// Parkour Mode: active trick / crawl code
 	KC_Stats ();
 };
 
@@ -1438,7 +1442,7 @@ void() BM_TestImpulses =
 // the client's own movement guess is wrong by a whole ping and each correction snaps you back (bm_nopredict 0 puts it back)
 void() BM_PredictFrame =
 {
-	if (autocvar_bm_nopredict && (self.para_on || self.jp_on || self.veh_ride != world || self.mmt_tank != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || time < self.gk_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
+	if (autocvar_bm_nopredict && (self.pk_on || self.para_on || self.jp_on || self.veh_ride != world || self.mmt_tank != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || time < self.gk_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
 		self.disableclientprediction = 1;
 	else
 		self.disableclientprediction = 0;
@@ -1455,6 +1459,7 @@ void(entity p) BM_ClientGone =
 	JBM_ClientGone (p);
 	FD_Reset (p);
 	Para_Reset (p);
+	Parkour_Reset (p);
 	// a burning van or tank credited its kill to whoever got this slot next (audit 2026-11-26)
 	e = nextent (world);
 	while (e)

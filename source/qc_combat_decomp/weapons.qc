@@ -6370,6 +6370,9 @@ void() ImpulseCommands =
 	LanProps_Impulse();
 	BabesFolder_Impulse();
 	Bicycles_Impulse();
+	Parkour_Impulse();
+	if (!self.impulse)
+		return;
 	if ((self.impulse == MM_IMPULSE))
 	{
 		MegaMan_Select();
@@ -6615,6 +6618,10 @@ void() W_WeaponFrame =
 	if (Para_Frame())
 	{
 		return;	// parachuting / skydiving (parachute.qc)
+	}
+	if (Parkour_WeaponFrame())
+	{
+		return;	// Parkour Mode: holsters weapon, M1 triggers tricks (parkour.qc)
 	}
 	TW_Frame();
 	// Quake 1.5's z_coopconfig toggle (exec q15_config[_coop].cfg + "restart" to the first player who thinks) is gone:

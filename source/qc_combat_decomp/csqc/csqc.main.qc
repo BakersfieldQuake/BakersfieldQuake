@@ -518,7 +518,7 @@ void() BM_HitSound_Check =
 
 void(float w, float h) CSQC_UpdateView =
 {
-	local float bm_intro, hud_style, cw, ch, fd_mode, jb_active, char_open;
+	local float bm_intro, hud_style, cw, ch, fd_mode, jb_active, pk_active, char_open;
 
 	initConvars();
 	if (cvar("bm_ftlog") > 0)
@@ -535,6 +535,7 @@ void(float w, float h) CSQC_UpdateView =
 	bm_intro = getstati(69);
 	fd_mode = getstati(BMST_FD_MODE);
 	jb_active = getstati(BMST_JB_ACTIVE);
+	pk_active = getstati(161);
 	hud_style = cvar("bm_hud_style");
 	if (bm_intro)
 	{
@@ -552,7 +553,7 @@ void(float w, float h) CSQC_UpdateView =
 		}
 		else
 		{
-			if (jb_active > 0)
+			if (jb_active > 0 || pk_active > 0)
 				setproperty(VF_DRAWCROSSHAIR, FALSE);
 			else
 				setproperty(VF_DRAWCROSSHAIR, TRUE);
@@ -672,6 +673,7 @@ void(float w, float h) CSQC_UpdateView =
 						DrawHUD();
 						BM_DrawHUD(w, h);	// Bakersfield LAN: reload bar, magazine, leader banner (bm_hud.qc)
 					}
+					Parkour_DrawHUD(cw, ch);
 					displayIntro();
 					DrawLevelName('0.9 0.1 0');
 					spawnBots();

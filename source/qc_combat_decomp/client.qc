@@ -2091,6 +2091,7 @@ void() PutClientInServer =
 	RocketRider_Reset(self);	// restore camera/body if respawning after Rocket Rider death
 	KC_Reset(self);
 	Para_Reset(self);
+	Parkour_Reset(self);
 	Practice_OnPlayerSpawn(self);
 	Hammer_Spawn();	// no charge left over (hammer.qc)
 	W_SetCurrentAmmo();
@@ -2512,6 +2513,11 @@ void() PlayerDeathThink =
 
 void() PlayerJump =
 {
+	if (self.pk_on)
+	{
+		Parkour_Jump();
+		return;
+	}
 	if ((self.flags & FL_WATERJUMP))
 	{
 		return;
@@ -2982,6 +2988,8 @@ float(entity p) CL_InVehicleHidden =
 		return TRUE;
 	if (p.para_on)
 		return TRUE;
+	if (p.pk_wall > 0)
+		return TRUE;
 	return FALSE;
 };
 
@@ -3048,7 +3056,7 @@ void() PlayerPreThink =
 			self.PLR_SNDSPD = 100;
 		}
 	}
-	if ((autocvar_coop_life_pool && (self.health > 0)) && !Veh_Driving(self) && (self.veh_ride == world) && !JohnBird_Flying(self) && !RocketRider_Flying(self) && !MMTank_Driving(self) && !EricCannon_Active(self) && !FD_Flying(self) && !Para_Active(self))
+	if ((autocvar_coop_life_pool && (self.health > 0)) && !Veh_Driving(self) && (self.veh_ride == world) && !JohnBird_Flying(self) && !RocketRider_Flying(self) && !MMTank_Driving(self) && !EricCannon_Active(self) && !FD_Flying(self) && !Para_Active(self) && !self.pk_on)
 	{
 		self.clientcamera = self;
 	}
@@ -3057,7 +3065,7 @@ void() PlayerPreThink =
 	self.invisible_finished = 0;
 	self.invisible_time = 0;
 	self.invisible_counter = 0;
-	if ((self.health > 0) && !CL_InVehicleHidden(self))
+	if ((self.health > 0) && !CL_InVehicleHidden(self) && !self.pk_wall)
 	{
 		self.effects = (self.effects - (self.effects & EF_NODRAW));
 		if (self.alpha <= 0.05 || self.alpha < 1)
@@ -3375,7 +3383,7 @@ void() PlayerPreThink =
 	}
 	else
 	{
-		if (((self.ishuman == 1) && (autocvar_weapon_position_fully_adjustable && !autocvar_weapon_position_right)))
+		if (((self.ishuman == 1) && !self.pk_on && (autocvar_weapon_position_fully_adjustable && !autocvar_weapon_position_right)))
 		{
 			if ((self.v_weapon_position_helper == 0))
 			{
@@ -3529,6 +3537,7 @@ void() PlayerPreThink =
 		else
 			self.gravity = 1;
 	}
+	Parkour_PreThink();
 	BM_PredictFrame();
 };
 
@@ -4183,6 +4192,7 @@ void() PlayerPostThink =
 	}
 	W_WeaponFrame();
 	PD_ActionPostThink();
+	Parkour_PostThink();
 	GK_ThrownStep();
 	if ((((self.jump_flag < -300) && (self.flags & FL_ONGROUND)) && (self.health > 0)))
 	{
