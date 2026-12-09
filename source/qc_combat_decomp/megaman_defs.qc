@@ -99,7 +99,7 @@ float	MM_LEAP_RANGE	= 300;		// leaps at enemies this close
 float	MM_PROXIMITY	= 40;		// detonate this close to an enemy
 float	MM_DRIVE_LEN	= 3.42;		// length of the driving sound; it restarts as it ends
 float	MM_HEALTH		= 40;		// how much shooting it takes to stop him
-float	MM_MAX_AMMO		= 2;
-float	MM_REGEN_TIME	= 5;		// seconds per Mega Man recharged
+float	MM_MAX_AMMO		= 6;
+float	MM_REGEN_TIME	= 1.5;		// seconds per Mega Man recharged
 
 

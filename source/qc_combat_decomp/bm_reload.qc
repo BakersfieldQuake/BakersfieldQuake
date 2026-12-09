@@ -78,7 +78,7 @@ float(float s) BM_ReloadTime =
 	else if (s == BM_RL)	t = 2.4;
 	else if (s == BM_LG)	t = 2.4;
 	else if (s == BM_LASER)	t = 2.2;
-	else if (s == BM_MM)	t = 9;		// 4.5 s a Mega Man (was 12: 6 s)
+	else if (s == BM_MM)	t = 2.4;	// 0.4 s a Mega Man (6-round mag, GL-like cadence)
 	else if (s == BM_FG1)	t = FG_DOB_REGEN;	// Rob Dob: one head (12 s)
 	else if (s == BM_FG2)	t = FG_PONG_REGEN;	// Jar o' Green Guys: one jar
 	else if (s == BM_FG3)	t = 8;		// Pickle Surprise: 8 s for full magazine of 3
@@ -89,8 +89,8 @@ float(float s) BM_ReloadTime =
 	else if (s == BM_FG6)	t = FG_WCANNON_REGEN;		// Wheelman Cannon: 12 s for the next Wheelman
 	else
 		t = 2;
-	if (s >= BM_FG1 && !BM_IsFirearmSlot (s))
-		t = t * Underdog_AmmoRate (self);	// underdogs reload joke fun guns faster (firearms keep fixed animation timing)
+	if ((s == BM_MM || s >= BM_FG1) && !BM_IsFirearmSlot (s))
+		t = t * Underdog_AmmoRate (self);	// underdogs reload Mega Man & joke fun guns faster (firearms keep fixed animation timing)
 	return t * autocvar_bm_reload_scale;
 };
 
@@ -522,7 +522,7 @@ float(entity p) BM_LowersToReload =
 	s = p.bm_rl_slot;
 	if (!s || p.health <= 0 || s != BM_SlotOf (p))
 		return FALSE;
-	return (s == BM_SG || s == BM_GL || s == BM_RL || s == BM_LG || s == BM_LASER || s == BM_FG5 || s == BM_FG6);
+	return (s == BM_SG || s == BM_GL || s == BM_RL || s == BM_LG || s == BM_LASER || s == BM_MM || s == BM_FG5 || s == BM_FG6);
 };
 
 // view model units from the usual place down to the bottom of the dip. The models sit at very different distances from
@@ -642,7 +642,7 @@ void() BM_Frame =
 					sound7 (self, CHAN_ITEM, "weapons/pkup.wav", 0.35, ATTN_NORM, SNDSPD);
 				self.bm_rl_quiet = FALSE;
 				if (s == BM_MM)
-					self.mm_fire_t = time - 0.5;	// the Mega Man pops back up into the hand
+					self.mm_fire_t = time - 0.3;	// the Mega Man pops back up into the hand
 				if (s == BM_FG2)
 					self.gj_reload_t = time;		// fresh Jar o' Green Guys whips up from the belt
 				if (s == BM_FG3)
@@ -663,6 +663,10 @@ void() BM_Frame =
 		else if (s == BM_SSG && self.dn3_sg_fire_t > 0 && time < self.dn3_sg_fire_t + DN3SG_REFIRE)
 		{
 			// let the DN3DooM Pump Shotgun finish its fire + pump cycle before auto-reloading
+		}
+		else if (s == BM_MM && self.mm_fire_t > 0 && time < self.mm_fire_t + 0.6)
+		{
+			// let the Mega Man launch + recoil cycle finish before dipping to reload
 		}
 		else if (s == BM_NG && self.dn3_cg_fire_t > 0 && time < self.dn3_cg_fire_t + 0.18)
 		{

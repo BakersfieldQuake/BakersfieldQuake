@@ -780,7 +780,7 @@ void(entity hit) MegaMan_Explode =
 	// hit != world: it already took the direct damage, skip it in the splash
 	mm_inflicting = TRUE;
 #ifdef COMBATPLUS
-	T_RadiusDamage (self, self.owner, 105, hit);
+	T_RadiusDamage (self, self.owner, 55, hit);
 	mm_inflicting = FALSE;
 	MM_RocketBoom (hit);
 #else
@@ -1408,7 +1408,7 @@ void() MegaMan_Touch =
 	// (walkmove failing) or just stop it while it is in the air
 	if (MM_IsEnemy (other))
 	{
-		damg = 95 + random()*20;
+		damg = 50 + random()*10;
 		if (other.classname == "monster_shambler")
 			damg = damg * 0.5;
 		mm_inflicting = TRUE;
@@ -1422,7 +1422,7 @@ void() MegaMan_Touch =
 void() MegaMan_ShotPop =
 {
 	mm_inflicting = TRUE;
-	T_RadiusDamage (self, self.owner, 40, world);
+	T_RadiusDamage (self, self.owner, 30, world);
 	mm_inflicting = FALSE;
 	MegaMan_Dud ();
 };
@@ -1437,7 +1437,7 @@ void() MegaMan_Shot =
 };
 
 // Mega Man leaves the hand
-float	MM_MAX_LIVE = 2;
+float	MM_MAX_LIVE = 6;
 
 void() MegaMan_Launch =
 {
@@ -1549,9 +1549,9 @@ void() MegaMan_Attack =
 	player_mm1 ();
 #endif
 	self.mm_fire_t = time;
-	self.mm_launch_t = time + 0.15;
+	self.mm_launch_t = time + 0.12;
 	self.mm_pending = TRUE;
-	self.attack_finished = time + 1.2;
+	self.attack_finished = time + 0.6;
 	MM_Sound (self, CHAN_AUTO, "weapons/ax1.wav", 0.8, 100);
 };
 
@@ -1575,7 +1575,7 @@ void() MegaMan_Select =
 		return;
 	}
 	mv = floor (cvar ("mm_variant"));
-	if (self.weapon == IT_MEGAMAN && mv >= 1 && mv <= 4 && self.mm_ammo >= 1 && (!self.mm_fire_t || time - self.mm_fire_t >= 1.2))
+	if (self.weapon == IT_MEGAMAN && mv >= 1 && mv <= 4 && self.mm_ammo >= 1 && (!self.mm_fire_t || time - self.mm_fire_t >= 0.6))
 	{
 		// Pressing impulse 14 while already holding a 4-arsenal variant triggers CoD Weapon Inspect on demand!
 		if (self.mm_inspect_kind == 2)
@@ -1757,18 +1757,18 @@ void() MegaMan_ViewFrame =
 	}
 
 	t = time - self.mm_fire_t;
-	if (self.mm_fire_t && t < 1.2)
+	if (self.mm_fire_t && t < 0.6)
 	{
 		self.mm_inspect_t = 0;
-		if (t < 0.15)
-			f = 16 + floor (t * 20);		// trigger, jaws open, the ram slams; he leaves the rails at 0.15
-		else if (t < 0.5)
-			f = 19 + floor ((t - 0.15) / 0.35 * 6);	// launch, recoil, steam, ram retracts
+		if (t < 0.12)
+			f = 16 + floor (t * 25);		// trigger, jaws open, the ram slams; he leaves the rails at 0.12
+		else if (t < 0.30)
+			f = 19 + floor ((t - 0.12) / 0.18 * 6);	// launch, recoil, steam, ram retracts
 		else if (self.mm_ammo < 1)
 			f = 36;		// that was the last one: the rails stay empty
 		else
 		{
-			f = 25 + floor ((t - 0.5) / 0.7 * 11);	// the next one rises onto the rails and the jaws lock
+			f = 25 + floor ((t - 0.30) / 0.30 * 11);	// the next one rises onto the rails and the jaws lock
 			if (f > 35)
 				f = 35;
 		}
