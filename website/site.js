@@ -1,13 +1,12 @@
-/* BAKOQUAKE page: the pixel-art Bakersfield Sign, hit counter, copy button, download sparks. */
+/* BAKOQUAKE page helpers: Bakersfield Sign pixel badge, live version sync, copy button. */
 (function () {
   'use strict';
 
-  const forceMotion = /[?&]motion=on/.test(location.search);   // test switch: ignore the OS reduced-motion setting
+  const forceMotion = /[?&]motion=on/.test(location.search);
   const calm = !forceMotion && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (calm) document.documentElement.classList.add('calm');
 
-  // ---------------------------------------------------------------- THE BAKERSFIELD SIGN, AS 1996 PIXEL ART
-  // The sign is drawn as an SVG, rendered tiny, posterised and scaled up with no smoothing, so it looks like a Quake texture.
+  // ---------------------------------------------------------------- THE BAKERSFIELD SIGN (pixel-crushed SVG)
   const Q = (p0, c, p1, t) => (1 - t) * (1 - t) * p0 + 2 * (1 - t) * t * c + t * t * p1;
 
   function signSVG(phase) {
@@ -45,17 +44,22 @@
       ${bulbs}</svg>`;
   }
 
-  // draw an SVG string into a small canvas, then crush the palette a little (Quake had 256 colours, after all)
   function rasterise(svg, w, h) {
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
-        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
         const x = c.getContext('2d', { willReadFrequently: true });
-        x.imageSmoothingEnabled = true; x.drawImage(img, 0, 0, w, h);
-        const d = x.getImageData(0, 0, w, h), px = d.data;
+        x.imageSmoothingEnabled = true;
+        x.drawImage(img, 0, 0, w, h);
+        const d = x.getImageData(0, 0, w, h);
+        const px = d.data;
         for (let i = 0; i < px.length; i += 4) {
-          px[i] = Math.round(px[i] / 36) * 36; px[i + 1] = Math.round(px[i + 1] / 36) * 36; px[i + 2] = Math.round(px[i + 2] / 36) * 36;
+          px[i] = Math.round(px[i] / 36) * 36;
+          px[i + 1] = Math.round(px[i + 1] / 36) * 36;
+          px[i + 2] = Math.round(px[i + 2] / 36) * 36;
           px[i + 3] = px[i + 3] > 110 ? 255 : 0;
         }
         x.putImageData(d, 0, 0);
@@ -70,57 +74,70 @@
     const hosts = document.querySelectorAll('[data-logo]');
     for (const host of hosts) {
       const hero = host.getAttribute('data-logo') === 'hero';
-      const w = hero ? 280 : 160, h = Math.round(w * 0.42);
+      const w = hero ? 220 : 160;
+      const h = Math.round(w * 0.42);
       const frames = await Promise.all([0, 1, 2].map((p) => rasterise(signSVG(p), w, h)));
       if (!frames[0]) continue;
-      const out = document.createElement('canvas'); out.width = w; out.height = h;
-      const ctx = out.getContext('2d'); ctx.imageSmoothingEnabled = false;
+      const out = document.createElement('canvas');
+      out.width = w;
+      out.height = h;
+      const ctx = out.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
       host.appendChild(out);
       let f = 0;
-      const draw = () => { ctx.clearRect(0, 0, w, h); ctx.drawImage(frames[f % 3], 0, 0); f++; };
+      const draw = () => {
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(frames[f % 3], 0, 0);
+        f++;
+      };
       draw();
-      if (!calm) setInterval(draw, 420);   // the bulbs chase, at a 1996 frame rate
+      if (!calm) setInterval(draw, 420);
     }
   }
 
-  // ---------------------------------------------------------------- PAGE EXTRAS
-  function hitCounter() {
-    const el = document.getElementById('odo');
-    if (!el) return;
-    let n = 1;
-    try { n = (parseInt(localStorage.getItem('bq_visits'), 10) || 0) + 1; localStorage.setItem('bq_visits', String(n)); } catch (e) { /* storage blocked */ }
-    const s = String(n).padStart(6, '0');
-    el.innerHTML = s.split('').map((d) => `<i>${d}</i>`).join('');
+  // ---------------------------------------------------------------- LIVE VERSION SYNC
+  async function syncVersion() {
+    try {
+      const resp = await fetch('BAKOQUAKE-latest.txt', { cache: 'no-store' });
+      if (!resp.ok) return;
+      const ver = (await resp.text()).trim();
+      if (!ver || ver.length > 32) return;
+      document.querySelectorAll('[data-version-badge], [data-version-text]').forEach((el) => {
+        el.textContent = ver;
+      });
+    } catch (_) {
+      /* offline or file:// fallback keeps baked-in version */
+    }
   }
 
+  // ---------------------------------------------------------------- COPY BUTTONS
   function copyButtons() {
     document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
       const text = b.dataset.copy;
-      const done = () => { const old = b.textContent; b.textContent = 'Copied!'; setTimeout(() => { b.textContent = old; }, 1800); };
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, done);
-      else { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { /* ignore */ } ta.remove(); done(); }
-    }));
-  }
-
-  function downloadFx() {
-    document.querySelectorAll('a[download]').forEach((a) => a.addEventListener('click', (e) => {
-      if (calm) return;
-      const x = e.clientX || a.getBoundingClientRect().left + 40, y = e.clientY || a.getBoundingClientRect().top + 20;
-      for (let i = 0; i < 28; i++) {
-        const s = document.createElement('span');
-        s.className = 'sparkle';
-        const ang = Math.random() * Math.PI * 2, d = 50 + Math.random() * 150;
-        s.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(ang) * d}px;--dy:${Math.sin(ang) * d - 30}px;background:${['#FFFF00', '#FFFFFF', '#C0C0C0', '#FF813F'][i % 4]}`;
-        document.body.appendChild(s);
-        setTimeout(() => s.remove(), 900);
+      const done = () => {
+        const old = b.textContent;
+        b.textContent = 'Copied!';
+        setTimeout(() => { b.textContent = old; }, 1800);
+      };
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        ta.remove();
+        done();
       }
-      a.classList.add('go'); setTimeout(() => a.classList.remove('go'), 500);
     }));
   }
 
   function init() {
     mountLogos();
-    hitCounter(); copyButtons(); downloadFx();
+    copyButtons();
+    syncVersion();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
