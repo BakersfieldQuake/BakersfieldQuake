@@ -3158,7 +3158,6 @@ void() GLhitboxes =
 {
 	local entity glhb;
 
-	JG_GrenadeAnimate();	// face the shooter / lie face up (jg_splash.qc)
 	glhb = findradius(self.origin, 12);
 	while (glhb)
 	{

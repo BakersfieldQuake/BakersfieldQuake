@@ -11,11 +11,6 @@ void() OgreGrenadeExplode =
 	{
 		T_RadiusDamage(self, self.owner, autocvar_ogre_grenade, world);
 	}
-	if ((self.model == "progs/grenade.mdl"))
-	{
-		JG_Splash();	// JohnWave's head goes off as a water splash (jg_splash.qc)
-		return;
-	}
 	if ((((pointcontents(self.origin) == CONTENT_WATER) || (pointcontents(self.origin) == CONTENT_SLIME)) || (pointcontents(self.origin) == CONTENT_LAVA)))
 	{
 		sound7(self, CHAN_WEAPON, "weapons/xpld_wat.wav", 1, ATTN_NORM, SNDSPD);

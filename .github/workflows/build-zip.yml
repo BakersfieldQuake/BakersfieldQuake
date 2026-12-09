@@ -452,6 +452,13 @@ jobs:
           path: pk3cache/zz_triple_wheeled.pk3
           key: zz_triple_wheeled-${{ env.BASE_Q15_SHA256 }}-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/triple_wheeled/build_triple_wheeled_pk3.py', 'repo/source/mm_tools/md3lib.py') }}
 
+      - name: Cache zz_grenade.pk3
+        id: cache_grenade
+        uses: actions/cache/restore@v6
+        with:
+          path: pk3cache/zz_grenade.pk3
+          key: zz_grenade-${{ env.BASE_Q15_SHA256 }}-${{ hashFiles('repo/source/mm_tools/build_grenade_pk3.py') }}
+
       - name: Cache zz_dn3fx.pk3
         id: cache_dn3fx
         uses: actions/cache/restore@v6
@@ -739,6 +746,20 @@ jobs:
           path: pk3cache/zz_triple_wheeled.pk3
           key: ${{ steps.cache_triple_wheeled.outputs.cache-primary-key }}
 
+      - name: Build zz_grenade.pk3
+        # Restores Combat+'s regular grenade model (progs/grenade.mdl from q15.pk3) over bakersfield.pk3's JohnWave head.
+        if: steps.cache_grenade.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p pk3cache
+          python -I repo/source/mm_tools/build_grenade_pk3.py out/BAKOQUAKE/quake15/q15.pk3 pk3cache/zz_grenade.pk3 --verify-repro
+
+      - name: Save zz_grenade.pk3 cache
+        if: steps.cache_grenade.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: pk3cache/zz_grenade.pk3
+          key: ${{ steps.cache_grenade.outputs.cache-primary-key }}
+
       - name: Build zz_dn3fx.pk3
         if: steps.cache_dn3fx.outputs.cache-hit != 'true'
         run: |
@@ -1015,7 +1036,7 @@ jobs:
 
       - name: Add overlay pk3s to the package
         run: |
-          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 out/BAKOQUAKE/BakersfieldQuake/
+          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_grenade.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 out/BAKOQUAKE/BakersfieldQuake/
           sha256sum pk3cache/*.pk3
 
       - name: Cache fteqcc
@@ -1431,6 +1452,7 @@ jobs:
           # playtest 1.76 overlays
           for pk3_name, reqs in (
               ("zz_robdrone.pk3", ("gfx/rh_rpi.png",)),
+              ("zz_grenade.pk3", ("progs/grenade.mdl",)),
               ("zz_triple_wheeled.pk3", ("progs/triple_wheeled.md3", "progs/triple_wheeled_rl.png", "progs/triple_wheeled_glow.png",
                                          "scripts/triple_wheeled.shader", "sound/triple_wheeled/pickup.wav", "sound/triple_wheeled/wearoff.wav")),
               ("zz_jumppads.pk3", ("progs/q3pad.md3", "scripts/q3pad.shader", "progs/q3pad_base.png", "progs/q3pad_ring.png",
