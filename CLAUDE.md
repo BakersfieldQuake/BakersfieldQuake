@@ -34,3 +34,9 @@
   - Top-right: stack via `bm_topright_y` (`BM_DrawHUD` / `HUD_DrawTopRightToys` -> `JBH_DrawStatusFeedback` / 1P telemetry) so alerts never overlap `BOTS:` or `[N] FLYING BLUE SHELL READY!`.
   - Bottom-left: anchor above `BM_CornerBottomY(h)` (`h - 56`, or `h - 72` in styles 2/3) and shift `x` to `36` when `JP_IsVisible()` is true so it clears the jetpack fuel tank.
   - Bottom-right: anchor above `BM_CornerBottomY(h)` (clearing `showfps` and styles 2/3 cards).
+
+## Paycheck Rider ("Guy on a Bike") Assets
+
+- **Full Handoff:** `docs/prompts/PAYCHECK_RIDER_HANDOFF.md`
+- **3D MD3 Model:** `progs/paycheck_rider.md3` (`64` frames, `progs/pr_*.png`, `scripts/paycheck_rider.shader`, viewer `paycheck_rider_showcase.html`, generator `source/mm_tools/paycheck_rider_md3.py`)
+- **High-FPS HD Video Sprite:** `progs/paycheck_rider_hd.spr32` (`384` frames, `8` dirs × `48` high-FPS frames; also in `_bakersfield_dev/staged_assets/progs/paycheck_rider_hd.spr32`), `512×512` WebP atlases & metadata in `paycheck_rider_hd_sprite/`, interactive viewer `paycheck_rider_hd_sprite.html`, generator `source/mm_tools/paycheck_rider_hd/bake_all_and_pack.py` (source clip in `source/mm_tools/paycheck_rider_hd/ref/paycheck_rider_source.mp4`).
