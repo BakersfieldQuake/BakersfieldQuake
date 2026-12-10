@@ -123,7 +123,7 @@ void(vector p0, vector p1, entity src, entity owner, entity struck, float kind) 
 	if (vlen (p1 - p0) < 2)
 		return;		// hardly moving: a parked shot makes no rush of air
 	r2 = autocvar_bm_flyby_radius * autocvar_bm_flyby_radius;
-	p = find (world, classname, "player");
+	p = bm_player_head;		// this frame's player list (bm_match.qc); a classname find walked every edict per shot per frame
 	while (p)
 	{
 		if (p != owner && p != struck && p.health > 0 && !p.deadflag && !p.bm_obs && time >= p.fb_quiet
@@ -159,7 +159,7 @@ void(vector p0, vector p1, entity src, entity owner, entity struck, float kind) 
 				}
 			}
 		}
-		p = find (p, classname, "player");
+		p = p.bm_player_next;
 	}
 };
 

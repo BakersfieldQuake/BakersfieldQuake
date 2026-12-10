@@ -2702,19 +2702,42 @@ void() misc_mm_tank =
 	MMT_InitTank (self, FALSE);
 };
 
+// Tanks are few and every bot asks every AI frame: keep a list, refreshed once a second, instead of a classname
+// find over every edict per call (audit 2026-12-10: ~1000 builtin calls per call, the top server cost with bots)
+entity	mmt_list_head;
+float	mmt_list_t;
+.entity	mmt_list_next;
+
 entity(entity p) MMTank_NearFree =
 {
-	local entity e, best;
+	local entity e, best, tail;
 	local float d, bd;
 
 	if (!mmt_has_tanks)
 		return world;
+	if (time >= mmt_list_t || time < mmt_list_t - 2)
+	{
+		mmt_list_t = time + 1;
+		mmt_list_head = world;
+		tail = world;
+		e = find (world, classname, "misc_mm_tank");
+		while (e != world)
+		{
+			e.mmt_list_next = world;
+			if (tail)
+				tail.mmt_list_next = e;
+			else
+				mmt_list_head = e;
+			tail = e;
+			e = find (e, classname, "misc_mm_tank");
+		}
+	}
 	best = world;
 	bd = 235;
-	e = find (world, classname, "misc_mm_tank");
+	e = mmt_list_head;
 	while (e != world)
 	{
-		if (e.mmt_state != MMT_STATE_WRECK && e.mmt_driver == world)
+		if (!bm_wasfreed (e) && e.classname == "misc_mm_tank" && e.mmt_state != MMT_STATE_WRECK && e.mmt_driver == world)
 		{
 			d = vlen ((e.origin + '0 0 63') - (p.origin + '0 0 22'));
 			if (d < bd)
@@ -2723,7 +2746,10 @@ entity(entity p) MMTank_NearFree =
 				best = e;
 			}
 		}
-		e = find (e, classname, "misc_mm_tank");
+		if (bm_wasfreed (e))
+			e = world;		// a freed edict's link is stale: stop here, the list is rebuilt within a second
+		else
+			e = e.mmt_list_next;
 	}
 	return best;
 };
