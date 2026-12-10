@@ -6,7 +6,9 @@ Zircon only decodes JPEG through an external jpeg62 library that the Linux and W
 (playtest 1.76). PNG decoding is built into the engine, so the menu now prefers `levelshots/<map>.png`.
 
 Inputs: the loose `levelshots/*.jpg` of a package's BakersfieldQuake folder, plus any `levelshots/*.jpg` inside
-`--pk3` overlays (for example zz_bakersfieldish.pk3). Later inputs win on a name clash.
+`--pk3` overlays (for example zz_bakersfieldish.pk3), plus the repo's own `source/mm_tools/levelshots/*.png|jpg`
+(new or retaken shots, such as the December 2026 Fox Theater shot for Bakersfield Downtown). Later inputs win on a
+name clash, so the repo shots win.
 
 Reproducible: fixed zip dates and attributes, sorted entries, deterministic PNG encoding (pinned Pillow).
 
@@ -27,6 +29,7 @@ from PIL import Image
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 FILE_ATTR = 0o100644 << 16
 MAX_W, MAX_H = 512, 320  # the shots are 512x320 already; anything bigger is scaled down to the card size
+REPO_SHOTS = Path(__file__).resolve().parent / "levelshots"
 
 
 def collect(game_dir: Path, extra_pk3s: list[Path]) -> dict[str, bytes]:
@@ -45,6 +48,10 @@ def collect(game_dir: Path, extra_pk3s: list[Path]) -> dict[str, bytes]:
                 low = n.lower()
                 if low.startswith("levelshots/") and low.endswith(".jpg") and "/" not in low[len("levelshots/"):]:
                     shots[Path(low).stem] = z.read(n)
+    if REPO_SHOTS.is_dir():
+        for p in sorted(REPO_SHOTS.iterdir()):
+            if p.suffix.lower() in (".png", ".jpg") and p.is_file():
+                shots[p.stem.lower()] = p.read_bytes()
     return shots
 
 

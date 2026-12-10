@@ -115,6 +115,22 @@ float(float sz) BM_MenuScaleSz =
 	return sz * 0.96;
 };
 
+// A small gold tag with dark text, sized to the text (e.g. FLAGSHIP on the Bakersfield Downtown map card)
+void(float x, float y, string s, float sz) BM_DrawTag =
+{
+	local float f, old_font, use_sz, tw;
+
+	f = BM_MenuFont();
+	use_sz = BM_MenuScaleSz(sz);
+	old_font = drawfont;
+	if (f > 0)
+		drawfont = f;
+	tw = stringwidth(s, FALSE, use_sz * '1 1 0');
+	BM_Fill(x, y, tw + 8, use_sz + 5, COL_ACCENT, 0.95);
+	drawstring((x + 4) * '1 0 0' + (y + 3) * '0 1 0', s, use_sz * '1 1 0', '0.12 0.07 0.02', 1, 0);
+	drawfont = old_font;
+};
+
 void(float x, float y, string s, float sz, vector rgb, float a) BM_DrawText =
 {
 	local float f, old_font, use_sz, dy;
@@ -509,12 +525,56 @@ string() BM_LevelshotUnknown =
 	return "levelshots/_unknown.jpg";
 };
 
-// Draw a levelshot, or a plain card with the map name when the image did not load
+// Draw a levelshot, or a plain card with the map name when the image did not load.
+// The picture is cropped to the box, not stretched: the shots are 1.6:1 and the boxes run from 1.8:1 (map cards)
+// to 2.8:1 (the Host Game sidebar), which squashed every map flat. The crop keeps a little more of the top than
+// the bottom (skylines and towers live there, plain road at the bottom).
 void(float x, float y, float w, float h, string pic, string label, float a) BM_DrawLevelshot =
 {
-	if (getimagesize(pic) != '0 0 0')
+	local vector isz;
+	local float ia, ba, dw, dh, dx, dy, cx0, cy0, cx1, cy1;
+
+	isz = getimagesize(pic);
+	if (isz != '0 0 0')
 	{
-		drawpic(x * '1 0 0' + y * '0 1 0', pic, w * '1 0 0' + h * '0 1 0', '1 1 1', a, 0);
+		// the menu VM has no drawsubpic: draw the whole picture at its own aspect, larger than the box, and clip
+		ia = isz_x / max(1, isz_y);
+		ba = w / max(1, h);
+		dw = w;
+		dh = h;
+		dx = x;
+		dy = y;
+		if (ba > ia * 1.01)
+		{
+			dh = w / ia;
+			dy = y - (dh - h) * 0.40;
+		}
+		else if (ba < ia * 0.99)
+		{
+			dw = h * ia;
+			dx = x - (dw - w) * 0.5;
+		}
+		// clip to the box, inside any clip area already set (BM_BeginClip: the scrolling map grid)
+		cx0 = x;
+		cy0 = y;
+		cx1 = x + w;
+		cy1 = y + h;
+		if (g_clip_active)
+		{
+			cx0 = max(cx0, g_clip_x);
+			cy0 = max(cy0, g_clip_y);
+			cx1 = min(cx1, g_clip_x + g_clip_w);
+			cy1 = min(cy1, g_clip_y + g_clip_h);
+		}
+		if (cx1 > cx0 && cy1 > cy0)
+		{
+			drawsetcliparea(cx0, cy0, cx1 - cx0, cy1 - cy0);
+			drawpic(dx * '1 0 0' + dy * '0 1 0', pic, dw * '1 0 0' + dh * '0 1 0', '1 1 1', a, 0);
+			if (g_clip_active)
+				drawsetcliparea(g_clip_x, g_clip_y, g_clip_w, g_clip_h);
+			else
+				drawresetcliparea();
+		}
 		return;
 	}
 	BM_Fill(x, y, w, h, '0.10 0.08 0.06', a * 0.9);

@@ -70,15 +70,9 @@ float(float idx) BM_Host_MaxpVal =
 
 float g_host_inited;
 
-void() BM_Host_Open =
+void() BM_Host_InitDefaults =
 {
 	local string cur_host;
-
-	g_page = PAGE_HOST;
-	g_focus_input = INPUT_NONE;
-	g_host_scroll = 0;
-	g_host_last_click_idx = -1;
-	g_host_last_click_time = 0;
 
 	if (!g_host_inited)
 	{
@@ -95,6 +89,16 @@ void() BM_Host_Open =
 		cur_host = "Bakersfield LAN";
 	if (g_host_buf == "")
 		g_host_buf = BM_ZoneSet(g_host_buf, cur_host);
+};
+
+void() BM_Host_Open =
+{
+	g_page = PAGE_HOST;
+	g_focus_input = INPUT_NONE;
+	g_host_scroll = 0;
+	g_host_last_click_idx = -1;
+	g_host_last_click_time = 0;
+	BM_Host_InitDefaults();
 };
 
 void() BM_Host_StartMatch =
@@ -131,6 +135,16 @@ void() BM_Host_StartMatch =
 	localcmd(cmd);
 };
 
+// Main menu "PLAY DOWNTOWN": the flagship map with the Host Game settings, and some bots if none are set
+void() BM_Host_QuickDowntown =
+{
+	BM_Host_InitDefaults();
+	g_host_map_idx = 0;		// Bakersfield Downtown
+	if (g_host_bots <= 0)
+		g_host_bots = 6;
+	BM_Host_StartMatch();
+};
+
 void(float clicked) BM_Host_Draw =
 {
 	local float px, py, pw, ph, gx, gy, gw, gh, sx, sw;
@@ -150,7 +164,7 @@ void(float clicked) BM_Host_Draw =
 	// Header
 	BM_DrawText(px + 14, py + 11, "BAKERSFIELD QUAKE", 12, COL_ACCENT, 0.98);
 	BM_DrawText(px + 228, py + 14, "HOST LAN GAME", 9, COL_TEXT, 0.92);
-	BM_DrawTextClipped(px + 356, py + 14, pw - 432, "Double-click a map to start", 8, COL_MUTED, 0.92, FALSE);
+	BM_DrawTextRight(px + pw - 76, py + 14, "Double-click to play", 8, COL_MUTED, 0.92);	// was clipped to "Double-click a map t"
 
 	hov = BM_DrawButton(px + pw - 66, py + 9, 54, 18, "BACK", FALSE, FALSE);
 	if (clicked && hov)
@@ -204,6 +218,11 @@ void(float clicked) BM_Host_Draw =
 				BM_Outline(cx, cy, cw, ch, brd, sel ? 0.98 : 0.58, sel ? 1.5 : 1);
 
 				BM_DrawLevelshot(cx + 3, cy + 3, cw - 6, th - 3, thumb, title, 0.98);
+				if (i == 0)
+				{
+					// the flagship map gets a small gold tag in the corner of its picture
+					BM_DrawTag(cx + 6, cy + 6, "FLAGSHIP", 6.5);
+				}
 				BM_DrawTextClipped(cx + 4, cy + th + 4, cw - 8, title, 8, sel ? COL_ACCENT : COL_TEXT, 0.96, FALSE);
 
 				if (clicked && hov)

@@ -10,9 +10,11 @@ float MAIN_ACT_REPLAYS    = 5;
 float MAIN_ACT_OPTIONS    = 6;
 float MAIN_ACT_DISCONNECT = 7;
 float MAIN_ACT_QUIT       = 8;
+float MAIN_ACT_DOWNTOWN   = 9;	// one click into the flagship map (BM_Host_QuickDowntown)
 
 void() BM_Browser_Open;
 void() BM_Host_Open;
+void() BM_Host_QuickDowntown;
 void() BM_Replays_Open;
 void() BM_Options_Open;
 void() BM_Character_Open;
@@ -39,6 +41,11 @@ float(float idx, float in_match) BM_Main_RowAction =
 		if (idx == row) return MAIN_ACT_RESUME;
 		row = row + 1;
 	}
+	else
+	{
+		if (idx == row) return MAIN_ACT_DOWNTOWN;
+		row = row + 1;
+	}
 	if (idx == row) return MAIN_ACT_JOIN;
 	row = row + 1;
 	if (idx == row) return MAIN_ACT_HOST;
@@ -60,7 +67,7 @@ float(float idx, float in_match) BM_Main_RowAction =
 
 float(float in_match) BM_Main_RowCount =
 {
-	return in_match ? 8 : 6;
+	return in_match ? 8 : 7;
 };
 
 void(float act) BM_Main_Execute =
@@ -72,6 +79,8 @@ void(float act) BM_Main_Execute =
 		BM_Browser_Open();
 	else if (act == MAIN_ACT_HOST)
 		BM_Host_Open();
+	else if (act == MAIN_ACT_DOWNTOWN)
+		BM_Host_QuickDowntown();
 	else if (act == MAIN_ACT_CHARACTER)
 		BM_Character_Open();
 	else if (act == MAIN_ACT_REPLAYS)
@@ -252,6 +261,7 @@ void(float clicked) BM_Main_Draw =
 	{
 		act = BM_Main_RowAction(i, in_match);
 		if (act == MAIN_ACT_RESUME) label = "RESUME GAME";
+		else if (act == MAIN_ACT_DOWNTOWN) label = "PLAY DOWNTOWN";
 		else if (act == MAIN_ACT_JOIN) label = "JOIN GAME";
 		else if (act == MAIN_ACT_HOST) label = "HOST GAME";
 		else if (act == MAIN_ACT_CHARACTER) label = "CHARACTER";

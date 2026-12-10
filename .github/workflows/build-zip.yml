@@ -922,7 +922,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: pk3cache/zz_levelshots.pk3
-          key: zz_levelshots-${{ env.LEVELSHOTS_INPUT_SHA256 }}-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/build_levelshots_pk3.py') }}
+          key: zz_levelshots-${{ env.LEVELSHOTS_INPUT_SHA256 }}-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/build_levelshots_pk3.py', 'repo/source/mm_tools/levelshots/**') }}
 
       - name: Build zz_levelshots.pk3
         # PNG copies of the map levelshots: Zircon can't decode the .jpg ones without a jpeg62 library, so the Host

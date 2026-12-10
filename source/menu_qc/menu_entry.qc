@@ -136,12 +136,20 @@ void(float mode) m_toggle =
 };
 
 // "menu_cmd studio [hats|colors|hat N|close]": open the Character Studio from the console or a bind
+// "menu_cmd host": open the Host Game page (binds, and scripted screenshots of the map cards)
 void(string cmd) GameCommand =
 {
 	tokenize(cmd);
+	if (argv(0) == "host")
+	{
+		if (!g_menu_open)
+			m_toggle(1);
+		BM_Host_Open();
+		return;
+	}
 	if (argv(0) != "studio")
 	{
-		print("menu_cmd studio [hats|colors|hat <0-8>|close]\n");
+		print("menu_cmd studio [hats|colors|hat <0-8>|close] | host\n");
 		return;
 	}
 	if (argv(1) == "close")
