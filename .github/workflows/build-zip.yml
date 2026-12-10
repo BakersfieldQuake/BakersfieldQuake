@@ -1456,7 +1456,7 @@ jobs:
               ("zz_triple_wheeled.pk3", ("progs/triple_wheeled.md3", "progs/triple_wheeled_rl.png", "progs/triple_wheeled_glow.png",
                                          "scripts/triple_wheeled.shader", "sound/triple_wheeled/pickup.wav", "sound/triple_wheeled/wearoff.wav")),
               ("zz_jumppads.pk3", ("progs/q3pad.md3", "scripts/q3pad.shader", "progs/q3pad_base.png", "progs/q3pad_ring.png",
-                                   "progs/q3pad_core.png", "progs/q3pad_beam.png",
+                                   "progs/q3pad_core.png",
                                    "progs/q3skypad.md3", "progs/q3kart60.md3", "progs/q3kart66.md3", "progs/q3kart72.md3")),
               ("zz_theme.pk3", ("sound/bako/theme.ogg",)),
               ("zz_hitsound.pk3", ("sound/misc/mmhit1.wav", "sound/misc/mmhit2.wav", "sound/misc/mmhit3.wav")),
