@@ -284,7 +284,7 @@ float(entity p, float kind) HeldVwep_ShouldShow =
 		return FALSE;
 	if (p.bm_rl_slot && !p.bm_rl_quiet && p.health > 0 && !M4_ShowsReload(p))
 		return FALSE;
-	if (FD_Flying(p) || Veh_Driving(p) || p.veh_ride != world || JohnBird_Flying(p) || RocketRider_Flying(p) || MMTank_Driving(p) || EricCannon_Active(p) || Para_Active(p))
+	if (FD_Flying(p) || Veh_Driving(p) || p.veh_ride != world || JohnBird_Flying(p) || FlyVeh_Flying(p) || RocketRider_Flying(p) || MMTank_Driving(p) || EricCannon_Active(p) || Para_Active(p))
 		return FALSE;
 
 	if (kind == HELD_MILKY)
@@ -651,6 +651,10 @@ void() UpdateLegFrames =
 		remove(self);		// was setmodel "" with no next think: one orphaned edict per switch away from the torso model
 		return;
 	}
+	if (self.owner.effects & EF_NODRAW)
+		self.effects = self.effects | EF_NODRAW;
+	else
+		self.effects = self.effects - (self.effects & EF_NODRAW);
 	if ((self.owner.angles_y >= 0))
 	{
 	}
@@ -668,6 +672,13 @@ void() UpdateLegFrames =
 	{
 		self.effects = self.owner.effects;
 	}
+	if (self.owner.effects & EF_NODRAW)
+	{
+		self.effects = self.effects | EF_NODRAW;
+		self.alpha = 0.01;
+	}
+	else if (self.alpha == 0.01)
+		self.alpha = 1;
 	self.colormod = self.owner.colormod;
 	frameoff = checkShootframes();
 	makevectors(self.owner.angles);
@@ -1077,6 +1088,7 @@ void() execute_changelevel =
 		Veh_ClientGone();
 		TW_Reset(e);
 		JohnBird_ClientGone();
+		FlyVeh_ClientGone();
 		RocketRider_ClientGone();
 		EricCannon_ClientGone();
 		MMTank_ClientGone();
@@ -2088,6 +2100,7 @@ void() PutClientInServer =
 	EricCannon_Reset(self);	// restore camera/body if respawning after Eric Deason Cannon blast
 	MMTank_Reset(self);	// restore camera/body if respawning after Mega Man Tank death
 	JohnBird_Reset(self);	// clear sticky slow / burning / CSQC stats on spawn
+	FlyVeh_Reset(self);	// restore camera/body if respawning after custom flying vehicle death
 	RocketRider_Reset(self);	// restore camera/body if respawning after Rocket Rider death
 	KC_Reset(self);
 	Para_Reset(self);
@@ -2976,6 +2989,8 @@ float(entity p) CL_InVehicleHidden =
 		return TRUE;
 	if (p.jb_vehicle != world && !bm_wasfreed(p.jb_vehicle) && p.jb_vehicle.jb_pilot == p)
 		return TRUE;
+	if (FlyVeh_Flying(p))
+		return TRUE;
 	if (p.rr_vehicle != world && !bm_wasfreed(p.rr_vehicle) && p.rr_vehicle.rr_pilot == p)
 		return TRUE;
 	if ((p.ec_cannon_ent != world && !bm_wasfreed(p.ec_cannon_ent)) || p.ec_watch_until > time)
@@ -3048,7 +3063,7 @@ void() PlayerPreThink =
 			self.PLR_SNDSPD = 100;
 		}
 	}
-	if ((autocvar_coop_life_pool && (self.health > 0)) && !Veh_Driving(self) && (self.veh_ride == world) && !JohnBird_Flying(self) && !RocketRider_Flying(self) && !MMTank_Driving(self) && !EricCannon_Active(self) && !FD_Flying(self) && !Para_Active(self))
+	if ((autocvar_coop_life_pool && (self.health > 0)) && !Veh_Driving(self) && (self.veh_ride == world) && !JohnBird_Flying(self) && !FlyVeh_Flying(self) && !RocketRider_Flying(self) && !MMTank_Driving(self) && !EricCannon_Active(self) && !FD_Flying(self) && !Para_Active(self))
 	{
 		self.clientcamera = self;
 	}
@@ -4283,6 +4298,7 @@ void() ClientDisconnect =
 	Veh_ClientGone();	// a driver who drops leaves the van parked (vehicle_drive.qc)
 	TW_Reset(self);		// clear B. Triple Wheeled state (triple_wheeled.qc)
 	JohnBird_ClientGone();	// a flying Winged John pilot who drops leaves him perched (john_bird.qc)
+	FlyVeh_ClientGone();	// a flying custom vehicle pilot who drops leaves it parked (fly_vehicles.qc)
 	RocketRider_ClientGone();	// a flying Rocket Rider pilot who drops leaves it parked (rocket_rider.qc)
 	EricCannon_ClientGone();	// a rider who drops leaves Eric Deason Cannon reset (eric_cannon.qc)
 	MMTank_ClientGone();	// a driver who drops leaves Mega Man Tank parked (mm_tank.qc)

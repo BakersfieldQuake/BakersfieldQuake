@@ -2428,6 +2428,7 @@ void() Vehicles_Impulse =
 
 	Veh_NearPrompt ();
 	JohnBird_Impulse ();
+	FlyVeh_Impulse ();
 	RocketRider_Impulse ();
 	EricCannon_Impulse ();
 	MMTank_Impulse ();
@@ -2443,7 +2444,8 @@ void() Vehicles_Impulse =
 			if (!MMTank_TryEnterKey ())
 				if (!RocketRider_TryEnterKey ())
 					if (!JohnBird_TryEnterKey ())
-						Veh_EnterKey ();
+						if (!FlyVeh_TryEnterKey ())
+							Veh_EnterKey ();
 		return;
 	}
 	if (self.impulse == 87)

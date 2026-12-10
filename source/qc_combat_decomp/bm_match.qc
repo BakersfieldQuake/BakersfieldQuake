@@ -76,6 +76,7 @@ void() BM_Precache =
 		Crowd_Precache ();
 	Soi6_Precache ();
 	JohnBird_Precache ();
+	FlyVeh_Precache ();
 	RocketRider_Precache ();
 	KC_Precache ();
 	Para_Precache ();
@@ -1565,6 +1566,7 @@ void(entity e) BM_ObsActivate =
 		Veh_ClientGone ();
 		TW_Reset (e);
 		JohnBird_ClientGone ();
+		FlyVeh_ClientGone ();
 		RocketRider_ClientGone ();
 		EricCannon_ClientGone ();
 		MMTank_ClientGone ();

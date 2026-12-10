@@ -184,6 +184,52 @@ void(entity pad, entity rr) SkyPad_LaunchRocketRider =
 		sprint (pilot, strcat ("Sky Pad -> ", pad.message, "\n"));
 };
 
+void(entity pad, entity fv) SkyPad_LaunchFlyVeh =
+{
+	local entity pilot;
+	local vector v;
+	local float g, top, vz, tf;
+
+	if (fv == world || fv.health <= 0 || fv.fv_dying || fv.fv_crashing)
+		return;
+	if (time < fv.skypad_cool_t)
+		return;
+
+	SkyPad_RaiseMaxVel ();
+	pilot = fv.fv_pilot;
+	if (pilot != world && pilot.ishuman == 1 && !pilot.skypad_vel_sent)
+	{
+		pilot.skypad_vel_sent = TRUE;
+		stuffcmd (pilot, "sv_maxvelocity 6500\n");
+	}
+
+	fv.skypad_cool_t = time + 0.65;
+	fv.flags = fv.flags - (fv.flags & FL_ONGROUND);
+	setorigin (fv, fv.origin + '0 0 4');
+
+	v = SkyPad_CalcVel (fv.origin, pad.pos1, pad.height);
+	fv.velocity = v;
+
+	g = cvar ("sv_gravity");
+	if (g <= 10)
+		g = 800;
+	top = max (pad.height, max (fv.origin_z + 256, pad.pos1_z + 256));
+	vz = sqrt (2 * g * (top - fv.origin_z));
+	tf = (vz / g) + sqrt (2 * (top - pad.pos1_z) / g);
+	fv.fv_skypad_until = time + bound (1.2, tf * 0.90, 3.8);
+	fv.fv_swoop_until = time + 0.5;
+	fv.fv_flap_t = time + 0.14;
+
+	if (pilot != world)
+		pilot.skypad_safe_t = time + 10.0;
+
+	sound7 (fv, CHAN_AUTO, "skypad/launch.wav", 0.90, ATTN_NORM, SNDSPD * (0.96 + random () * 0.08));
+	pointparticles (particleeffectnum ("TE_TELEPORT"), pad.origin + '0 0 12', '0 0 0', 1);
+
+	if (pad.message != "" && pilot != world && pilot.ishuman == 1)
+		sprint (pilot, strcat ("Sky Pad -> ", pad.message, "\n"));
+};
+
 float(entity e) SkyPad_IsProjectile =
 {
 	local string c;
@@ -462,6 +508,16 @@ void() SkyPad_Touch =
 	if (other.classname == "player" && JohnBird_Flying (other))
 	{
 		SkyPad_LaunchJohnBird (self, other.jb_vehicle);
+		return;
+	}
+	if (FV_IsVehicleClass (other))
+	{
+		SkyPad_LaunchFlyVeh (self, other);
+		return;
+	}
+	if (other.classname == "player" && FlyVeh_Flying (other))
+	{
+		SkyPad_LaunchFlyVeh (self, other.fv_vehicle);
 		return;
 	}
 	if (other.classname == "misc_vehicle_rocketrider")

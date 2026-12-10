@@ -1447,7 +1447,7 @@ float() RocketRider_TryEnterKey =
 	local entity rr, ec, t, jb, van;
 	local float dr;
 
-	if (self.health <= 0 || self.rr_vehicle != world || self.jb_vehicle != world || self.veh_van != world
+	if (self.health <= 0 || self.fv_vehicle != world || self.rr_vehicle != world || self.jb_vehicle != world || self.veh_van != world
 		|| self.veh_ride != world || EricCannon_Active (self) || MMTank_Driving (self) || FD_Flying (self))
 		return FALSE;
 
@@ -1574,7 +1574,7 @@ void() RocketRider_Impulse =
 	if (self.impulse == 140)
 	{
 		self.impulse = 0;
-		if (self.health <= 0 || self.rr_vehicle != world || self.jb_vehicle != world || self.veh_van != world
+		if (self.health <= 0 || self.fv_vehicle != world || self.rr_vehicle != world || self.jb_vehicle != world || self.veh_van != world
 			|| self.veh_ride != world || FD_Flying (self) || EricCannon_Active (self) || MMTank_Driving (self))
 			return;
 		tracebox (self.origin + '0 0 14', '-28 -36 -4', '28 36 58', self.origin + '0 0 26', FALSE, self);

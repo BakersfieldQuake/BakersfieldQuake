@@ -593,7 +593,7 @@ void(entity v, float kind) BM_Radar_RegisterVehicle =
 float(entity c) BM_Radar_PlayerOnFoot =
 {
 	if (c.veh_van != world || c.veh_ride != world || c.mmt_tank != world
-		|| c.jb_vehicle != world || c.rr_vehicle != world
+		|| c.jb_vehicle != world || c.fv_vehicle != world || c.rr_vehicle != world
 		|| c.ec_cannon_ent != world || c.fd_head != world)
 		return FALSE;
 	return TRUE;
@@ -605,6 +605,8 @@ float(entity v) BM_Radar_VehicleAvailable =
 		return (v.mmt_driver == world && v.mmt_state != MMT_STATE_WRECK && v.health > 0);
 	if (v.classname == "misc_vehicle_johnbird")
 		return (v.jb_pilot == world && !v.jb_dying && !v.jb_ai && v.health > 0 && !(v.effects & EF_NODRAW));
+	if (v.classname == "misc_vehicle_jankyplane" || v.classname == "misc_vehicle_erichead" || v.classname == "misc_vehicle_willmegaman")
+		return (v.fv_pilot == world && !v.fv_dying && !v.fv_crashing && !v.fv_ai && v.health > 0 && !(v.effects & EF_NODRAW));
 	if (v.classname == "misc_vehicle_rocketrider")
 		return (v.rr_pilot == world && !v.rr_dying && v.health > 0 && !(v.effects & EF_NODRAW));
 	if (v.classname == "misc_eric_cannon")

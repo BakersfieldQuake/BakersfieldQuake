@@ -2826,7 +2826,7 @@ float() JohnBird_TryEnterKey =
 {
 	local entity jb, rr, van;
 
-	if (self.health <= 0 || self.jb_vehicle != world || self.rr_vehicle != world || self.veh_van != world || self.veh_ride != world)
+	if (self.health <= 0 || self.fv_vehicle != world || self.jb_vehicle != world || self.rr_vehicle != world || self.veh_van != world || self.veh_ride != world)
 		return FALSE;
 	jb = JohnBird_NearPerched (self);
 	if (jb == world)
@@ -2906,18 +2906,15 @@ void() JohnBird_Impulse =
 
 	if (self.impulse == 98)
 	{
+		local float roll, cd_until;
+
 		self.impulse = 0;
-		if (self.health <= 0 || self.rr_vehicle != world || self.veh_van != world || self.veh_ride != world || self.fd_head != world)
+		if (self.health <= 0 || self.fv_vehicle != world || self.jb_vehicle != world || self.rr_vehicle != world || self.veh_van != world || self.veh_ride != world || self.fd_head != world)
 			return;
-		if (time < self.jb_cooldown_t)
+		cd_until = max (self.jb_cooldown_t, self.fv_cooldown_t);
+		if (time < cd_until)
 		{
-			sprint (self, strcat ("Winged John recovering feathers (", ftos (ceil (self.jb_cooldown_t - time)), "s)...\n"));
-			return;
-		}
-		tracebox (self.origin + '0 0 14', '-28 -36 -4', '28 36 58', self.origin + '0 0 28', FALSE, self);
-		if (trace_startsolid || trace_allsolid || trace_fraction < 1)
-		{
-			sprint (self, "Need open headroom to summon Winged John!\n");
+			sprint (self, strcat ("Flying vehicle recovering (", ftos (ceil (cd_until - time)), "s)...\n"));
 			return;
 		}
 		jb = JB_MyTemp (self);
@@ -2927,6 +2924,24 @@ void() JohnBird_Impulse =
 			remove (jb);
 			self.jb_my_temp = world;
 		}
+		roll = random ();
+		if (roll < 0.333333)
+		{
+			FlyVeh_SummonKind (FV_PLANE);
+			return;
+		}
+		if (roll < 0.666667)
+		{
+			FlyVeh_SummonKind (FV_ERIC);
+			return;
+		}
+		tracebox (self.origin + '0 0 14', '-28 -36 -4', '28 36 58', self.origin + '0 0 28', FALSE, self);
+		if (trace_startsolid || trace_allsolid || trace_fraction < 1)
+		{
+			sprint (self, "Need open headroom to summon Winged John!\n");
+			return;
+		}
+		FlyVeh_DespawnIdleTemp ();
 		jb = spawn ();
 		jb.angles = '0 0 0';
 		jb.angles_y = self.v_angle_y;

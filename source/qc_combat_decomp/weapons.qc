@@ -6599,6 +6599,10 @@ void() W_WeaponFrame =
 	{
 		return;	// flying Winged Breezy-Hair John (john_bird.qc)
 	}
+	if (FlyVeh_Frame())
+	{
+		return;	// flying Janky Plane, Eric's Head, or Will Mega Man (fly_vehicles.qc)
+	}
 	if (RocketRider_Frame())
 	{
 		return;	// flying Classic Quake Rocket Rider (rocket_rider.qc)

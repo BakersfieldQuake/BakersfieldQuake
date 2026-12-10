@@ -198,11 +198,11 @@ JBH_DrawCanRack
 Compact 12-can Aqua Net aerosol rack in bottom-right showing finite ammo + recharge bar (no dark box).
 ================
 */
-void(float w, float h, float ammo, float ammoprog, float is_1p) JBH_DrawCanRack =
+void(float w, float h, float jb_var, float ammo, float ammoprog, float is_1p) JBH_DrawCanRack =
 {
 	local float rx, ry, rw, rh, i, cx, cy, cw, ch, filled, sn, pulse, flav;
 	local vector can_col, band_col, cap_col;
-	local string lbl;
+	local string lbl, unit_lbl;
 
 	rw = 110;
 	rh = 33;
@@ -211,17 +211,18 @@ void(float w, float h, float ammo, float ammoprog, float is_1p) JBH_DrawCanRack 
 
 	sn = sin(time * 11);
 	pulse = 0.5 + 0.5 * sn;
+	unit_lbl = (jb_var == 2) ? "BOLTS" : ((jb_var == 3) ? "4LOKO" : ((jb_var == 4) ? "BARS" : "CANS"));
 
 	if (ammo <= 0)
 		lbl = strcat("^1EMPTY 0/", ftos(JB_HUD_MAX_AMMO));
 	else if (ammo <= 2)
-		lbl = strcat("^3CANS ", ftos(ammo), "/", ftos(JB_HUD_MAX_AMMO));
+		lbl = strcat("^3", unit_lbl, " ", ftos(ammo), "/", ftos(JB_HUD_MAX_AMMO));
 	else
-		lbl = strcat("^7CANS ^5", ftos(ammo), "/", ftos(JB_HUD_MAX_AMMO));
+		lbl = strcat("^7", unit_lbl, " ^5", ftos(ammo), "/", ftos(JB_HUD_MAX_AMMO));
 	JBH_ShadowRight(w - 8, ry, lbl, 5, (ammo <= 0) ? (0.60 + 0.40 * pulse) : 0.98);
 	// out-of-ammo warning stacked just above the rack (was centred under the crosshair)
 	if (ammo <= 0)
-		JBH_ShadowRight(w - 8, ry - 8, "^1NOZZLE DRY (0/12)", 5, 0.92);
+		JBH_ShadowRight(w - 8, ry - 8, "^1OUT OF AMMO (0/12)", 5, 0.92);
 	else if (ammo <= 2)
 		JBH_ShadowRight(w - 8, ry - 8, "^3LOW AMMO", 4.8, 0.85);
 
@@ -236,41 +237,67 @@ void(float w, float h, float ammo, float ammoprog, float is_1p) JBH_DrawCanRack 
 		filled = (i < ammo);
 		if (filled)
 		{
-			flav = i - 4 * floor(i / 4);
-			if (flav == 0)
+			if (jb_var == 2)
 			{
-				// White diamond + hot pink label
-				can_col = '0.94 0.95 0.97';
-				band_col = '0.92 0.36 0.68';
-				cap_col = '0.98 0.98 1.0';
+				// Rusty hex-bolts with brass/wood fin
+				drawfill(JBH_Vec2(cx + 0.5, cy + 1), JBH_Vec2(cw - 1.0, 2.5), '0.72 0.50 0.30', 0.96, 0);
+				drawfill(JBH_Vec2(cx + 1.5, cy + 3.5), JBH_Vec2(cw - 3.0, ch - 5), '0.60 0.58 0.56', 0.96, 0);
+				drawfill(JBH_Vec2(cx + 0.5, cy + ch - 3), JBH_Vec2(cw - 1.0, 2.5), '0.82 0.38 0.20', 0.96, 0);
 			}
-			else if (flav == 1)
+			else if (jb_var == 3)
 			{
-				// 80s Navy polka + promo gold/pink band
-				can_col = '0.16 0.28 0.58';
-				band_col = '1.0 0.80 0.16';
-				cap_col = '0.96 0.96 0.98';
+				// Watermelon Four Loko 24oz tallboys (emerald green + hot watermelon pink)
+				drawfill(JBH_Vec2(cx + 1.0, cy + 1.5), JBH_Vec2(cw - 2.0, 1.5), '0.82 0.86 0.90', 0.95, 0);
+				drawfill(JBH_Vec2(cx, cy + 3), JBH_Vec2(cw, ch - 3), '0.10 0.72 0.32', 0.96, 0);
+				drawfill(JBH_Vec2(cx, cy + 5.5), JBH_Vec2(cw, 4.5), '0.94 0.24 0.48', 0.96, 0);
+				drawfill(JBH_Vec2(cx + 1.0, cy + 3), JBH_Vec2(1.0, ch - 4), '1 1 1', 0.38, 0);
 			}
-			else if (flav == 2)
+			else if (jb_var == 4)
 			{
-				// Magenta ultimate hold + cream label
-				can_col = '0.84 0.18 0.44';
-				band_col = '0.98 0.92 0.78';
-				cap_col = '0.98 0.84 0.72';
+				// Mini Mega Man bars (twin dark tires + bright chrome shaft + orange spark tip)
+				drawfill(JBH_Vec2(cx + 2.0, cy + 0.5), JBH_Vec2(1.5, 2.5), '1.0 0.72 0.22', 0.98, 0);
+				drawfill(JBH_Vec2(cx + 1.5, cy + 3), JBH_Vec2(cw - 3.0, ch - 3), '0.84 0.88 0.94', 0.96, 0);
+				drawfill(JBH_Vec2(cx, cy + 8), JBH_Vec2(1.5, 5), '0.20 0.22 0.26', 0.96, 0);
+				drawfill(JBH_Vec2(cx + cw - 1.5, cy + 8), JBH_Vec2(1.5, 5), '0.20 0.22 0.26', 0.96, 0);
 			}
 			else
 			{
-				// Metallic sky-blue + chrome dome & black spray nozzle
-				can_col = '0.26 0.74 0.94';
-				band_col = '0.92 0.96 1.0';
-				cap_col = '0.72 0.76 0.82';
+				flav = i - 4 * floor(i / 4);
+				if (flav == 0)
+				{
+					// White diamond + hot pink label
+					can_col = '0.94 0.95 0.97';
+					band_col = '0.92 0.36 0.68';
+					cap_col = '0.98 0.98 1.0';
+				}
+				else if (flav == 1)
+				{
+					// 80s Navy polka + promo gold/pink band
+					can_col = '0.16 0.28 0.58';
+					band_col = '1.0 0.80 0.16';
+					cap_col = '0.96 0.96 0.98';
+				}
+				else if (flav == 2)
+				{
+					// Magenta ultimate hold + cream label
+					can_col = '0.84 0.18 0.44';
+					band_col = '0.98 0.92 0.78';
+					cap_col = '0.98 0.84 0.72';
+				}
+				else
+				{
+					// Metallic sky-blue + chrome dome & black spray nozzle
+					can_col = '0.26 0.74 0.94';
+					band_col = '0.92 0.96 1.0';
+					cap_col = '0.72 0.76 0.82';
+				}
+				// Tapered spray nozzle + collar + cylinder body + label band + sheen
+				drawfill(JBH_Vec2(cx + 2.0, cy), JBH_Vec2(1.5, 1.5), '0.12 0.14 0.18', 0.95, 0);
+				drawfill(JBH_Vec2(cx + 1.0, cy + 1.5), JBH_Vec2(cw - 2.0, 1.5), cap_col, 0.95, 0);
+				drawfill(JBH_Vec2(cx, cy + 3), JBH_Vec2(cw, ch - 3), can_col, 0.96, 0);
+				drawfill(JBH_Vec2(cx, cy + 5.5), JBH_Vec2(cw, 4), band_col, 0.96, 0);
+				drawfill(JBH_Vec2(cx + 1.0, cy + 3), JBH_Vec2(1.0, ch - 4), '1 1 1', 0.42, 0);
 			}
-			// Tapered spray nozzle + collar + cylinder body + label band + sheen
-			drawfill(JBH_Vec2(cx + 2.0, cy), JBH_Vec2(1.5, 1.5), '0.12 0.14 0.18', 0.95, 0);
-			drawfill(JBH_Vec2(cx + 1.0, cy + 1.5), JBH_Vec2(cw - 2.0, 1.5), cap_col, 0.95, 0);
-			drawfill(JBH_Vec2(cx, cy + 3), JBH_Vec2(cw, ch - 3), can_col, 0.96, 0);
-			drawfill(JBH_Vec2(cx, cy + 5.5), JBH_Vec2(cw, 4), band_col, 0.96, 0);
-			drawfill(JBH_Vec2(cx + 1.0, cy + 3), JBH_Vec2(1.0, ch - 4), '1 1 1', 0.42, 0);
 		}
 		else
 		{
@@ -295,11 +322,11 @@ JBH_DrawFirstPersonJohnHUD
 Minimal, clean 1st-person aviation readout tucked in bottom-left with drop shadow (no dark box).
 ================
 */
-void(float w, float h, float combat, float status, float boost, float jb_hp, float ammo, float spd) JBH_DrawFirstPersonJohnHUD =
+void(float w, float h, float jb_var, float combat, float status, float boost, float jb_hp, float ammo, float spd) JBH_DrawFirstPersonJohnHUD =
 {
 	local float px, py, bw, hp_frac, bst_frac;
 	local vector hp_col, bst_col;
-	local string hp_lbl, bst_tag;
+	local string hp_lbl, bst_tag, v_short;
 
 	bw = 45;
 	px = JP_IsVisible() ? 36 : 10;
@@ -323,7 +350,8 @@ void(float w, float h, float combat, float status, float boost, float jb_hp, flo
 	else
 		bst_tag = "^5";
 
-	hp_lbl = strcat("^7BIRD ", ftos(jb_hp), "  ", bst_tag, (combat & 16) ? "TURBO! " : strcat("BOOST ", ftos(boost), "% "));
+	v_short = (jb_var == 2) ? "PLANE " : ((jb_var == 3) ? "ERIC " : ((jb_var == 4) ? "WILL " : "BIRD "));
+	hp_lbl = strcat("^7", v_short, ftos(jb_hp), "  ", bst_tag, (combat & 16) ? "TURBO! " : strcat("BOOST ", ftos(boost), "% "));
 	hp_lbl = strcat(hp_lbl, "^5", ftos(spd), "u/s");
 	JBH_ShadowLeft(px, py, hp_lbl, 4.8, 0.98);
 	drawfill(JBH_Vec2(px, py + 8), JBH_Vec2(bw, 2.5), '0 0 0', 0.45, 0);
@@ -376,7 +404,9 @@ void(float w, float h, float jb_active, float jb_var, float combat, float status
 	else
 		bst_tag = "^5";
 
-	s = strcat(hp_tag, "JOHN ", ftos(jb_hp), "  ", bst_tag, (combat & 16) ? "TURBO! " : strcat("BOOST ", ftos(boost), "% "));
+	local string v_name;
+	v_name = (jb_var == 2) ? "JANKY PLANE" : ((jb_var == 3) ? "ERIC HEAD" : ((jb_var == 4) ? "WILL MEGAMAN" : "JOHN"));
+	s = strcat(hp_tag, v_name, " ", ftos(jb_hp), "  ", bst_tag, (combat & 16) ? "TURBO! " : strcat("BOOST ", ftos(boost), "% "));
 	s = strcat(s, "^5", ftos(spd), "u/s");
 	s = strcat(s, "  ", (ammo <= 0) ? "^10/12" : ((ammo <= 2) ? strcat("^3", ftos(ammo), "/12") : strcat("^5", ftos(ammo), "/12")));
 	if (combat & 7)
@@ -395,7 +425,7 @@ void(float w, float h, float jb_active, float jb_var, float combat, float status
 	{
 		sn = sin(time * 10);
 		sn = 0.65 + 0.35 * sn;
-		JBH_ShadowLeft(x0, y0 + 13, "^1! WINGED JOHN SMOKING !", 5, sn);
+		JBH_ShadowLeft(x0, y0 + 13, strcat("^1! ", v_name, " SMOKING !"), 5, sn);
 	}
 };
 
@@ -537,16 +567,16 @@ void(float raw_w, float raw_h) JB_DrawHUD =
 		}
 		jbh_prev_active = jb_active;
 
-		if (jb_var < 1 || jb_var > 3)
+		if (jb_var < 1 || jb_var > 4)
 			jb_var = 1;
 
 		if (jb_active == 2)
-			JBH_DrawFirstPersonJohnHUD(w, h, combat, status, boost, jb_hp, ammo, spd);
+			JBH_DrawFirstPersonJohnHUD(w, h, jb_var, combat, status, boost, jb_hp, ammo, spd);
 		else
 			JBH_DrawTopSwitcher(w, h, jb_active, jb_var, combat, status, boost, jb_hp, ammo, spd);
 
 		JBH_DrawCrosshair(w, h, jb_var, combat, ammo);
-		JBH_DrawCanRack(w, h, ammo, ammoprog, (jb_active == 2));
+		JBH_DrawCanRack(w, h, jb_var, ammo, ammoprog, (jb_active == 2));
 		JBH_DrawControlsStrip(w, h, jb_active);
 	}
 	else

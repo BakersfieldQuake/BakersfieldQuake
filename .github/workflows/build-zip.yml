@@ -418,6 +418,13 @@ jobs:
           path: pk3cache/zz_johnbird.pk3
           key: zz_johnbird-${{ env.BASE_JOHNBIRD_SHA256 }}-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/build_john_bird_pk3.py', 'repo/source/mm_tools/build_john_bird_head.py', 'repo/source/mm_tools/build_john_bird_anim_candidates.py', 'repo/source/mm_tools/md3lib.py', 'repo/source/mm_tools/john_bird_assets/**') }}
 
+      - name: Cache zz_flyvehicles.pk3
+        id: cache_flyvehicles
+        uses: actions/cache/restore@v6
+        with:
+          path: pk3cache/zz_flyvehicles.pk3
+          key: zz_flyvehicles-${{ env.BASE_BAKERSFIELD_SHA256 }}-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/flying_vehicles/*.py', 'repo/source/mm_tools/flying_vehicles/*.png', 'repo/source/mm_tools/flying_vehicles/**', 'repo/source/mm_tools/gokart_driver.py', 'repo/source/mm_tools/md3lib.py', 'repo/source/mm_tools/id1/player.mdl') }}
+
       - name: Cache zz_wewcannon.pk3
         id: cache_wewcannon
         uses: actions/cache/restore@v6
@@ -681,6 +688,19 @@ jobs:
         with:
           path: pk3cache/zz_johnbird.pk3
           key: ${{ steps.cache_johnbird.outputs.cache-primary-key }}
+
+      - name: Build zz_flyvehicles.pk3
+        if: steps.cache_flyvehicles.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p pk3cache
+          python -I repo/source/mm_tools/flying_vehicles/build_flyvehicles_pk3.py --bakersfield-pk3 out/BAKOQUAKE/BakersfieldQuake/bakersfield.pk3 --foreloco-pk3 out/BAKOQUAKE/BakersfieldQuake/zz_foreloco.pk3 --out pk3cache/zz_flyvehicles.pk3 --verify-repro
+
+      - name: Save zz_flyvehicles.pk3 cache
+        if: steps.cache_flyvehicles.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: pk3cache/zz_flyvehicles.pk3
+          key: ${{ steps.cache_flyvehicles.outputs.cache-primary-key }}
 
       - name: Build zz_wewcannon.pk3
         if: steps.cache_wewcannon.outputs.cache-hit != 'true'
@@ -1036,7 +1056,7 @@ jobs:
 
       - name: Add overlay pk3s to the package
         run: |
-          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_grenade.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 out/BAKOQUAKE/BakersfieldQuake/
+          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_flyvehicles.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_grenade.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 out/BAKOQUAKE/BakersfieldQuake/
           sha256sum pk3cache/*.pk3
 
       - name: Cache fteqcc
@@ -1282,6 +1302,21 @@ jobs:
                       ident, ver, _, _, nf = struct.unpack("<4si64s2i", hdr[:80])
                       if ident != b"IDP3" or ver != 15 or nf != 164:
                           errors.append(f"zz_johnbird.pk3 progs/john_bird_head.md3 expected 164 frames, got ident={ident} ver={ver} nf={nf}")
+
+          flyveh = os.path.join(root, "BakersfieldQuake", "zz_flyvehicles.pk3")
+          if not os.path.isfile(flyveh):
+              errors.append("missing BakersfieldQuake/zz_flyvehicles.pk3")
+          else:
+              with zipfile.ZipFile(flyveh) as z:
+                  fnames = set(z.namelist())
+                  for mpath in ("progs/fv_jankyplane.md3", "progs/fv_erichead.md3", "progs/fv_willmegaman.md3"):
+                      if mpath not in fnames:
+                          errors.append(f"zz_flyvehicles.pk3 lacks {mpath}")
+                      else:
+                          hdr = z.read(mpath)[:108]
+                          ident, ver, _, _, nf = struct.unpack("<4si64s2i", hdr[:80])
+                          if ident != b"IDP3" or ver != 15 or nf != 180:
+                              errors.append(f"zz_flyvehicles.pk3 {mpath} expected 180 frames, got ident={ident} ver={ver} nf={nf}")
 
           wewcannon = os.path.join(root, "BakersfieldQuake", "zz_wewcannon.pk3")
           if not os.path.isfile(wewcannon):

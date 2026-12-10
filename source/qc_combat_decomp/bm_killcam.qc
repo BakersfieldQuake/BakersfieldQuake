@@ -45,6 +45,9 @@ string(entity killer, entity inflictor) KC_WeaponLabel =
 			return (inflictor.veh_kind >= VEH_GOKART_1 && inflictor.veh_kind <= VEH_GOKART_6) ? "Go-Kart" : "Bakersfield Van";
 		if (cn == "mm_tank")			return "Mega Man Tank";
 		if (cn == "misc_vehicle_johnbird") return "Winged John";
+		if (cn == "misc_vehicle_jankyplane") return "Janky Plane";
+		if (cn == "misc_vehicle_erichead") return "Eric's Head";
+		if (cn == "misc_vehicle_willmegaman") return "Will Mega Man";
 		if (cn == "rocket_rider")		return "Rocket Rider";
 		if (cn == "robdob")				return "Rob Dob Drone";
 		if (cn == "megaman")			return "Mega Man";
@@ -63,6 +66,7 @@ string(entity killer, entity inflictor) KC_WeaponLabel =
 		return (killer.veh_van.veh_kind >= VEH_GOKART_1 && killer.veh_van.veh_kind <= VEH_GOKART_6) ? "Go-Kart" : "Bakersfield Van";
 	if (killer.mmt_tank != world)		return "Mega Man Tank";
 	if (killer.jb_vehicle != world)		return "Winged John";
+	if (killer.fv_vehicle != world)		return FV_KindName (killer.fv_vehicle.fv_kind);
 	if (killer.rr_vehicle != world)		return "Rocket Rider";
 	if (killer.fd_head != world)		return "Rob Dob Drone";
 
