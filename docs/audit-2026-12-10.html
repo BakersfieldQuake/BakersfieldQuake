@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BakersfieldQuake audit, 10 December 2026</title>
+<style>
+:root{--bg:#fbfaf8;--fg:#1d1b18;--mute:#6b655c;--line:#ddd8cf;--card:#fff;--ok:#1f7a45;--warn:#9a5b00}
+@media (prefers-color-scheme:dark){:root{--bg:#16150f;--fg:#ebe7dd;--mute:#a49d90;--line:#37342b;--card:#1e1c16;--ok:#63c78c;--warn:#e3a94a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:940px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:19px;margin:36px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:16px;margin:22px 0 6px}
+p{margin:8px 0}
+.mute{color:var(--mute)}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card);font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border:1px solid var(--line)}
+th{font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.ok{color:var(--ok);font-weight:600}
+.warn{color:var(--warn);font-weight:600}
+li{margin:4px 0}
+figure{margin:14px 0}
+figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:4px;display:block}
+figcaption{font-size:13px;color:var(--mute);margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:700px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>BakersfieldQuake audit</h1>
+<p class="mute">10 December 2026, on top of v1.154. Covers bugs, frame rate, Bakersfield Downtown, the bots and the vehicles.</p>
+
+<h2>Summary</h2>
+<ul>
+<li><b>Bots aimed at the sky</b> whenever their target was below them, because of a pitch sign bug. That is fixed. They are still easy, but their aim now settles while they keep tracking you, so they can finish you off. About <b>20% of the time a bot summons a John Bird</b> and hunts the nearest player from the air.</li>
+<li><b>Vehicles can't get stuck for good any more.</b> Vans, trucks, buses, karts and the tank:
+<ul>
+<li>bounce over ledges up to 64 units high;</li>
+<li>hop free when the pedal is held and they go nowhere;</li>
+<li>if still stuck, are set back down on open ground nearby, lowest first, so a van on a roof comes down to the street.</li>
+</ul></li>
+<li><b>Sky spawns can't hang any more.</b> Parachuting vehicles now slide along walls instead of hanging on them, and every drop has a 40-second limit. Drops start lower, so the glide takes 9–13 s instead of 15–21 s.</li>
+<li><b>Downtown is the flagship:</b>
+<ul>
+<li>a new Fox Theater map picture, no longer stretched;</li>
+<li>a FLAGSHIP tag on its card;</li>
+<li>a one-click <b>PLAY DOWNTOWN</b> button at the top of the main menu;</li>
+<li>calmer jump pads.</li>
+</ul></li>
+<li><b>Frame rate:</b> I could not reproduce 10–20 fps on this laptop with the game window focused. A 15-bot Downtown match ran at about 140–200 fps. I did find and fix three real problems:
+<ul>
+<li>the game drops to exactly <b>20 fps whenever its window loses focus</b>, and for a host that slows the whole match for everyone;</li>
+<li>two server functions scanned every entity in the map several times a frame;</li>
+<li>the sky pads used 11 dynamic lights.</li>
+</ul>
+Details and what is still unexplained are under <a href="#perf">Frame rate</a>.</li>
+<li>Commits on <code>main</code>:
+<ul>
+<li><code>85f759f</code> bots;</li>
+<li><code>754515f</code> performance;</li>
+<li><code>86e22ac</code> vehicles and sky drop;</li>
+<li><code>1ae97f5</code> jump pads;</li>
+<li><code>2dcfa17</code> menus;</li>
+<li>this report.</li>
+</ul></li>
+</ul>
+
+<h2>Bots</h2>
+<div class="wrap"><table>
+<tr><th>Problem</th><th>Cause</th><th>Fix</th></tr>
+<tr><td>Bots shot into the sky and rarely killed anyone</td><td><code>vectoangles</code> returns pitch as 0–360. A foe below the bot came out near −350°, which the aim code then clamped to 70° up. The same bug was in the bot vehicle-turret aim.</td><td>Pitch is normalised to −180…180 before use (<code>frikbot.bot_ai.qc</code> <code>bot_angle_set</code>, <code>bm_bots.qc</code> <code>BM_BotDriveVehicle</code>, <code>BM_BotAimAdjust</code>)</td></tr>
+<tr><td>Bots "did not see" foes above or below them</td><td>The bot field-of-view test compared pitch with the wrong sign (<code>frikbot.bot_misc.qc</code> <code>fov</code>)</td><td>Sign fixed</td></tr>
+<tr><td>Shots went into the floor right after a bot switched targets</td><td>Bots fired once their yaw was close, while their pitch was still turning</td><td>A shot also needs pitch within 25° (<code>BM_BotShoot</code>)</td></tr>
+<tr><td>Rockets and grenades missed moving players</td><td>The lead ignored the weapon's projectile speed and anything riding a vehicle or a bird. Grenades were lobbed far too high (up to 24° extra on top of the grenade's own lift).</td><td>The lead uses each weapon's speed (<code>BM_BotMissileSpeed</code>) and the real velocity of a rider's vehicle or bird. Flying foes get no gravity term. The grenade lob is 0–12°.</td></tr>
+<tr><td>Bots too random to ever finish a kill</td><td>Aim error of ±18° yaw and ±9° pitch, re-rolled about every half second</td><td>Still easy: ±12° / ±6° to start, narrowing to 40% of that over 3 s while a bot keeps tracking the same foe. A bot that has been on you for a while can kill you.</td></tr>
+<tr><td>Bots on <code>bakersfielddowntown_lite</code> behaved as if on an unknown map</td><td><code>BM_IsDowntownMap</code> missed that name</td><td>Added</td></tr>
+</table></div>
+
+<h3>John Bird bots (new)</h3>
+<ul>
+<li>A bot on foot with open sky above it (700 units) summons a John Bird. It uses the same impulse a player uses, so every bird rule still applies.</li>
+<li>It flies 16–30 s, chasing or circle-strafing the nearest enemy and throwing cans when lined up with a clear view. It holds its height and steers off walls.</li>
+<li>It lands when its time is up or its health drops below 40.</li>
+<li>The cvar <code>bm_bot_bird</code> sets the share of time spent flying: default <code>0.2</code>, <code>0</code> turns it off.</li>
+</ul>
+
+<h2>Vehicles: arcade, never stuck</h2>
+<p>All ground vehicles moved by sweeping their footprint, so anything taller than their step (20–26 units) was a dead stop. A van that landed on a roof with a parapet could never leave. The new code is in <code>veh_unstick.qc</code>, wired into the van/truck/bus drive frame (<code>vehicle_drive.qc</code>), the kart (<code>gokart.qc</code>) and the tank (<code>mm_tank.qc</code>).</p>
+<ol>
+<li><b>Ledge hop.</b> A vehicle that hits world geometry whose top is at most 64 units above its step bounces up and over it. It keeps its speed and takes no crash damage. Before hopping it checks that there is headroom and that the gap is real, so a wall with a window sill is not "climbed". After a failed hop it waits 0.7 s before trying again.</li>
+<li><b>Stuck watch.</b> If the gas or reverse is held and the vehicle has moved less than 48 units in 1 s, it hops up as high as the room above allows (about 110 units) and is pushed the way the driver is pressing.</li>
+<li><b>Recovery.</b> If it is stuck again within 6 s, it is set down on open ground 160–640 units away, picking the lowest spot. The spot must be:
+<ul>
+<li>visible from where it was stuck, so it never lands inside a building;</li>
+<li>flat;</li>
+<li>clear of players and vehicles;</li>
+<li>not water, lava or sky.</li>
+</ul>
+The vehicle faces away from the obstacle, the teleport effect plays, and the driver sees <i>UNSTUCK! back on open ground</i>. If no spot fits, it hops higher instead.</li>
+</ol>
+<p>Bots drive through the same code, so their vehicles free themselves too.</p>
+
+<h2>Sky drop</h2>
+<div class="wrap"><table>
+<tr><th>Problem</th><th>Fix</th></tr>
+<tr><td>A van or kart under a parachute moved with a single trace and stopped dead against a wall, ledge or awning. With no time limit it could hang in the air for the rest of the match.</td><td>New <code>Para_AirSlideMove</code>: a sideways move with up to 3 wall slides, then the vertical move. A vehicle resting on something lands. Every drop (on foot, vehicle, tank) lands after at most 40 s (<code>PARA_MAX_AIR</code>).</td></tr>
+<tr><td>Drops started at z 2660–2960, leaving players gliding, unable to shoot, for 15–21 s</td><td>z 2100–2350 (the tallest building is at 1632) with a slightly faster descent: a 9–13 s glide</td></tr>
+<tr><td>Sky spots could drop you into a parked vehicle or tank</td><td>The spot check now collides with entities (<code>Para_SkySpotValid</code>)</td></tr>
+</table></div>
+
+<h2>Bakersfield Downtown</h2>
+<div class="two">
+<figure><img src="audit-2026-12-10/main_menu.jpg" alt="Main menu with PLAY DOWNTOWN as the first item"><figcaption>PLAY DOWNTOWN starts Downtown straight away, adding 6 bots if bot fill is off.</figcaption></figure>
+<figure><img src="audit-2026-12-10/host_menu.jpg" alt="Host menu with the Downtown card first, tagged FLAGSHIP"><figcaption>Host menu: a new Fox Theater shot, a FLAGSHIP tag, and the picture is no longer squashed.</figcaption></figure>
+</div>
+<ul>
+<li><b>The map icon looked odd</b> because the menu stretched every map picture to fit its box: the sidebar showed it squashed to 2.8:1. <code>BM_DrawLevelshot</code> now crops to fit and keeps the aspect ratio. Downtown has a new Fox Theater picture (<code>source/mm_tools/levelshots/bakersfielddowntown.png</code>), which the CI levelshot builder packs over the old one. The builder's cache key now includes that folder.</li>
+<li><b>Main map:</b> Downtown is first in the host list with a FLAGSHIP tag, and PLAY DOWNTOWN is the first main-menu item (<code>BM_Host_QuickDowntown</code>). <code>menu_cmd host</code> opens the host menu from the console.</li>
+<li><b>More fun:</b> John Bird bots, never-stuck vehicles, shorter sky drops and calmer pads (below).</li>
+</ul>
+<figure><img src="audit-2026-12-10/jump_pad.jpg" alt="A Downtown jump pad: flat ring with a soft glow"><figcaption>Jump pad after: no pulsing, no tall beam, a smaller ring and core.</figcaption></figure>
+<h3>Jump pads, less distracting</h3>
+<ul>
+<li><code>zz_jumppads.pk3</code>:
+<ul>
+<li>the pads no longer pulse (<code>rgbGen wave</code> removed);</li>
+<li>the tall launch beam is gone;</li>
+<li>the ring and core are dimmer;</li>
+<li>the core has one slow rotating layer;</li>
+<li>kart arrows scroll at half speed.</li>
+</ul></li>
+<li>The 11 sky pads each had a dynamic light with a corona. Those lights are now off and the glow sprite and launch laser are fainter (<code>q3pad.qc</code>).</li>
+</ul>
+
+<h2 id="perf">Frame rate</h2>
+<h3>What was measured</h3>
+<p class="mute">All runs on the i5-1335U / Iris Xe laptop: live Downtown matches with 15 bots, 40–60 s each, <code>host_speeds</code> per frame, old and new code run alternately.</p>
+<div class="wrap"><table>
+<tr><th>Run</th><th>Frame avg</th><th>Server avg / p95 / p99</th><th>Drawing avg</th></tr>
+<tr><td>v1.154 code, two runs</td><td class="n">5.8–6.1 ms</td><td class="n">1.1–1.4 / 4–5 / 5–8 ms</td><td class="n">4.6–4.7 ms</td></tr>
+<tr><td>New code, bot birds off</td><td class="n">5.0–5.8 ms</td><td class="n">0.9–1.0 / 3 / 4 ms</td><td class="n">4.1–4.8 ms</td></tr>
+<tr><td>New code, bot birds on (default)</td><td class="n">6.8–10.2 ms</td><td class="n">1.2–1.5 / 3 / 4 ms</td><td class="n">5.6–8.6 ms</td></tr>
+<tr><td>Window not focused (any code, before this fix)</td><td class="n">50 ms, exactly 20 fps</td><td colspan="2">The 20 fps cap for an unfocused window (<code>cl_maxidlefps 20</code>)</td></tr>
+</table></div>
+<ul>
+<li>The server work for 15 bots is small: about 1 ms per frame, with spikes cut from 5–8 ms to 4 ms. Flying bots add about 1.4 ms of drawing (their spray and fire effects). Even then the match runs at well over 100 fps here.</li>
+<li>Replaying a recorded 15-bot fight at 2880×1800 with your video settings gave <b>148–250 fps on average, 112–171 at worst</b>. The same run varied by about 25% as the laptop heated up.</li>
+<li>Dynamic resolution (<code>r_viewscale_fpsscaling</code>) gained only about 10% even when forced, so this machine is not limited by the graphics chip. I did not turn it on: it would mostly blur the picture.</li>
+</ul>
+<h3>Fixed</h3>
+<div class="wrap"><table>
+<tr><th>Problem</th><th>Fix</th></tr>
+<tr><td>The game ran at exactly 20 fps whenever its window was not focused, for example after clicking Discord or another monitor. On a host this also runs the server in 20 Hz bursts, so every other player sees the match stutter.</td><td><code>cl_maxidlefps</code> 72, the server tick rate: <code>default.cfg</code> for new players, and migration <code>bm_up_31.cfg</code> for existing ones. It also covers players who got the retired Parkour v30 migration. Tested: a player saved at version 29 comes up at 31 with the new value.</td></tr>
+<tr><td>Every bot, every AI frame, searched every entity in the map by name for a free tank. That was about 1,000 engine calls per search and the top server cost with bots.</td><td>A list of the map's tanks, refreshed once a second (<code>MMTank_NearFree</code>): about 14 calls per search now</td></tr>
+<tr><td>Every flying projectile, every frame, searched every entity by name to find players for its fly-by sound</td><td>It walks the per-frame player list instead (<code>FB_Sweep</code>)</td></tr>
+<tr><td>11 dynamic lights with coronas on the sky pads, re-lighting the street every frame</td><td>Off (see Jump pads)</td></tr>
+</table></div>
+<h3 class="warn">Not explained yet</h3>
+<p>Nothing I ran on this laptop with the window focused went below about 110 fps, so the 10–20 fps you saw has another cause. The likely ones, in order:</p>
+<ol>
+<li>The window had lost focus: exactly 20 fps, fixed above.</li>
+<li>Heat. This laptop loses about 25% of its speed once warm, and <code>cl_maxfps 250</code> keeps it working flat out. If drops come late in a session, <code>cl_maxfps 120</code> leaves headroom.</li>
+<li>Playing on someone else's server, where that host's machine or connection is the limit.</li>
+</ol>
+<p>If it still happens, run <code>host_speeds 1</code> in the console during the drop. Its <i>server</i> and <i>gfx</i> columns show which side is slow.</p>
+
+<h2>Smaller fixes</h2>
+<ul>
+<li>The kart hop was silent: it played <code>vehicles/tire_bounce.wav</code>, which does not exist. It now plays <code>bikes/tire_bounce.wav</code>.</li>
+<li>The host menu hint was cut off as "Double-click a map t". It now reads "Double-click to play", right-aligned next to BACK.</li>
+</ul>
+
+<h2>Testing</h2>
+<div class="wrap"><table>
+<tr><th>What</th><th>How</th><th>Result</th></tr>
+<tr><td>Build</td><td>Server, client and menu QuakeC compiled with fteqcc</td><td class="ok">No errors</td></tr>
+<tr><td>Vehicles</td><td>A test-only command (not shipped) put a van, kart or tank in front of real Downtown ledges and walls while holding the gas, logging the position every 0.5 s</td><td class="ok">A van started on a rooftop drove off, hopped free twice and was recovered onto the street. A kart hopped onto a 54-unit rooftop ledge. The tank hopped free. A van against a tall wall hopped, then was recovered and drove off.</td></tr>
+<tr><td>Full match</td><td>60 s Downtown, 15 bots, all new files</td><td class="ok">No QuakeC errors. Bot vehicles freed themselves 18 times; no recovery failed to find ground.</td></tr>
+<tr><td>Migration</td><td>Config at version 29 with <code>cl_maxidlefps 20</code></td><td class="ok">Version 31, <code>cl_maxidlefps 72</code></td></tr>
+<tr><td>Menus and pads</td><td>In-engine screenshots (above)</td><td class="ok">As shown</td></tr>
+<tr><td>Bot kill rate</td><td>—</td><td class="warn">Not measured. Kills do not reach the console log, and the scoreboard dump did not run. The aim fixes rest on the code and on seeing bots fight and fly.</td></tr>
+</table></div>
+
+<h2>Files</h2>
+<ul>
+<li>Bots: <code>bm_bots.qc</code>, <code>bm_defs.qc</code>, <code>frikbot.bot_ai.qc</code>, <code>frikbot.bot_misc.qc</code></li>
+<li>Vehicles and sky drop: <code>veh_unstick.qc</code> (new), <code>vehicle_drive.qc</code>, <code>vehicles_defs.qc</code>, <code>gokart.qc</code>, <code>mm_tank.qc</code>, <code>parachute.qc</code>, <code>parachute_defs.qc</code>, <code>progs.src</code></li>
+<li>Performance: <code>flyby.qc</code>, <code>mm_tank.qc</code>, <code>default.cfg</code>, <code>quake.rc</code>, <code>bm_up_31.cfg</code> (new)</li>
+<li>Jump pads: <code>source/mm_tools/build_jumppads_pk3.py</code>, <code>q3pad.qc</code></li>
+<li>Menus and map picture: <code>source/menu_qc/menu_ui.qc</code>, <code>menu_host.qc</code>, <code>menu_main.qc</code>, <code>menu_entry.qc</code>, <code>source/mm_tools/build_levelshots_pk3.py</code>, <code>source/mm_tools/levelshots/bakersfielddowntown.png</code> (new), <code>.github/workflows/build-zip.yml</code> (cache key)</li>
+</ul>
+</main>
+</body>
+</html>
