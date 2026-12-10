@@ -1310,7 +1310,7 @@ void(entity p, entity v) GK_TriggerSpinBump =
 	v.gk_boost_pwr = max (v.gk_boost_pwr, 1280);
 
 	sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.88, ATTN_NORM, 136);
-	sound7 (v, CHAN_BODY, "vehicles/tire_bounce.wav", 0.80, ATTN_NORM, 125);
+	sound7 (v, CHAN_BODY, "bikes/tire_bounce.wav", 0.80, ATTN_NORM, 125);	// was vehicles/: no such file, the hop was silent
 	Veh_AddShake (p, 2.5, 0.16);
 
 	i = 0;
@@ -1596,6 +1596,12 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	{
 		GK_TriggerSpinBump (p, v);
 	}
+	local float pedal_dir;		// for the stuck watch (veh_unstick.qc)
+	pedal_dir = 0;
+	if (thr > 0 && brk == 0)
+		pedal_dir = 1;
+	else if (brk > 0 && thr == 0)
+		pedal_dir = -1;
 
 	// Snappy arcade steering input easing
 	if (steer_in == 0)
@@ -2172,6 +2178,15 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		if (climbed)
 			break;
 
+		// Arcade ledge hop (veh_unstick.qc): a wall low enough bounces the kart up and over it; hold while rising
+		if (Veh_HopCheck (v, org0, yaw0, org1, yaw1, vel, 1))
+		{
+			org1_x = org0_x;
+			org1_y = org0_y;
+			yaw1 = yaw0;
+			break;
+		}
+
 		// Non-living obstacle (wall, object, vehicle/kart): corner slip-around / smooth wall slide / head-on bounce
 		n = vd_hitnorm;
 		vn = vel * n;
@@ -2364,6 +2379,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	GK_CheckOverlapRam (v, p, spd);
 	if (p.veh_van != v || bm_wasfreed (v))
 		return TRUE;
+	Veh_StuckWatch (v, p, pedal_dir);
 
 	// Out of the world: setorigin movement never touches trigger_hurt/teleporters, so a kart that drops below the map
 	// or into sky would fall forever and a map kart would never respawn. Blow it up the deferred way (on its own think).

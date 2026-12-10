@@ -145,7 +145,8 @@ float(vector org, float size_mode) Para_SkySpotValid =
 		top_need = 142;
 	}
 
-	tracebox (org, mins, maxs, org, TRUE, world);
+	// FALSE: also refuse a spot inside another player or a vehicle that is dropping there already
+	tracebox (org, mins, maxs, org, FALSE, world);
 	if (trace_startsolid || trace_allsolid)
 		return FALSE;
 
@@ -178,7 +179,9 @@ vector(entity p, entity ground_spot, float size_mode) Para_PickSkyOrigin =
 		cand = tgt + v_forward * dist;
 		cand_x = bound (-12400, cand_x, -1400);
 		cand_y = bound (-5400, cand_y, 3600);
-		z = 2660 + random () * 300;
+		// 2100-2350: well clear of the tallest building (z 1632) but a 9-13 s glide instead of 15-21 s.
+		// (2660-2960 left players hanging in the sky, unable to shoot, for up to half a minute)
+		z = 2100 + random () * 250;
 		cand_z = z;
 		if (Para_SkySpotValid (cand, size_mode))
 		{
@@ -193,8 +196,8 @@ vector(entity p, entity ground_spot, float size_mode) Para_PickSkyOrigin =
 	if (ground_spot != world)
 	{
 		cand = ground_spot.origin;
-		z = 2740;
-		while (z >= 2050)
+		z = 2350;
+		while (z >= 1830)
 		{
 			cand_z = z;
 			if (Para_SkySpotValid (cand, size_mode))
@@ -204,13 +207,13 @@ vector(entity p, entity ground_spot, float size_mode) Para_PickSkyOrigin =
 				para_pick_yaw = (vlen (dir) > 16) ? Para_NormYaw (vectoyaw (dir)) : ground_spot.angles_y;
 				return cand;
 			}
-			z = z - 345;
+			z = z - 260;
 		}
 		para_pick_yaw = ground_spot.angles_y;
 		return ground_spot.origin + '0 0 1';
 	}
 	para_pick_yaw = 0;
-	return '-5800 -600 2740';
+	return '-5800 -600 2350';
 };
 
 void() Para_EntityWatchdog =
@@ -551,11 +554,12 @@ float() Para_Frame =
 	self.para_safe_t = time + 1.0;
 	self.jump_flag = 0;
 
-	// Check touchdown (after brief 0.20s spawn grace)
+	// Check touchdown (after brief 0.20s spawn grace). Never hang for good: after PARA_MAX_AIR seconds drop the
+	// chute and fall normally (fall damage is off) - a net, a ledge or anything else that stops the glide
 	gdist = Para_GroundDistHull (self, '-16 -16 -24', '16 16 32');
 	if (time > self.para_spawn_t + 0.20)
 	{
-		if ((self.flags & FL_ONGROUND) || self.waterlevel >= 2 || gdist <= 4)
+		if ((self.flags & FL_ONGROUND) || self.waterlevel >= 2 || gdist <= 4 || time > self.para_spawn_t + PARA_MAX_AIR)
 		{
 			Para_FootLand (self);
 			return FALSE;
@@ -638,9 +642,9 @@ float() Para_Frame =
 		else
 			target_spd = 260 + 70 * max (0, pitch_fac) + self.para_carve_spd * 0.80;
 
-		target_vz = -140 - 80 * max (0, pitch_fac);
+		target_vz = -180 - 90 * max (0, pitch_fac);
 		if (fwd_in < -0.1)
-			target_vz = -95;
+			target_vz = -110;
 
 		wish_xy = flat_fwd * (fwd_in >= -0.1 ? target_spd : target_spd * 0.6) + flat_rgt * (str_in * (270 + self.para_carve_spd * 0.90));
 		if (fwd_in <= 0.1 && fwd_in >= -0.1 && fabs (str_in) < 0.1)
@@ -753,7 +757,7 @@ void(entity p, entity ent, float yaw1, float thr, float brk, float steer_in, flo
 		target_spd = ((brk > 0.1) ? 180 : (360 + 240 * thr)) + p.para_carve_spd;
 		if (boost_spd > 0)
 			target_spd = boost_spd + p.para_carve_spd * 0.75;
-		target_vz = (brk > 0.1) ? -105 : (-150 - 50 * thr);
+		target_vz = (brk > 0.1) ? -125 : (-185 - 50 * thr);
 		para_out_pitch = (brk > 0.1) ? 8 : (-6 * thr);
 		para_out_roll = steer_in * 22;
 	}
@@ -772,6 +776,75 @@ void(entity p, entity ent, float yaw1, float thr, float brk, float steer_in, flo
 // ================================================================
 // GO-KART & LAN VAN SKY-DROP
 // ================================================================
+
+// Move an airborne parachute vehicle by its velocity: sideways first, sliding along walls, then straight down.
+// The old move was one trace that stopped everything, descent included, as soon as the box touched a wall; the
+// glide then kept steering back into the wall and the vehicle hung on the building side for the whole drop.
+// Returns TRUE when it is resting on something below (the street, a roof, a parked car, another vehicle).
+float(entity v, vector mins, vector maxs, float zofs, float dt) Para_AirSlideMove =
+{
+	local vector o, mv, n, end;
+	local float i, d, rest;
+
+	o = v.origin + '0 0 1' * zofs;
+	mv = v.velocity * dt;
+	mv_z = 0;
+	i = 0;
+	while (i < 3 && vlen (mv) > 0.1)
+	{
+		end = o + mv;
+		tracebox (o, mins, maxs, end, FALSE, v);
+		if (trace_startsolid || trace_allsolid)
+			break;		// wedged against something: skip the sideways part, still come down
+		o = trace_endpos;
+		if (trace_fraction >= 1)
+			break;
+		n = trace_plane_normal;
+		n_z = 0;
+		if (vlen (n) < 0.01)
+			break;		// a floor or ceiling plane: nothing to slide along sideways
+		n = normalize (n);
+		mv = mv * (1 - trace_fraction);
+		d = mv * n;
+		mv = mv - n * d;
+		d = v.velocity * n;
+		if (d < 0)
+		{
+			v.velocity_x = v.velocity_x - n_x * d;	// drop only the speed going into the wall
+			v.velocity_y = v.velocity_y - n_y * d;
+		}
+		i = i + 1;
+	}
+
+	rest = FALSE;
+	d = v.velocity_z * dt;
+	if (d != 0)
+	{
+		end = o + '0 0 1' * d;
+		tracebox (o, mins, maxs, end, FALSE, v);
+		if (trace_startsolid || trace_allsolid)
+		{
+			// inside another entity (a vehicle, a prop): let the world alone decide
+			tracebox (o, mins, maxs, end, TRUE, v);
+			if (trace_startsolid || trace_allsolid)
+				rest = (d < 0);		// wedged in the world: call it landed and let the ground physics sort it out
+			else
+			{
+				o = trace_endpos;
+				if (trace_fraction < 1 && d < 0)
+					rest = TRUE;
+			}
+		}
+		else
+		{
+			o = trace_endpos;
+			if (trace_fraction < 1 && d < 0)
+				rest = TRUE;
+		}
+	}
+	setorigin (v, o - '0 0 1' * zofs);
+	return rest;
+};
 
 void(entity v) Para_KartSync =
 {
@@ -859,7 +932,7 @@ void(entity p, entity v) Para_KartBailToChute =
 float(entity p, entity v, float dt, float thr, float brk, float steer_in, float spc_edge, float crouch_edge, float is_boosted) Para_KartDriveStep =
 {
 	local float gdist, turn_deg, yaw1, is_van, boost_spd;
-	local vector hmin, hmax, wish_xy, vel_xy, org1;
+	local vector hmin, hmax, wish_xy, vel_xy;
 
 	if (!v.gk_para_on)
 		return FALSE;
@@ -882,8 +955,10 @@ float(entity p, entity v, float dt, float thr, float brk, float steer_in, float 
 	if (time > v.gk_para_spawn_t + 0.25)
 	{
 		tracebox (v.origin + '0 0 12', is_van ? '-42 -42 -12' : '-22 -22 -12', is_van ? '42 42 84' : '22 22 24', v.origin - '0 0 6', TRUE, v);
-		if (pointcontents (v.origin) == CONTENT_WATER || (!trace_startsolid && trace_fraction < 1))
+		if (pointcontents (v.origin) == CONTENT_WATER || (!trace_startsolid && trace_fraction < 1)
+			|| v.gk_para_rest || time > v.gk_para_spawn_t + PARA_MAX_AIR)
 		{
+			v.gk_para_rest = FALSE;
 			Para_KartDetach (v, TRUE);
 			v.veh_vz = max (v.veh_vz, -120);
 			if (clienttype (p) == FD_CLIENTTYPE_REAL)
@@ -914,18 +989,8 @@ float(entity p, entity v, float dt, float thr, float brk, float steer_in, float 
 	v.velocity_z = v.veh_vz;
 	v.gk_speed = vlen (vel_xy);
 
-	org1 = v.origin + v.velocity * dt;
-	tracebox (v.origin + '0 0 18', is_van ? '-44 -44 -14' : '-24 -24 -14', is_van ? '44 44 86' : '24 24 24', org1 + '0 0 18', FALSE, v);
-	if (trace_startsolid || trace_fraction < 1)
-	{
-		org1 = trace_endpos - '0 0 18';
-		if (trace_plane_normal_z < 0.7)
-		{
-			v.velocity_x = v.velocity_x * 0.25;
-			v.velocity_y = v.velocity_y * 0.25;
-		}
-	}
-	setorigin (v, org1);
+	// resting on something the world-only touchdown check can't see (a car, a prop): land next frame
+	v.gk_para_rest = Para_AirSlideMove (v, is_van ? '-44 -44 -14' : '-24 -24 -14', is_van ? '44 44 86' : '24 24 24', 18, dt);
 	v.angles_y = yaw1;
 	v.angles_x = v.angles_x + (para_out_pitch - v.angles_x) * min (1, dt * 6.0);
 	v.angles_z = v.angles_z + (para_out_roll - v.angles_z) * min (1, dt * 7.0);
@@ -1084,7 +1149,7 @@ void(entity p, entity tank) Para_TankBailToChute =
 float(entity p, entity tank, float dt, float thr, float steer_in, float spc_edge, float crouch_edge) Para_TankDriveStep =
 {
 	local float gdist, yaw1, brk;
-	local vector wish_xy, vel_xy, org1;
+	local vector wish_xy, vel_xy;
 
 	if (!tank.mmt_para_on)
 		return FALSE;
@@ -1102,8 +1167,10 @@ float(entity p, entity tank, float dt, float thr, float steer_in, float spc_edge
 	if (time > tank.mmt_para_spawn_t + 0.25)
 	{
 		tracebox (tank.origin + '0 0 18', '-96 -96 -18', '96 96 130', tank.origin - '0 0 8', TRUE, tank);
-		if (pointcontents (tank.origin) == CONTENT_WATER || (!trace_startsolid && trace_fraction < 1))
+		if (pointcontents (tank.origin) == CONTENT_WATER || (!trace_startsolid && trace_fraction < 1)
+			|| tank.gk_para_rest || time > tank.mmt_para_spawn_t + PARA_MAX_AIR)
 		{
+			tank.gk_para_rest = FALSE;
 			Para_TankDetach (tank, TRUE);
 			tank.mmt_air = FALSE;
 			tank.mmt_vz = 0;
@@ -1135,18 +1202,7 @@ float(entity p, entity tank, float dt, float thr, float steer_in, float spc_edge
 	tank.velocity_y = vel_xy_y;
 	tank.velocity_z = tank.mmt_para_vz;
 
-	org1 = tank.origin + tank.velocity * dt;
-	tracebox (tank.origin + '0 0 24', '-98 -98 -20', '98 98 132', org1 + '0 0 24', FALSE, tank);
-	if (trace_startsolid || trace_fraction < 1)
-	{
-		org1 = trace_endpos - '0 0 24';
-		if (trace_plane_normal_z < 0.7)
-		{
-			tank.velocity_x = tank.velocity_x * 0.25;
-			tank.velocity_y = tank.velocity_y * 0.25;
-		}
-	}
-	setorigin (tank, org1);
+	tank.gk_para_rest = Para_AirSlideMove (tank, '-98 -98 -20', '98 98 132', 24, dt);
 	setsize (tank, '-104 -104 0', '104 104 132');
 	tank.angles_y = yaw1;
 	tank.angles_x = tank.angles_x + (para_out_pitch - tank.angles_x) * min (1, dt * 5.0);

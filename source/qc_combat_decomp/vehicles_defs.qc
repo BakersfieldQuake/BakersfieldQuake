@@ -254,3 +254,16 @@ float	gk_spawn_scanned;
 void() GK_MapSpawn;
 void() trigger_kart_boost;
 void(entity p, entity v) GK_TriggerSpinBump;
+
+// veh_unstick.qc: arcade ledge hop, stuck watch and recovery for vans, karts and the tank (audit 2026-12-10)
+.float	veh_stk_t;			// when the stuck watch last re-anchored
+.vector	veh_stk_org;		// where it was then
+.float	veh_stk_n;			// unstick hops in a row
+.float	veh_stk_last;		// time of the last unstick
+.float	veh_hop_t;			// a ledge/unstick hop is rising until this time: blocked sweeps hold instead of crashing
+.vector	veh_safe_org;		// last spot it drove freely on the ground
+.float	veh_safe_t;			// next time veh_safe_org may be refreshed (0 = never set)
+float	veh_hop_hold;
+float(entity v, vector org0, float yaw0, vector org1, float yaw1, vector vel, float kind) Veh_HopCheck;
+void(entity v, entity p, float dir) Veh_StuckWatch;
+void(entity tank, entity p, float dir) MMT_StuckWatch;

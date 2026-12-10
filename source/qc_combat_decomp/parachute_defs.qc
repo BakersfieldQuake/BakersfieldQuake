@@ -11,6 +11,7 @@ float	PARA_NONE	= 0;
 float	PARA_GLIDE	= 1;
 float	PARA_DIVE	= 2;
 
+float	PARA_MAX_AIR	= 40;					// seconds: a sky drop that has not landed by then drops its chute and falls
 float	PARA_CHUTE_CHAN	= 6;					// dedicated sound channel for canopy open/cut & wind rush
 
 float	para_precached;
@@ -43,6 +44,7 @@ float	para_fx_smoke;
 .float	gk_para_open_t;		// timestamp when canopy opened
 .float	gk_para_spawn_t;	// brief launch grace
 .float	gk_para_hop_guard;	// suppress kart hop right after touchdown
+.float	gk_para_rest;		// vehicle (kart, van or tank) came to rest on something under its chute: land it
 .float	gk_para_wind_t;		// next wind refresh time
 
 // Mega Man Tank sky-drop fields (stored on the tank entity)

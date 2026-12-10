@@ -2328,6 +2328,12 @@ float() Veh_DriveFrame =
 		thr = 0;
 		brk = 0;
 	}
+	local float pedal_dir;		// for the stuck watch (veh_unstick.qc): +1 forward, -1 reverse, 0 none/burnout
+	pedal_dir = 0;
+	if (!hb && thr > 0 && brk == 0)
+		pedal_dir = 1;
+	else if (!hb && brk > 0 && thr == 0)
+		pedal_dir = -1;
 	if (started && (v.veh_kind == VEH_VAN || v.veh_kind == VEH_SCHOOLBUS) && time >= v.veh_music_t)
 	{
 		v.veh_music_t = time + VD_MUSIC_LEN;
@@ -2544,7 +2550,9 @@ float() Veh_DriveFrame =
 	air_rising = (v.veh_air && v.veh_vz > 0);
 	if (air_rising)
 		org1_z = Veh_StepAirRise (v, org0, dt);
+	veh_hop_hold = FALSE;
 	if (!Veh_DriveSweep (v, org0, yaw0, org1, yaw1))
+	if (!Veh_HopCheck (v, org0, yaw0, org1, yaw1, vel, 0))		// a low ledge: bounce up and over it instead
 	{
 		n = vd_hitnorm;
 		vn = vel * n;
@@ -2649,6 +2657,12 @@ float() Veh_DriveFrame =
 				v.veh_yawrate = 0;
 		}
 	}
+	if (veh_hop_hold)
+	{
+		org1_x = org0_x;			// hopping a ledge: rise in place, speed kept, until the lip is cleared
+		org1_y = org0_y;
+		yaw1 = yaw0;
+	}
 
 	// ---- up and down: ride the road, or fly
 	Veh_GroundSample (v, org1, yaw1);
@@ -2749,6 +2763,7 @@ float() Veh_DriveFrame =
 		v.velocity_z = v.veh_vz;
 	setorigin (v, org1);
 	Veh_DriveBounds (v);
+	Veh_StuckWatch (v, self, pedal_dir);		// pedal held, going nowhere: hop it free, then put it back on open ground
 
 	// Out of the world: setorigin movement never touches trigger_hurt/teleporters, so blow it up cleanly if launched into sky/void
 	if (v.veh_chain_t == 0 && ((world.maxs_z > world.mins_z && v.origin_z < world.mins_z - 64) || pointcontents (v.origin + '0 0 8') == CONTENT_SKY || pointcontents (v.origin - '0 0 4') == CONTENT_SKY))

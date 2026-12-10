@@ -2186,7 +2186,9 @@ float() MMTank_DriveFrame =
 	org1 = org0;
 	org1_x = org0_x + vel_x * dt;
 	org1_y = org0_y + vel_y * dt;
+	veh_hop_hold = FALSE;
 	if (!MMT_DriveSweep (tank, org0, org1))
+	if (!Veh_HopCheck (tank, org0, yaw0, org1, yaw1, vel, 2))		// low ledge: bounce over it (veh_unstick.qc)
 	{
 		n = vd_hitnorm;
 		if (vd_hitent != world && vd_hitent.takedamage)
@@ -2213,6 +2215,8 @@ float() MMTank_DriveFrame =
 		}
 	}
 
+	if (veh_hop_hold)
+		org1 = org0;
 	// Ground height, jump/launch pad arcs & anti-rollover stabilization
 	org1 = MMT_StepVerticalAndGround (tank, org1, yaw1, dt, TRUE);
 	tank.angles_y = yaw1;
@@ -2222,6 +2226,8 @@ float() MMTank_DriveFrame =
 	setorigin (tank, org1);
 	setsize (tank, '-104 -104 0', '104 104 132');
 	MMT_CheckRunOver (tank);
+	if (tank.mmt_state != MMT_STATE_WRECK && self.mmt_tank == tank)
+		MMT_StuckWatch (tank, self, (brake_on ? 0 : (thr > 0.2 ? 1 : (thr < -0.2 ? -1 : 0))));
 
 	// Hull animation frames (0..15 idle, 16..31 wheel spin, 32..39 recoil, 40..47 flinch)
 	spd = fabs (tank.mmt_fwd_spd);
