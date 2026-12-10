@@ -65,13 +65,24 @@ void() Q3Pad_DressSkyPads =
 	local vector org;
 	local float n;
 
-	// the old turret base, pavement ring and vortex dome go; the launch-direction beam and glow stay
+	// the old turret base, pavement ring and vortex dome go; the launch-direction beam and glow stay, toned down
+	// (December 2026 audit: players found the pads distracting, and each glow was a dynamic light with a corona:
+	// eleven lights re-lighting the street every frame)
 	e = find (world, classname, "skypad_fx");
 	while (e)
 	{
 		t = find (e, classname, "skypad_fx");
 		if (e.model == "progs/turrbase.mdl" || e.model == "progs/ltg_aura.md3" || e.model == "progs/aura.md3")
 			remove (e);
+		else if (e.model == "progs/laser.md3")
+			e.alpha = 0.38;
+		else if (e.model == "progs/s_dotmed_yell.spr")
+		{
+			e.pflags = 0;
+			e.light_lev = 0;
+			e.alpha = 0.5;
+			e.scale = 1.2;
+		}
 		e = t;
 	}
 	n = 0;

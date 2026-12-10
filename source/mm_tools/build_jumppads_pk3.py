@@ -2,11 +2,12 @@
 """Build zz_jumppads.pk3: a Quake 3 Arena style jump pad for Bakersfield Downtown (playtest 1.76 found the old
 chevron slabs "ghetto").
 
-progs/q3pad.md3, 74 units across (q3pad.qc scales it to each pad), four surfaces:
+progs/q3pad.md3, 74 units across (q3pad.qc scales it to each pad), three surfaces:
   base   square gunmetal plate with a recessed round pad, bolts and hazard edge; covers the old slab top
-  ring   glowing amber ring, pulsing                   (additive, rgbGen wave)
-  core   glowing centre with concentric rings, turning (additive, tcMod rotate)
-  beam   soft light column rising out of the pad       (additive, pulsing, both sides)
+  ring   steady, dim amber ring                        (additive)
+  core   dim centre with concentric rings, turning slowly (additive, tcMod rotate)
+(December 2026 audit: the pulsing glow, the fast double spin and the 80-unit light column were dropped; players
+found the pads distracting.)
 plus the textures and scripts/q3pad.shader.
 
 Playtest follow-up ("not all of the jump pads have been replaced"): also
@@ -53,7 +54,7 @@ progs/q3pad_base
 	{
 		map progs/q3pad_base_glow
 		blendfunc add
-		rgbGen wave sin 0.8 0.2 0 1.1
+		rgbGen identity
 	}
 }
 
@@ -64,7 +65,7 @@ progs/q3pad_ring
 	{
 		map progs/q3pad_ring
 		blendfunc add
-		rgbGen wave sin 0.75 0.25 0 1.1
+		rgbGen identity
 	}
 }
 
@@ -75,24 +76,7 @@ progs/q3pad_core
 	{
 		map progs/q3pad_core
 		blendfunc add
-		tcMod rotate 70
-	}
-	{
-		map progs/q3pad_core
-		blendfunc add
-		tcMod rotate -40
-		rgbGen wave sin 0.5 0.3 0.25 1.1
-	}
-}
-
-progs/q3pad_beam
-{
-	cull none
-	surfaceparm nolightmap
-	{
-		map progs/q3pad_beam
-		blendfunc add
-		rgbGen wave sin 0.75 0.25 0 1.1
+		tcMod rotate 18
 	}
 }
 
@@ -105,7 +89,7 @@ progs/q3sky_base
 	{
 		map progs/q3sky_base_glow
 		blendfunc add
-		rgbGen wave sin 0.8 0.2 0 1.1
+		rgbGen identity
 	}
 }
 
@@ -116,7 +100,7 @@ progs/q3sky_ring
 	{
 		map progs/q3sky_ring
 		blendfunc add
-		rgbGen wave sin 0.75 0.25 0 1.1
+		rgbGen identity
 	}
 }
 
@@ -127,24 +111,7 @@ progs/q3sky_core
 	{
 		map progs/q3sky_core
 		blendfunc add
-		tcMod rotate 70
-	}
-	{
-		map progs/q3sky_core
-		blendfunc add
-		tcMod rotate -40
-		rgbGen wave sin 0.5 0.3 0.25 1.1
-	}
-}
-
-progs/q3sky_beam
-{
-	cull none
-	surfaceparm nolightmap
-	{
-		map progs/q3sky_beam
-		blendfunc add
-		rgbGen wave sin 0.75 0.25 0 1.1
+		tcMod rotate 18
 	}
 }
 
@@ -172,8 +139,8 @@ progs/q3kart_arrows
 	{
 		map progs/q3kart_arrows
 		blendfunc add
-		tcMod scroll 0 0.9
-		rgbGen wave sin 0.8 0.2 0 1.6
+		tcMod scroll 0 0.45
+		rgbGen identity
 	}
 }
 """
@@ -220,7 +187,7 @@ def tex_base(n: int = 256) -> tuple[Image.Image, Image.Image]:
     # glow map: the lit lip and the vents' inner edge glow amber
     g = np.zeros((n, n, 3))
     glow_lip = np.exp(-((r - 0.885) / 0.02) ** 2)
-    g += glow_lip[..., None] * np.array([255, 150, 40]) * 0.55
+    g += glow_lip[..., None] * np.array([255, 150, 40]) * 0.45
     glow = Image.fromarray(np.clip(g, 0, 255).astype(np.uint8), "RGB")
     return im, glow
 
@@ -231,7 +198,7 @@ def tex_ring(w: int = 512, h: int = 64) -> Image.Image:
     core = np.exp(-((v - 0.5) / 0.18) ** 2)
     halo = np.exp(-((v - 0.5) / 0.42) ** 2) * 0.45
     ticks = 0.82 + 0.18 * (np.cos(u * 2 * math.pi * 16) > 0.6)
-    val = (core + halo) * ticks
+    val = (core + halo) * ticks * 0.62     # steady and dim: the pads were a pulsing distraction
     img = np.stack([val * 255, val * 170 + core * 60, val * 50 + core * 40], axis=-1)
     return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB")
 
@@ -241,23 +208,11 @@ def tex_core(n: int = 256) -> Image.Image:
     rings = 0.5 + 0.5 * np.cos(r * 2 * math.pi * 5.0)
     spokes = 0.6 + 0.4 * np.cos(ang * 6) ** 8
     hot = np.exp(-(r / 0.28) ** 2)
-    val = (rings * 0.55 * spokes + hot) * np.clip(1.05 - r, 0, 1)
+    val = (rings * 0.55 * spokes + hot) * np.clip(1.05 - r, 0, 1) * 0.55
     val[r > 1.0] = 0
     img = np.stack([val * 255, val * 180 + hot * 50, val * 60 + hot * 70], axis=-1)
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB")
     return im.filter(ImageFilter.GaussianBlur(1.2))
-
-
-def tex_beam(w: int = 64, h: int = 256) -> Image.Image:
-    v = np.linspace(0, 1, h)[:, None]          # 0 = bottom of the column
-    u = np.linspace(0, 1, w)[None, :]
-    fade = (1 - v) ** 2.2
-    fade[-3:] = 0                              # nothing at the very top edge
-    streak = 0.8 + 0.2 * np.cos(u * 2 * math.pi * 3)
-    val = fade * streak * 0.6
-    img = np.stack([val * 255, val * 175, val * 60], axis=-1)
-    im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB")
-    return im.transpose(Image.Transpose.FLIP_TOP_BOTTOM)   # image row 0 = top of the column
 
 
 def blue(im: Image.Image) -> Image.Image:
@@ -426,20 +381,8 @@ def model_bytes(name: str = "q3pad", skin: str = "q3pad") -> bytes:
         tris.append((0, 1 + (i + 1) % SEG, 1 + i))
     core_s = surf("core", f"progs/{skin}_core", verts, norms, st, tris)
 
-    # beam: open cylinder r 24 from z 1.5 to 72 (texture row 0 = top)
-    rb, z0, z1 = 24.0, 1.5, 72.0
-    verts, norms, st, tris = [], [], [], []
-    for i in range(SEG + 1):
-        a = 2 * math.pi * i / SEG
-        c, s = math.cos(a), math.sin(a)
-        verts += [(c * rb, s * rb, z0), (c * rb * 0.92, s * rb * 0.92, z1)]
-        norms += [(c, s, 0.0), (c, s, 0.0)]
-        st += [(i / SEG * 2, 1.0), (i / SEG * 2, 0.0)]
-    for i in range(SEG):
-        k = i * 2
-        tris += [(k, k + 1, k + 3), (k, k + 3, k + 2)]
-    beam_s = surf("beam", f"progs/{skin}_beam", verts, norms, st, tris)
-    return write_md3(name, [base_s, ring_s, core_s, beam_s])
+    # (no light column any more: an 80-unit pulsing beam on every pad was the most distracting part)
+    return write_md3(name, [base_s, ring_s, core_s])
 
 
 def entries() -> dict[str, bytes]:
@@ -451,7 +394,6 @@ def entries() -> dict[str, bytes]:
         "progs/q3sky_base_glow.png": png(blue(base_glow)),
         "progs/q3sky_ring.png": png(blue(tex_ring())),
         "progs/q3sky_core.png": png(blue(tex_core())),
-        "progs/q3sky_beam.png": png(blue(tex_beam())),
         "progs/q3kart_deck.png": png(tex_kart_deck()),
         "progs/q3kart_rail.png": png(tex_kart_rail()),
         "progs/q3kart_arrows.png": png(tex_kart_arrows()),
@@ -460,7 +402,6 @@ def entries() -> dict[str, bytes]:
         "progs/q3pad_base_glow.png": png(base_glow),
         "progs/q3pad_ring.png": png(tex_ring()),
         "progs/q3pad_core.png": png(tex_core()),
-        "progs/q3pad_beam.png": png(tex_beam()),
         "scripts/q3pad.shader": SHADER.encode("ascii"),
     }
 
