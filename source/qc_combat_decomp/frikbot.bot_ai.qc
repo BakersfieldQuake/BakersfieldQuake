@@ -1014,10 +1014,15 @@ void(float scope) bot_look_for_crap =
 	}
 };
 
+float() BM_BotMissileSpeed;
+vector(entity e) BM_FoeVelocity;
+float(entity e) BM_FoeFlies;
+void() BM_BotFlyBird;
+
 void() bot_angle_set =
 {
 	local float h;
-	local vector view;
+	local vector view, eye, fvel;
 	local float levels;
 
 	if (self.enemy)
@@ -1029,38 +1034,48 @@ void() bot_angle_set =
 				return;
 			}
 		}
-		if ((self.missile_speed == 0))
-		{
-			self.missile_speed = 10000;
-		}
+		// lead with the speed of the gun in hand: aim() only refreshes missile_speed for a few guns, so it used to
+		// keep the last rocket's speed after a switch to a hitscan gun (and the reverse)
+		self.missile_speed = BM_BotMissileSpeed();
+		// aim from the eyes, where shots leave, not from the waist
+		eye = self.origin + self.view_ofs;
 		if ((self.enemy.solid == SOLID_BSP))
 		{
-			view = ((self.enemy.absmin + self.enemy.absmax) * 0.5) - self.origin;
+			view = ((self.enemy.absmin + self.enemy.absmax) * 0.5) - eye;
 		}
 		else
 		{
 			levels = 3;
+			fvel = BM_FoeVelocity(self.enemy);
 			view = self.enemy.origin;
 			while (levels)
 			{
-				h = vlen((view - self.origin)) / self.missile_speed;
+				h = vlen((view - eye)) / self.missile_speed;
 				if ((self.enemy.flags & FL_ONGROUND))
 				{
-					view = (self.enemy.velocity * h) + '0 0 -20';
+					view = fvel * h;
+					if (self.missile_speed < 2000)
+						view = view + '0 0 -20';	// splash guns: at the feet
+				}
+				else if (BM_FoeFlies(self.enemy))
+				{
+					view = fvel * h;		// jetpack, parachute, John Bird: they do not fall
 				}
 				else
 				{
-					view = (self.enemy.velocity - ((sv_gravity * '0 0 1') * h)) * h;
+					view = (fvel - ((sv_gravity * 0.5 * h) * '0 0 1')) * h;	// v*t - g*t*t/2
 				}
 				view = self.enemy.origin + view;
 				traceline(self.enemy.origin, view, FALSE, self);
 				view = trace_endpos;
 				levels = levels - 1;
 			}
-			view = normalize((view - self.origin));
+			view = normalize((view - eye));
 		}
 		view = vectoangles(view);
-		view_x = view_x * -1;
+		// vectoangles gives pitch 0..360: a foe below the bot (or level with it, aimed at the feet) came out as about
+		// -350 here, and the easy-mode clamp in BM_BotAimAdjust turned that into 70 degrees up: bots shot at the sky
+		view_x = JB_NormAngle(view_x * -1);
 		self.b_angle = view;
 		BM_BotAimAdjust();
 	}
@@ -1236,6 +1251,11 @@ void() BotAI =
 		if (self.para_on)
 		{
 			Para_BotSteer();
+			return;
+		}
+		if (self.jb_vehicle != world)
+		{
+			BM_BotFlyBird();	// flying Winged John (bm_bots.qc)
 			return;
 		}
 		if ((self.veh_van != world) || (self.mmt_tank != world))

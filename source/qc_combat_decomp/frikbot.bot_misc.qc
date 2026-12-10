@@ -907,7 +907,9 @@ float(entity targ) fov =
 	yawn = (yawn + targ.view_ofs) - (self.origin + self.view_ofs);
 	yawn = normalize(yawn);
 	yawn = vectoangles(yawn);
-	g = angcomp(self.v_angle_x, yawn_x);
+	// vectoangles pitch is positive up, v_angle pitch positive down: a foe the bot looked straight at 25 degrees
+	// above or below it was "out of view"
+	g = angcomp(self.v_angle_x, 0 - yawn_x);
 	if ((fabs(g) > 45))
 	{
 		return (0);

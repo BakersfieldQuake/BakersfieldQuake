@@ -375,6 +375,14 @@ void() info_skypad;
 .float	bm_bot_roof_t;
 .vector	bm_bot_aim_err;
 .float	bm_bot_aim_t;
+.entity	bm_bot_trackfoe;		// foe the easy-mode aim is settling on (BM_BotAimAdjust)
+.float	bm_bot_track_t;			// when the bot started tracking it
+.float	bm_bot_bird;			// 1 = this bot likes to fly John Bird (about 1 in 5, BM_BotConnected)
+.float	bm_bot_bird_t;			// next time it may try to summon a bird
+.float	bm_bot_bird_end;		// when it lands the bird again
+.float	bm_bot_bird_orb;		// orbit direction around its target: 1 left, -1 right
+.float	bm_bot_bird_orb_t;		// when it may flip the orbit direction
+float(float a) JB_NormAngle;	// john_bird.qc: angle into -180..180
 .float	bm_bot_mm_cd;
 .float	bm_bot_veh_cd;
 .float	bm_bot_veh_end;

@@ -59,6 +59,9 @@ void(entity caller) BM_BotConnected =
 	self.bm_bot_roof_t = 0;
 	self.bm_bot_aim_t = 0;
 	self.bm_bot_mm_cd = time + 6.0 + random () * 10.0;
+	self.bm_bot_trackfoe = world;
+	self.bm_bot_bird_end = 0;
+	self.bm_bot_bird_t = time + 8 + random () * 50;		// first flight somewhere in the first minute
 
 	bprint ("^2+ Added ", self.netname, " (", ftos (bot_count), " bots active)\n");
 	msg = strcat ("^2+ ", self.netname, "^7  (", ftos (bot_count), " bots active)\n^3F1^7: add bot   ^3F2^7: kick bot");
@@ -583,19 +586,55 @@ float(float brange) BM_BotWeaponSwitch =
 
 // Aim tuning (called at the end of bot_angle_set when self.enemy != world):
 // 1. Ballistic pitch arcs for Grenade Launcher, Pickle Surprise, Jar o' Green Guys, Rob Fastball, Wheelman Cannon, and floor pitch for NetSend.
+// Speed of the shot the gun in hand fires, for the bot's lead (bot_angle_set). 10000 = hitscan, no lead.
+float() BM_BotMissileSpeed =
+{
+	if (self.weapon == IT_ROCKET_LAUNCHER)
+		return 1000;
+	if (self.weapon == IT_GRENADE_LAUNCHER)
+		return 600;
+	if (self.weapon == IT_MEGAMAN)
+		return 620;
+	if (self.weapon == IT_NAILGUN || self.weapon == IT_SUPER_NAILGUN)
+		return 2400;
+	if (self.weapon == IT_FUNGUN)
+		return 1000;
+	return 10000;
+};
+
+// How a foe is really moving: a John Bird pilot or a driver rides an entity whose velocity is the real one.
+vector(entity e) BM_FoeVelocity =
+{
+	if (e.jb_vehicle != world)
+		return e.jb_vehicle.velocity;
+	if (e.veh_ride != world)
+		return e.veh_ride.velocity;
+	return e.velocity;
+};
+
+// Foes that do not fall like a jumping player: their lead has no gravity term.
+float(entity e) BM_FoeFlies =
+{
+	return (e.jb_vehicle != world || e.jp_on || e.para_on || e.veh_ride != world);
+};
+
 // 2. Smooth, human-like aim error when bm_bot_easy is on so 5-10 aggressive bots feel fun and fair.
 void() BM_BotAimAdjust =
 {
-	local float dist, scale, g;
+	local float dist, scale, g, settle;
 
 	if (!self.enemy)
 		return;
 
+	// bot_angle_set already normalises, but keep this safe for any other caller: a pitch outside -180..180 is
+	// clamped to straight up by the bound() below
+	self.b_angle_x = JB_NormAngle (self.b_angle_x);
 	dist = vlen (realorigin (self.enemy) - self.origin);
 
 	// Weapon-specific ballistic pitch adjustments (negative b_angle_x = pitch UP, positive = pitch DOWN)
+	// W_FireGrenade already adds 200 u/s of lift, so only a little extra lob at long range
 	if (self.weapon == IT_GRENADE_LAUNCHER)
-		self.b_angle_x = self.b_angle_x - bound (4, dist * 0.022, 24);
+		self.b_angle_x = self.b_angle_x - bound (0, (dist - 300) * 0.010, 12);
 	else if (self.weapon == IT_FUNGUN)
 	{
 		g = self.fg_sel;
@@ -615,15 +654,24 @@ void() BM_BotAimAdjust =
 	if (time >= self.bm_bot_aim_t)
 	{
 		self.bm_bot_aim_t = time + 0.45 + random () * 0.50;
-		self.bm_bot_aim_err_y = (random () - 0.5) * 36;		// +/- 18 deg goofy human yaw spread
-		self.bm_bot_aim_err_x = (random () - 0.5) * 18;		// +/- 9 deg pitch spread
+		self.bm_bot_aim_err_y = (random () - 0.5) * 24;		// +/- 12 deg goofy human yaw spread
+		self.bm_bot_aim_err_x = (random () - 0.5) * 12;		// +/- 6 deg pitch spread
 	}
 
-	scale = 1;
+	// Aim settles while the bot keeps tracking one foe: wide at first, about 40% of the spread after 3 s.
+	// Easy bots still miss a lot, but one that has been on you for a while can finish you off.
+	if (self.enemy != self.bm_bot_trackfoe)
+	{
+		self.bm_bot_trackfoe = self.enemy;
+		self.bm_bot_track_t = time;
+	}
+	settle = 1 - 0.6 * bound (0, (time - self.bm_bot_track_t) / 3, 1);
+
+	scale = settle;
 	if (dist < 160)
-		scale = 0.55;		// still clumsy even up close
+		scale = scale * 0.55;		// still clumsy even up close
 	else if (dist > 950)
-		scale = 1.25;
+		scale = scale * 1.25;
 
 	self.b_angle_y = frik_anglemod (self.b_angle_y + self.bm_bot_aim_err_y * scale);
 	self.b_angle_x = bound (-70, self.b_angle_x + self.bm_bot_aim_err_x * scale, 80);
@@ -659,8 +707,11 @@ void() BM_BotShoot =
 	}
 
 	// Don't fire until roughly facing the target (within ~30 deg yaw) unless in melee range or holding a Cyrax net victim
+	// (and within ~25 deg pitch: the view turns at a limited rate, and the first frames after a target switch
+	// otherwise send the shot into the floor or the sky)
 	dist = vlen (realorigin (self.enemy) - self.origin);
-	if (dist > 140 && self.cy_hold_targ == world && fabs (angcomp (self.b_angle_y, self.v_angle_y)) > 30)
+	if (dist > 140 && self.cy_hold_targ == world && (fabs (angcomp (self.b_angle_y, self.v_angle_y)) > 30
+		|| fabs (JB_NormAngle (self.b_angle_x - self.v_angle_x)) > 25))
 		return;
 
 	// 1. Bonk Hammer (IT_AXE): hold fire to wind up, release fire to swing!
@@ -1328,7 +1379,7 @@ void() BM_BuildDowntownWaypoints =
 
 float() BM_IsDowntownMap =
 {
-	return (mapname == "downtown" || mapname == "downtownsmall" || mapname == "bakersfielddowntown" || mapname == "bakersfieldish"
+	return (mapname == "downtown" || mapname == "downtownsmall" || mapname == "bakersfielddowntown" || mapname == "bakersfielddowntown_lite" || mapname == "bakersfieldish"
 		|| world.model == "maps/downtown.bsp" || world.model == "maps/downtownsmall.bsp" || world.model == "maps/bakersfielddowntown.bsp" || world.model == "maps/bakersfieldish.bsp");
 };
 
@@ -1934,7 +1985,7 @@ float() BM_BotDriveVehicle =
 		aim_err_x = autocvar_bm_bot_easy ? self.bm_bot_aim_err_x : 0;
 		aim_vec = vis_foe.origin + '0 0 18' - (veh.origin + '0 0 42');
 		ang = vectoangles (aim_vec);
-		ang_x = ang_x * -1;
+		ang_x = JB_NormAngle (ang_x * -1);		// 0..360 pitch: a foe below came out as -350 and was clamped to 55 up
 		self.b_angle_y = frik_anglemod (ang_y + aim_err_y);
 		self.b_angle_x = bound (-55, ang_x + aim_err_x, 65);
 	}
@@ -1997,6 +2048,223 @@ float() BM_BotDriveVehicle =
 	}
 
 	return TRUE;
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Winged John bots: about bm_bot_bird of the time (default 0.2) a bot summons a John Bird (impulse 98, the same
+// summon a player uses), circles the nearest player throwing hairspray cans, then lands and runs on foot again.
+// ---------------------------------------------------------------------------------------------------------------
+var float autocvar_bm_bot_bird = 0.2;		// share of the time a bot spends flying John Bird (0 = never)
+
+// next take-off: the ground time that makes the flights about bm_bot_bird of a bot's time (flights average ~23 s)
+void() BM_BotBirdSchedule =
+{
+	local float f;
+
+	f = bound (0.02, autocvar_bm_bot_bird, 0.9);
+	self.bm_bot_bird_t = time + 23 * (1 / f - 1) * (0.5 + random ());
+};
+
+// on foot: take off when it is time, the bot is on open ground with sky above it, and the bird is not on cooldown
+void() BM_BotBirdTakeoff =
+{
+	if (autocvar_bm_bot_bird <= 0 || !deathmatch || self.bm_bot_bird_t <= 0 || time < self.bm_bot_bird_t)
+		return;
+	if (self.health <= 0 || self.jb_vehicle != world || self.veh_ride != world || self.veh_van != world
+		|| self.mmt_tank != world || self.rr_vehicle != world || self.fd_head != world || self.para_on
+		|| EricCannon_Active (self) || self.cy_trapped_by != world || self.cy_hold_targ != world
+		|| self.cy_charging || self.wc_charging || self.dk_charging || self.jbm_state || self.hm_state == 1
+		|| !(self.flags & FL_ONGROUND) || time < self.jb_cooldown_t)
+	{
+		self.bm_bot_bird_t = max (self.bm_bot_bird_t, time + 2);
+		return;
+	}
+	// open air above (a bird summoned indoors just bumps into the ceiling)
+	traceline (self.origin + '0 0 30', self.origin + '0 0 700', TRUE, self);
+	if (trace_fraction < 0.9)
+	{
+		self.bm_bot_bird_t = time + 3;
+		return;
+	}
+	self.impulse = 98;		// JohnBird_Impulse summons and boards it on the next weapon frame
+	self.bm_bot_bird_t = time + 3;		// if the summon failed (headroom, cooldown), try again later
+	self.bm_bot_bird_end = time + 16 + random () * 14;
+	self.bm_bot_bird_orb = (random () < 0.5) ? 1 : -1;
+};
+
+// nearest living player (or Winged John pilot) to chase, not itself
+entity() BM_BotBirdPrey =
+{
+	local entity e, best;
+	local float d, bd;
+
+	best = world;
+	bd = 3200;
+	e = bm_player_head;
+	while (e)
+	{
+		if (e != self && e.health > 0 && !e.deadflag && !e.bm_obs && !(e.flags & FL_NOTARGET)
+			&& !(teamplay && self.team && e.team == self.team))
+		{
+			d = vlen (e.origin - self.origin);
+			if (e.ishuman == 1)
+				d = d * 0.8;		// a little keener on people than on other bots
+			if (d < bd)
+			{
+				bd = d;
+				best = e;
+			}
+		}
+		e = e.bm_player_next;
+	}
+	return best;
+};
+
+// turn the view toward b_angle the way bot_angle_set does (the bird flies where its pilot looks)
+void() BM_BotBirdLook =
+{
+	local float dy, dx;
+
+	self.b_angle_x = bound (-60, JB_NormAngle (self.b_angle_x), 60);
+	if (self.b_skill == 3)
+	{
+		self.v_angle = self.b_angle;
+		return;
+	}
+	if (self.b_skill == 2)
+		return;		// CL_KeyMove's mouse emulation chases b_angle
+	self.keys = self.keys & 63;
+	dy = angcomp (self.b_angle_y, self.v_angle_y);
+	dx = angcomp (self.b_angle_x, self.v_angle_x);
+	if (dy > 6)
+		self.keys = self.keys | KEY_LOOKLEFT;
+	else if (dy < -6)
+		self.keys = self.keys | KEY_LOOKRIGHT;
+	if (dx < -6)
+		self.keys = self.keys | KEY_LOOKUP;
+	else if (dx > 6)
+		self.keys = self.keys | KEY_LOOKDOWN;
+};
+
+// in the air: steer with the same keys and view a player uses (JohnBird_Frame reads them), called from BotAI
+void() BM_BotFlyBird =
+{
+	local entity jb, prey;
+	local vector eye, spot, dir, ang;
+	local float dist, want_z, yaw_off;
+
+	jb = self.jb_vehicle;
+	self.keys = 0;
+	if (self.bm_bot_bird_end <= 0)
+		self.bm_bot_bird_end = time + 16 + random () * 14;	// boarded some other way: still land in a while
+	if (self.bm_bot_bird_t < self.bm_bot_bird_end + 10)
+		BM_BotBirdSchedule ();		// next flight counts from now, even if this one ends in a crash
+	// land: flight over, or the bird is badly hurt (impulse 98 dismounts, JohnBird_Frame)
+	if (time >= self.bm_bot_bird_end || jb.health < 40)
+	{
+		traceline (jb.origin, jb.origin - '0 0 260', TRUE, jb);
+		if (trace_fraction < 1 || time >= self.bm_bot_bird_end + 6)
+		{
+			self.impulse = 98;
+			self.bm_bot_bird_end = 0;
+			BM_BotBirdSchedule ();
+			return;
+		}
+		self.keys = KEY_MOVEFORWARD | KEY_MOVEDOWN;		// get close to the ground first
+		self.b_angle_x = 25;
+		BM_BotBirdLook ();
+		return;
+	}
+
+	if (time >= self.bm_bot_hunt_t || self.enemy == world || self.enemy.health <= 0 || bm_wasfreed (self.enemy))
+	{
+		self.bm_bot_hunt_t = time + 0.5;
+		prey = BM_BotBirdPrey ();
+		if (prey != world)
+			self.enemy = prey;
+	}
+	prey = self.enemy;
+	eye = jb.origin + '0 0 36';
+
+	if (prey == world || prey.health <= 0)
+	{
+		// nobody about: cruise forward and keep some height
+		self.keys = KEY_MOVEFORWARD;
+		self.b_angle_x = 0;
+		want_z = jb.origin_z;
+	}
+	else
+	{
+		spot = (prey.jb_vehicle != world) ? prey.jb_vehicle.origin : prey.origin;
+		dist = vlen (spot - jb.origin);
+		if (dist > 950)
+		{
+			// far: fly at it, high, boosting when very far
+			dir = (spot + '0 0 220') - eye;
+			self.keys = KEY_MOVEFORWARD;
+			if (dist > 1800)
+				self.button4 = TRUE;
+		}
+		else
+		{
+			// close: face it and circle-strafe, the way a person flies the bird
+			dir = (spot + '0 0 10') - eye;
+			if (time >= self.bm_bot_bird_orb_t)
+			{
+				self.bm_bot_bird_orb_t = time + 2.5 + random () * 3;
+				if (random () < 0.35)
+					self.bm_bot_bird_orb = 0 - self.bm_bot_bird_orb;
+			}
+			self.keys = (self.bm_bot_bird_orb > 0) ? KEY_MOVELEFT : KEY_MOVERIGHT;
+			if (dist > 560)
+				self.keys = self.keys | KEY_MOVEFORWARD;
+			else if (dist < 260)
+				self.keys = self.keys | KEY_MOVEBACK;
+		}
+		ang = vectoangles (dir);
+		self.b_angle_y = ang_y;
+		self.b_angle_x = bound (-60, JB_NormAngle (ang_x * -1), 60);
+		want_z = spot_z + 170;
+
+		// throw cans when roughly lined up and it can see the target
+		if (dist < 1150 && fabs (angcomp (self.b_angle_y, self.v_angle_y)) < 16
+			&& fabs (JB_NormAngle (self.b_angle_x - self.v_angle_x)) < 16)
+		{
+			traceline (eye, spot + '0 0 20', TRUE, jb);
+			if (trace_fraction > 0.95)
+				self.button0 = TRUE;
+		}
+		// a goofy spread, like the bots on foot
+		if (time >= self.bm_bot_aim_t)
+		{
+			self.bm_bot_aim_t = time + 0.5 + random () * 0.5;
+			self.bm_bot_aim_err_y = (random () - 0.5) * 12;
+			self.bm_bot_aim_err_x = (random () - 0.5) * 8;
+		}
+		self.b_angle_y = frik_anglemod (self.b_angle_y + self.bm_bot_aim_err_y);
+		self.b_angle_x = self.b_angle_x + self.bm_bot_aim_err_x;
+	}
+
+	// height keeping and whiskers: floor below, wall ahead
+	if (jb.origin_z < want_z - 60)
+		self.keys = self.keys | KEY_MOVEUP;
+	else if (jb.origin_z > want_z + 260)
+		self.keys = self.keys | KEY_MOVEDOWN;
+	traceline (jb.origin, jb.origin - '0 0 120', TRUE, jb);
+	if (trace_fraction < 1)
+		self.keys = (self.keys - (self.keys & KEY_MOVEDOWN)) | KEY_MOVEUP;
+	if (vlen (jb.velocity) > 60)
+	{
+		traceline (jb.origin, jb.origin + normalize (jb.velocity) * 220, TRUE, jb);
+		if (trace_fraction < 1)
+		{
+			yaw_off = (self.bm_bot_bird_orb >= 0) ? 70 : -70;
+			self.b_angle_y = frik_anglemod (self.b_angle_y + yaw_off);
+			self.keys = self.keys | KEY_MOVEUP;
+			self.button0 = FALSE;
+		}
+	}
+	BM_BotBirdLook ();
 };
 
 // Runs every AI frame at the end of BotAI (frikbot.bot_ai.qc)
