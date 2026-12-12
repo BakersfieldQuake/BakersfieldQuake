@@ -1058,8 +1058,13 @@ jobs:
         # new file on the VPS and a new pin here; source/qc_combat_decomp/netsend_diskvm.qc must match the same set.
         run: |
           mkdir -p pk3cache
-          curl -fsSL --retry 3 -o pk3cache/zz_netsend_disk.pk3 https://bakersfield.larrywew.fun/pk3/zz_netsend_disk-e557aa2b.pk3
-          echo "e557aa2b2488481fb753296f8ca13124d873d0a0ceb65ccf2b1d7f77b745712d  pk3cache/zz_netsend_disk.pk3" | sha256sum -c -
+          sha=e557aa2b2488481fb753296f8ca13124d873d0a0ceb65ccf2b1d7f77b745712d
+          if [ -f out/BAKOQUAKE/BakersfieldQuake/zz_netsend_disk.pk3 ] && echo "$sha  out/BAKOQUAKE/BakersfieldQuake/zz_netsend_disk.pk3" | sha256sum -c - >/dev/null 2>&1; then
+            cp out/BAKOQUAKE/BakersfieldQuake/zz_netsend_disk.pk3 pk3cache/zz_netsend_disk.pk3
+          else
+            curl -fsSL --retry 3 --connect-timeout 20 -o pk3cache/zz_netsend_disk.pk3 https://bakersfield.larrywew.fun/pk3/zz_netsend_disk-e557aa2b.pk3
+          fi
+          echo "$sha  pk3cache/zz_netsend_disk.pk3" | sha256sum -c -
 
       - name: Fetch zz_hats.pk3
         # Player hats and the head table behind source/qc_combat_decomp/bm_hat_tags.qc. Their builder is not in the
@@ -1067,8 +1072,13 @@ jobs:
         # the VPS and a new pin here, with bm_hat_tags.qc regenerated (source/mm_tools/gen_bm_hat_tags.py).
         run: |
           mkdir -p pk3cache
-          curl -fsSL --retry 3 -o pk3cache/zz_hats.pk3 https://bakersfield.larrywew.fun/pk3/zz_hats-5522f13f.pk3
-          echo "5522f13ffc5203c1a08807357b1932d4fa06ca03154b347f9e60c2a541955bb5  pk3cache/zz_hats.pk3" | sha256sum -c -
+          sha=5522f13ffc5203c1a08807357b1932d4fa06ca03154b347f9e60c2a541955bb5
+          if [ -f out/BAKOQUAKE/BakersfieldQuake/zz_hats.pk3 ] && echo "$sha  out/BAKOQUAKE/BakersfieldQuake/zz_hats.pk3" | sha256sum -c - >/dev/null 2>&1; then
+            cp out/BAKOQUAKE/BakersfieldQuake/zz_hats.pk3 pk3cache/zz_hats.pk3
+          else
+            curl -fsSL --retry 3 --connect-timeout 20 -o pk3cache/zz_hats.pk3 https://bakersfield.larrywew.fun/pk3/zz_hats-5522f13f.pk3
+          fi
+          echo "$sha  pk3cache/zz_hats.pk3" | sha256sum -c -
 
       - name: Fetch zz_johnbomb.pk3
         # The John Bomb powerup (set C, picked by vote 2026-11-30): held model, world art and sounds. They are made from
@@ -1077,8 +1087,13 @@ jobs:
         # source/qc_combat_decomp/johnbomb_vm.qc must match the same set.
         run: |
           mkdir -p pk3cache
-          curl -fsSL --retry 3 -o pk3cache/zz_johnbomb.pk3 https://bakersfield.larrywew.fun/pk3/zz_johnbomb-e7acc2db.pk3
-          echo "e7acc2db6de3259e406f3f7f04e77b2543b492af30c1be631175dab20f0ffef4  pk3cache/zz_johnbomb.pk3" | sha256sum -c -
+          sha=e7acc2db6de3259e406f3f7f04e77b2543b492af30c1be631175dab20f0ffef4
+          if [ -f out/BAKOQUAKE/BakersfieldQuake/zz_johnbomb.pk3 ] && echo "$sha  out/BAKOQUAKE/BakersfieldQuake/zz_johnbomb.pk3" | sha256sum -c - >/dev/null 2>&1; then
+            cp out/BAKOQUAKE/BakersfieldQuake/zz_johnbomb.pk3 pk3cache/zz_johnbomb.pk3
+          else
+            curl -fsSL --retry 3 --connect-timeout 20 -o pk3cache/zz_johnbomb.pk3 https://bakersfield.larrywew.fun/pk3/zz_johnbomb-e7acc2db.pk3
+          fi
+          echo "$sha  pk3cache/zz_johnbomb.pk3" | sha256sum -c -
 
       - name: Add overlay pk3s to the package
         run: |
