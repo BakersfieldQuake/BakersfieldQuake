@@ -45,6 +45,7 @@ float	wd_spawn_scanned;
 float	wd_inflicting;		// 1=yeeted player/proj, 2=launched vehicle, 3=ram/wreck, 4=magnet bullet
 float	wd_fx_vortex, wd_fx_suck, wd_fx_launch, wd_fx_exhaust, wd_fx_sparkle;
 float	wd_fx_kirby_wind, wd_fx_wall_smash;
+float	wd_salvo_seq;
 
 // Linked list of active Will Dozers & Will power-ups
 entity	wd_dozer_head;
@@ -138,6 +139,7 @@ entity	wd_yeet_head;
 .entity	wd_launch_atk;		// Credited attacker when e.owner is set to dozer for muzzle collision skip
 .entity	wd_launch_dozer;	// Launching Will Dozer immune to self-hit/splash during safety window
 .float	wd_launch_safe_t;
+.float	wd_launch_salvo;	// Non-zero salvo ID so sibling launched objects skip each other briefly
 .string	wd_item_cn;
 
 void() WD_Precache;

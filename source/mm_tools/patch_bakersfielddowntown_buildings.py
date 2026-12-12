@@ -24,6 +24,7 @@ import os
 import re
 import struct
 import time
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -80,12 +81,35 @@ def _pick_interior_tex(mip_map: dict[str, int], kind: str) -> str:
     return next(iter(mip_map))
 
 
-def _find_neutral_lightofs(lump8: bytes) -> int:
-    if len(lump8) < 256:
+def _load_lit_bytes(bsp_path: Path) -> bytes | None:
+    lit_file = bsp_path.with_suffix(".lit")
+    if lit_file.is_file():
+        return lit_file.read_bytes()
+    pk3 = bsp_path.parent.parent / "bakersfield.pk3"
+    if pk3.is_file():
+        with zipfile.ZipFile(pk3, "r") as zf:
+            for nm in ("maps/bakersfielddowntown.lit", f"maps/{bsp_path.stem}.lit"):
+                if nm in zf.namelist():
+                    return zf.read(nm)
+    return None
+
+
+def _find_neutral_lightofs(lump8: bytes, lit_bytes: bytes | None = None) -> int:
+    if len(lump8) < 324:
         return -1
-    for lo, hi in ((65, 115), (48, 145), (30, 175)):
-        for ofs in range(0, len(lump8) - 256, 64):
-            win = lump8[ofs : ofs + 256]
+    if lit_bytes is not None and len(lit_bytes) >= 8 + 324 * 3:
+        lit_body = lit_bytes[8:]
+        max_ofs = min(len(lump8) - 324, len(lit_body) // 3 - 324)
+        for max_var, lo, hi in ((8, 100, 155), (18, 85, 170), (32, 65, 185)):
+            for ofs in range(0, max_ofs, 16):
+                w24 = lit_body[ofs * 3 : (ofs + 324) * 3]
+                if max(w24) - min(w24) <= max_var:
+                    avg = sum(w24) / len(w24)
+                    if lo <= avg <= hi:
+                        return ofs
+    for lo, hi in ((85, 135), (65, 155), (40, 180)):
+        for ofs in range(0, len(lump8) - 324, 32):
+            win = lump8[ofs : ofs + 324]
             if min(win) >= lo and max(win) <= hi:
                 return ofs
     return 0
@@ -342,7 +366,7 @@ def patch_bsp(bsp_path: Path) -> tuple[str, int]:
         return sha, 0
 
     mip_map = _parse_miptex_map(bytes(lump_blobs[2]))
-    neutral_light = _find_neutral_lightofs(bytes(lump_blobs[8]))
+    neutral_light = _find_neutral_lightofs(bytes(lump_blobs[8]), _load_lit_bytes(bsp_path))
     tex_floor = _pick_interior_tex(mip_map, "floor")
     tex_ceil = _pick_interior_tex(mip_map, "ceil")
     tex_wall = _pick_interior_tex(mip_map, "wall")
@@ -839,15 +863,35 @@ def patch_bsp(bsp_path: Path) -> tuple[str, int]:
 
     # 5. Extract/clip exterior ground-floor facade faces overlapping bays into func_bako_wall bmodels
     #    Keep faces[0..w_nf-1] indices untouched (rewrite remapped worldspawn faces cleanly in marksurfaces!).
+    def _poly_bounds(pts: list[tuple[float, float, float]]) -> tuple[float, float, float, float, float, float]:
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        zs = [p[2] for p in pts]
+        return (min(xs), min(ys), min(zs), max(xs), max(ys), max(zs))
+
+    def _same_bounds(a: tuple[float, ...], b: tuple[float, ...], eps: float = 1.5) -> bool:
+        return all(abs(x - y) <= eps for x, y in zip(a, b))
+
+    def _is_good_wall_tex(tname: str, poly_pts: list[tuple[float, float, float]], floor_z: float) -> bool:
+        tl = tname.lower()
+        if not tl or tl.startswith("{") or tl.startswith("sky"):
+            return False
+        if any(bad in tl for bad in ("curb", "hedge", "sidewalk", "pave", "asphalt", "door", "glass", "win", "sign", "metal", "trim", "awning")):
+            return False
+        zs = [p[2] for p in poly_pts]
+        if max(zs) <= floor_z + 16.0:
+            return False
+        return True
+
     bay_records = []  # flat list aligned with blocks
     for blk in blocks:
         fx0, fy0, fz, fx1, fy1, cz = blk["outer"]
         for bay_box, sname, pval, u0, u1 in blk["bays"]:
-            # Catch faces within [-26..+26] of wall plane across [u0..u1] and [fz-4..cz+2]
+            # Catch facade faces strictly on the exterior plane [-16..+16] across [u0..u1] and [fz-1..cz+1]
             if sname in ("W", "E"):
-                cbox = (pval - 26.0, u0, fz - 4.0, pval + 26.0, u1, cz + 2.0)
+                cbox = (pval - 16.0, u0, fz - 1.0, pval + 16.0, u1, cz + 1.0)
             else:
-                cbox = (u0, pval - 26.0, fz - 4.0, u1, pval + 26.0, cz + 2.0)
+                cbox = (u0, pval - 16.0, fz - 1.0, u1, pval + 16.0, cz + 1.0)
             bay_records.append({
                 "blk": blk,
                 "box": bay_box,
@@ -855,6 +899,7 @@ def patch_bsp(bsp_path: Path) -> tuple[str, int]:
                 "sname": sname,
                 "captured": [],  # (pts, pl_idx, side, ti_idx, styles, lo)
                 "tex_hint": tex_wall,
+                "tex_score": -1.0,
             })
 
     # Track clipped remainders per building so they go into each building's permanent func_illusionary shell
@@ -883,6 +928,7 @@ def patch_bsp(bsp_path: Path) -> tuple[str, int]:
         rem_polys = [fpts]
         touched = False
         owner_blk_id = hit_bays[0]["blk"]["id"]
+        fz_owner = hit_bays[0]["blk"]["outer"][2]
         for br in hit_bays:
             sname = br["sname"]
             # Skip faces strictly perpendicular on the back side unless facing outward
@@ -899,11 +945,19 @@ def patch_bsp(bsp_path: Path) -> tuple[str, int]:
                 inside_p = _clip_poly_box(rp, br["cbox"])
                 if inside_p:
                     touched = True
-                    br["captured"].append((inside_p, pl_idx, side, ti_idx, (s0, s1, s2, s3), lo))
+                    # Clipped sub-polygons cannot reuse unclipped lightofs without .lit/.bsp stride smearing!
+                    clipped = not _same_bounds(_poly_bounds(inside_p), fbox)
+                    use_lo = neutral_light if (clipped and lo >= 0) else lo
+                    use_st = (0, 255, 255, 255) if (clipped and lo >= 0) else (s0, s1, s2, s3)
+                    br["captured"].append((inside_p, pl_idx, side, ti_idx, use_st, use_lo))
                     mi = texinfos[ti_idx][8]
                     tname = mip_names_by_id.get(mi, "")
-                    if tname and not tname.startswith("{"):
-                        br["tex_hint"] = tname
+                    if _is_good_wall_tex(tname, inside_p, fz_owner):
+                        ib = _poly_bounds(inside_p)
+                        area = max(abs(ib[3] - ib[0]), abs(ib[4] - ib[1])) * max(1.0, ib[5] - ib[2])
+                        if area > br["tex_score"]:
+                            br["tex_score"] = area
+                            br["tex_hint"] = tname
                     next_rem.extend(_subtract_box_from_poly(rp, br["cbox"]))
                 else:
                     next_rem.append(rp)
@@ -914,7 +968,10 @@ def patch_bsp(bsp_path: Path) -> tuple[str, int]:
         if touched:
             removed_faces.add(fi)
             for rp in rem_polys:
-                blk_rem_faces[owner_blk_id].append((rp, pl_idx, side, ti_idx, (s0, s1, s2, s3), lo))
+                clipped_r = not _same_bounds(_poly_bounds(rp), fbox)
+                use_lo_r = neutral_light if (clipped_r and lo >= 0) else lo
+                use_st_r = (0, 255, 255, 255) if (clipped_r and lo >= 0) else (s0, s1, s2, s3)
+                blk_rem_faces[owner_blk_id].append((rp, pl_idx, side, ti_idx, use_st_r, use_lo_r))
 
     # Strip touched worldspawn faces cleanly from worldspawn leaf marksurfaces
     if removed_faces:

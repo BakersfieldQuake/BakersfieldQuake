@@ -354,11 +354,15 @@ def _build_segmented_geometry() -> tuple[
     hull_tris.extend((pts, "beacon_amber", "hull") for pts, _, _ in _meshpart_to_qtris(dome, "beacon_amber"))
 
     pole = MeshPart("pole")
-    pole.add_chamfer_box(-25, -19, -3.5, 3.5, 123.0, 127.0, ch=0.7)
+    for sy in (-46.0, 46.0):
+        pole.add_chamfer_box(-36.5, -31.5, sy - 2.6, sy + 2.6, 122.0, 126.5, ch=0.7)
     hull_tris.extend((pts, "cab_rops", "hull") for pts, _, _ in _meshpart_to_qtris(pole, "cab_rops"))
     mast = MeshPart("mast")
-    mast.add_tube([(-22, 0, 126.0), (-22, 0, 224.0)], [2.2, 1.7], segs=10)
-    mast.add_lathe((-22, 0, 224.0), (0, 0, 1), [(0, 1.8), (2.2, 3.0), (4.2, 0.0)], segs=10)
+    for sy in (-46.0, 46.0):
+        mast.add_tube([(-34.0, sy, 125.0), (-34.0, sy, 152.5)], [1.9, 1.6], segs=10)
+        mast.add_lathe((-34.0, sy, 152.5), (0, 0, 1), [(0, 1.8), (2.0, 2.5), (3.5, 0.0)], segs=10)
+    mast.add_tube([(-34.0, -47.5, 150.5), (-34.0, 47.5, 150.5)], [1.5, 1.5], segs=8)
+    mast.add_tube([(-34.0, 0.0, 149.0), (-34.0, 0.0, 153.0)], [2.2, 1.9], segs=10)
     blade_tris.extend((pts, "hyd_chrome", "hull") for pts, _, _ in _meshpart_to_qtris(mast, "hyd_chrome"))
 
     # 3. Dual Front Blade Industrial Electromagnet Coils (bolted onto blade face at Y=+-30, Z=19..47)
@@ -1125,7 +1129,7 @@ def _paint_surface_texture(bufs: dict, ao_map: np.ndarray, out_png: Path, burn_p
 # ---------------------------------------------------------------- Extra Auxiliary Surfaces & Assets
 
 def _build_auxiliary_parts() -> dict[str, tuple[str, MeshPart]]:
-    """Build cab glass, 3D seated Will, WILL DOZER banner (ref pose), and magnet FX."""
+    """Build cab glass, 3D seated Will, and top pink finial topper."""
     UV_Q1 = (0.04, 0.04, 0.46, 0.46)
     UV_Q2 = (0.54, 0.04, 0.96, 0.46)
     UV_Q3 = (0.04, 0.54, 0.46, 0.96)
@@ -1151,80 +1155,103 @@ def _build_auxiliary_parts() -> dict[str, tuple[str, MeshPart]]:
     driver.add_chamfer_box(hx0, hx1 - 1.2, -hy, hy, hz0, hz1, ch=1.5, uv_rect=(0.62, 0.08, 0.88, 0.36), side_uv=(0.64, 0.08, 0.86, 0.32), top_uv=(0.68, 0.05, 0.82, 0.16))
     driver.add_quad((-19.9, hy, hz0), (-19.9, -hy, hz0), (-19.9, -hy, hz1), (-19.9, hy, hz1), (0.06, 0.45), (0.44, 0.45), (0.44, 0.04), (0.06, 0.04))
 
-    return {"driver_will": ("progs/wd_will", driver)}
+    # Bright Pink Sculpted Finial Topper mounted right atop center flag crossbar (X=-34, Y=0, Z=150..171.5)
+    topper = MeshPart("flag_topper")
+    for sy in (-4.0, 4.0):
+        topper.add_lathe((-34.0, sy, 150.2), (0, 0, 1), [(0.0, 0.1), (1.1, 3.4), (3.1, 4.2), (5.2, 3.3), (6.4, 0.1)], segs=12, uv_rect=(0.15, 0.25, 0.45, 0.75))
+    topper.add_lathe(
+        (-34.0, 0.0, 151.5),
+        (0, 0, 1),
+        [
+            (0.0, 3.8),
+            (2.2, 2.9),
+            (6.4, 3.2),
+            (10.5, 3.4),
+            (13.2, 3.0),
+            (14.1, 4.2),
+            (16.4, 3.8),
+            (18.6, 2.1),
+            (20.0, 0.0),
+        ],
+        segs=14,
+        uv_rect=(0.10, 0.08, 0.90, 0.92),
+    )
+
+    return {"driver_will": ("progs/wd_will", driver), "flag_topper": ("progs/wd_topper", topper)}
 
 
 def make_flag_mesh(phase: float, wind_amp: float, droop: float = 0.0) -> MeshPart:
-    """Create a large double-sided waving WILL DOZER sign/banner anchored high above cab at X=-22."""
-    p = MeshPart("flag_banner")
-    nx, nz = 12, 4
-    flag_len = 86.0
-    z_bot, z_top = 166.0 - droop, 222.0 - droop
-    x0 = -22.0
+    """Create a long, wavier double-sided WILL DOZER banner above cab showing full text + zero clipping.
 
-    for side in (1, -1):
+    Spans across Y = [-46..+46] (92u wide!) at Z = 123.5..150.5 so full WILL DOZER reads boldly from chase cam
+    & front while staying cleanly under 162u interior ceilings (with pink topper at Z = 150..165 above).
+    """
+    p = MeshPart("flag_banner")
+    ny, nz = 20, 6
+    y_min, y_max = -46.0, 46.0
+    z_bot, z_top = 123.5 - droop * 0.4, 150.5 - droop * 0.4
+    x_bar = -34.0
+
+    for side in (-1, 1):
         grid = []
-        for ix in range(nx + 1):
-            u = ix / float(nx)
-            x = x0 - u * flag_len
-            # Angle banner gently left so WILL DOZER reads boldly from chase cam without occluding view
-            y_wave = 24.0 * (u ** 1.05) + wind_amp * (u ** 1.15) * math.sin(phase - u * 4.4)
-            z_droop = -droop * 0.4 * u - 1.8 * u * math.cos(phase - u * 3.0) * (wind_amp / 5.0)
+        for iy in range(ny + 1):
+            t_y = iy / float(ny)
+            y = y_min + t_y * (y_max - y_min)
             col = []
             for iz in range(nz + 1):
-                v = iz / float(nz)
-                z = z_bot + v * (z_top - z_bot) + z_droop
-                y = y_wave + side * 0.25
-                col.append((x, y, z))
+                t_z = iz / float(nz)
+                free = 1.0 - t_z
+                w1 = math.sin(phase - t_y * 7.2 + free * 2.1)
+                w2 = 0.45 * math.sin(phase * 1.5 + t_y * 11.5 - free * 1.4)
+                x_wave = x_bar - 6.0 * free - wind_amp * 0.95 * free * (w1 + w2)
+                z_cur = z_bot + t_z * (z_top - z_bot) - 2.2 * free * math.cos(phase - t_y * 5.0)
+                col.append((x_wave + side * 0.3, y, z_cur))
             grid.append(col)
-        for ix in range(nx):
-            u0, u1 = ix / float(nx), (ix + 1) / float(nx)
+
+        for iy in range(ny):
+            t0, t1 = iy / float(ny), (iy + 1) / float(ny)
             for iz in range(nz):
-                v0, v1 = 1.0 - iz / float(nz), 1.0 - (iz + 1) / float(nz)
-                p00, p10 = grid[ix][iz], grid[ix + 1][iz]
-                p11, p01 = grid[ix + 1][iz + 1], grid[ix][iz + 1]
-                if side > 0:
+                v0 = 1.0 - iz / float(nz)
+                v1 = 1.0 - (iz + 1) / float(nz)
+                p00, p10 = grid[iy][iz], grid[iy + 1][iz]
+                p11, p01 = grid[iy + 1][iz + 1], grid[iy][iz + 1]
+                if side < 0:
+                    u0, u1 = 1.0 - t0, 1.0 - t1
                     p.add_quad(p00, p10, p11, p01, (u0, v0), (u1, v0), (u1, v1), (u0, v1))
                 else:
-                    p.add_quad(p10, p00, p01, p11, (1.0 - u1, v0), (1.0 - u0, v0), (1.0 - u0, v1), (1.0 - u1, v1))
+                    u0, u1 = t0, t1
+                    p.add_quad(p10, p00, p01, p11, (u1, v0), (u0, v0), (u0, v1), (u1, v1))
     return p
 
 
 def make_magnet_fx_mesh(scale: float, x_off: float, spin_deg: float) -> MeshPart:
-    """Create a Kirby-style swirling airflow suction funnel + wind rings in front of the blade.
-
-    Constant vertex/triangle/UV topology across all 40 frames; collapses tiny when idle
-    and opens into a dramatic swirling conical wind vortex pulling into the blade during suction.
-    """
+    """Create a wide Kirby-style swirling airflow suction funnel + wind rings across blade front."""
     p = MeshPart("magnet_fx")
     is_active = scale > 0.85
     funnel_scale = max(0.02, (scale - 0.72) / 0.85) if is_active else 0.015
 
-    # 1. Outer & inner twisted Kirby airflow funnel cones spanning X = 116 -> 116 + 210*funnel_scale
-    n_seg = 18
-    n_rings = 5
+    n_seg = 22
+    n_rings = 6
     for cone_idx, (r_near, r_far, len_cone, twist_dir) in enumerate((
-        (18.0, 96.0, 200.0, 1.0),
-        (12.0, 58.0, 150.0, -1.3),
+        (38.0, 162.0, 235.0, 1.0),
+        (24.0, 112.0, 190.0, -1.3),
     )):
         if not is_active:
             r_near, r_far, len_cone = 1.5, 2.5, 2.0
         ring_verts = []
         for ir in range(n_rings):
             u = ir / float(n_rings - 1)
-            x = 116.0 + x_off * 0.4 + (u ** 1.1) * len_cone * (funnel_scale if is_active else 1.0)
-            r = (r_near + (r_far - r_near) * (u ** 0.85)) * (1.0 if not is_active else (0.75 + 0.35 * scale * 0.6))
-            # Contract inward slightly with spin_deg phase for pulsing airflow waves
-            pulse = 1.0 + (0.09 * math.sin(math.radians(spin_deg * 1.5) - u * 5.0) if is_active else 0.0)
+            x = 114.0 + x_off * 0.4 + (u ** 1.08) * len_cone * (funnel_scale if is_active else 1.0)
+            r = (r_near + (r_far - r_near) * (u ** 0.82)) * (1.0 if not is_active else (0.78 + 0.36 * scale * 0.6))
+            pulse = 1.0 + (0.10 * math.sin(math.radians(spin_deg * 1.5) - u * 5.0) if is_active else 0.0)
             r *= pulse
             row = []
             for iseg in range(n_seg):
-                ang = 2.0 * math.pi * (iseg / float(n_seg)) + math.radians(spin_deg * twist_dir) + u * 2.2 * twist_dir
+                ang = 2.0 * math.pi * (iseg / float(n_seg)) + math.radians(spin_deg * twist_dir) + u * 2.4 * twist_dir
                 y = math.cos(ang) * r
-                z = 52.0 + math.sin(ang) * r
+                z = 54.0 + math.sin(ang) * r * 0.86
                 row.append((x, y, z))
             ring_verts.append(row)
-        # Keep UV U scrolling smoothly inward toward blade (-0.30..0.70 mapped to 0..1 texture strips)
         for ir in range(n_rings - 1):
             u0 = ir / float(n_rings - 1)
             u1 = (ir + 1) / float(n_rings - 1)
@@ -1241,17 +1268,15 @@ def make_magnet_fx_mesh(scale: float, x_off: float, spin_deg: float) -> MeshPart
                     two_sided=True,
                 )
 
-    # 2. Dual contracting Kirby suction air rings racing inward toward the magnet poles
     for iring in range(2):
         phase = ((spin_deg / 360.0) + iring * 0.5) % 1.0
-        # phase 0->1 travels from far out (X=270, R=76) straight INTO blade (X=118, R=18)
-        x_ring = (268.0 - 150.0 * phase) if is_active else 114.0
-        r_ring = (74.0 - 54.0 * phase) if is_active else 1.5
+        x_ring = (295.0 - 178.0 * phase) if is_active else 114.0
+        r_ring = (132.0 - 94.0 * phase) if is_active else 1.5
         ca = math.cos(math.radians(spin_deg * 0.8 + iring * 45.0))
         sa = math.sin(math.radians(spin_deg * 0.8 + iring * 45.0))
         pts = []
         for dy, dz in [(-r_ring, -r_ring), (r_ring, -r_ring), (r_ring, r_ring), (-r_ring, r_ring)]:
-            pts.append((x_ring, dy * ca - dz * sa, 52.0 + dy * sa + dz * ca))
+            pts.append((x_ring, dy * ca - dz * sa, 54.0 + (dy * sa + dz * ca) * 0.86))
         p.add_quad(pts[0], pts[1], pts[2], pts[3], (0, 0), (0.45, 0), (0.45, 0.45), (0, 0.45), two_sided=True)
     return p
 
@@ -1271,7 +1296,7 @@ def _write_auxiliary_textures_and_shaders(progs_dir: Path, shader_path: Path) ->
     v_n = y_i / 255.0
     # Crisp helical wind ribbons along U (funnel axis) & V (circumference)
     ribs = np.exp(-((np.sin((v_n * 6.0 + u_n * 1.5) * math.pi)) ** 2) / 0.10)
-    taper = np.sin(np.clip(u_n, 0.0, 1.0) * math.pi) ** 0.75
+    taper = np.maximum(0.0, np.sin(np.clip(u_n, 0.0, 1.0) * math.pi)) ** 0.75
     streak = ribs * taper * (0.55 + 0.45 * np.cos(u_n * 6.0 * math.pi))
     # Subtle soft wind-ring in top-left quadrant for ring quads
     dist = np.sqrt((x_i - 58.0) ** 2 + (y_i - 58.0) ** 2) / 54.0
@@ -1289,7 +1314,7 @@ def _write_auxiliary_textures_and_shaders(progs_dir: Path, shader_path: Path) ->
     arr_w = np.clip(np.array(will_atlas, dtype=np.float32) * 0.72, 0, 255).astype(np.uint8)
     Image.fromarray(arr_w).save(progs_dir / "wd_will.png", optimize=True)
 
-    # 4. Rugged weathered WILL DOZER banner (1024x512, calibrated for Zircon 2x overbright)
+    # 4. Rugged weathered WILL DOZER banner (1024x512, full word padding, calibrated for Zircon 2x overbright)
     flag = Image.new("RGB", (1024, 512), (132, 92, 16))
     dfl = ImageDraw.Draw(flag)
     dfl.rectangle([0, 0, 1023, 511], outline=(18, 18, 20), width=26)
@@ -1297,13 +1322,19 @@ def _write_auxiliary_textures_and_shaders(progs_dir: Path, shader_path: Path) ->
     for x in range(46, 978, 64):
         dfl.polygon([(x, 46), (x + 32, 46), (x + 16, 76), (x - 16, 76)], fill=(20, 20, 22))
         dfl.polygon([(x, 465), (x + 32, 465), (x + 16, 435), (x - 16, 435)], fill=(20, 20, 22))
-    font_big = _load_font(206)
+    f_sz = 196
+    while f_sz > 80:
+        font_big = _load_font(f_sz)
+        bbox = dfl.textbbox((0, 0), "WILL DOZER", font=font_big)
+        if (bbox[2] - bbox[0]) <= 860:
+            break
+        f_sz -= 10
     txt = "WILL DOZER"
     bbox = dfl.textbbox((0, 0), txt, font=font_big)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     tx = (1024 - tw) // 2 - bbox[0]
     ty = (512 - th) // 2 - bbox[1]
-    dfl.text((tx + 9, ty + 9), txt, font=font_big, fill=(128, 24, 18))
+    dfl.text((tx + 8, ty + 8), txt, font=font_big, fill=(128, 24, 18))
     dfl.text((tx, ty), txt, font=font_big, fill=(14, 14, 16))
     # Subtle woven canvas texture + cloth fold shade
     rng = np.random.default_rng(7711)
@@ -1314,6 +1345,18 @@ def _write_auxiliary_textures_and_shaders(progs_dir: Path, shader_path: Path) ->
     farr = np.clip(farr * weave[:, :, None] * grit, 0, 255).astype(np.uint8)
     Image.fromarray(farr).save(progs_dir / "wd_flag.png", optimize=True)
 
+    # 4b. Bright glossy pink finial topper texture (calibrated for Zircon 2x overbright)
+    ty_i, tx_i = np.mgrid[0:128, 0:128].astype(np.float32)
+    tu_n = tx_i / 127.0
+    tv_n = ty_i / 127.0
+    gloss = np.exp(-(((tu_n - 0.35) / 0.14) ** 2)) * 46.0
+    rib_p = 0.92 + 0.08 * np.sin(tv_n * 24.0 * math.pi)
+    ptex = np.zeros((128, 128, 3), dtype=np.uint8)
+    ptex[:, :, 0] = np.clip((165.0 * rib_p) + gloss, 0, 225).astype(np.uint8)
+    ptex[:, :, 1] = np.clip((58.0 * rib_p) + gloss * 0.75, 0, 210).astype(np.uint8)
+    ptex[:, :, 2] = np.clip((108.0 * rib_p) + gloss * 0.90, 0, 225).astype(np.uint8)
+    Image.fromarray(ptex).save(progs_dir / "wd_topper.png", optimize=True)
+
     # 5. Skins & Shaders
     clean_map = {
         "hull_body": "progs/wd_body",
@@ -1322,6 +1365,7 @@ def _write_auxiliary_textures_and_shaders(progs_dir: Path, shader_path: Path) ->
         "cab_glass": "progs/wd_glass",
         "driver_will": "progs/wd_will",
         "flag_banner": "progs/wd_flag",
+        "flag_topper": "progs/wd_topper",
         "magnet_fx": "progs/wd_magnet_fx",
     }
     (progs_dir / "will_dozer.md3_0.skin").write_text(
@@ -1336,7 +1380,7 @@ def _write_auxiliary_textures_and_shaders(progs_dir: Path, shader_path: Path) ->
     )
 
     shader_path.parent.mkdir(parents=True, exist_ok=True)
-    opaque = ("wd_body", "wd_body_burn", "wd_tracks", "wd_tracks_burn", "wd_blade", "wd_blade_burn", "wd_will", "wd_flag")
+    opaque = ("wd_body", "wd_body_burn", "wd_tracks", "wd_tracks_burn", "wd_blade", "wd_blade_burn", "wd_will", "wd_flag", "wd_topper")
     lines = ["// generated by source/mm_tools/will_dozer/build_will_dozer_md3.py\n"]
     for sh in opaque:
         lines.append(f"progs/{sh}\n{{\n\tcull none\n\t{{\n\t\tmap progs/{sh}\n\t\trgbGen lightingDiffuse\n\t}}\n}}\n")
@@ -1412,7 +1456,7 @@ def build_md3(out_assets_dir: Path = ASSETS_DIR) -> Path:
     _write_auxiliary_textures_and_shaders(progs_dir, shader_path)
 
     # Animate all surfaces across N_FRAMES (40)
-    surf_order = ["hull_body", "tracks_gear", "blade_steel", "cab_glass", "driver_will", "flag_banner", "magnet_fx"]
+    surf_order = ["hull_body", "tracks_gear", "blade_steel", "cab_glass", "driver_will", "flag_banner", "flag_topper", "magnet_fx"]
     frames_per_surf: dict[str, list[tuple[list, list]]] = {n: [] for n in surf_order}
     frame_names: list[str] = []
 
@@ -1499,11 +1543,11 @@ def build_md3(out_assets_dir: Path = ASSETS_DIR) -> Path:
                     nn.append(qn)
             frames_per_surf[sname].append((vv, nn))
 
-        # 2. Cab glass & 3D seated Will
-        for sname, mp in (("cab_glass", glass_mp), ("driver_will", aux["driver_will"][1])):
+        # 2. Cab glass, 3D seated Will & pink finial topper
+        for sname, mp in (("cab_glass", glass_mp), ("driver_will", aux["driver_will"][1]), ("flag_topper", aux["flag_topper"][1])):
             vv, nn = [], []
             ang = will_pitch if sname == "driver_will" else pitch
-            dz = (bob_z + will_bob) if sname == "driver_will" else bob_z
+            dz = (bob_z + will_bob) if sname == "driver_will" else (bob_z - droop * 0.4 if sname == "flag_topper" else bob_z)
             for p, n in zip(mp.verts, mp.norms):
                 q = rot_y(p, ang) if ang != 0.0 else p
                 qn = rot_y(n, ang) if ang != 0.0 else n
@@ -1525,6 +1569,7 @@ def build_md3(out_assets_dir: Path = ASSETS_DIR) -> Path:
         "cab_glass": "progs/wd_glass",
         "driver_will": "progs/wd_will",
         "flag_banner": "progs/wd_flag",
+        "flag_topper": "progs/wd_topper",
         "magnet_fx": "progs/wd_magnet_fx",
     }
     ref_flag = make_flag_mesh(0.0, 3.0)
@@ -1536,8 +1581,8 @@ def build_md3(out_assets_dir: Path = ASSETS_DIR) -> Path:
             st = unwrapped[sname]["st"]
         elif sname == "cab_glass":
             tris, st = glass_mp.tris, glass_mp.st
-        elif sname == "driver_will":
-            tris, st = aux["driver_will"][1].tris, aux["driver_will"][1].st
+        elif sname in aux:
+            tris, st = aux[sname][1].tris, aux[sname][1].st
         elif sname == "flag_banner":
             tris, st = ref_flag.tris, ref_flag.st
         else:

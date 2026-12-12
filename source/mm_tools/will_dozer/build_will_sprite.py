@@ -1,10 +1,11 @@
-"""Deterministically build progs/will_player.spr32 (3-elevation 16-direction HD sprite).
+"""Deterministically build progs/will_player.spr32 (5-elevation 16-direction HD sprite).
 
 Frame layout (used by will_dozer.qc):
-  Pitch ring p in {0=Eye, 1=Above(+34 deg), 2=Below(-24 deg)}, base = p * 112:
+  Pitch ring p in {0=Eye(0), 1=Above(+26), 2=Steep(+54), 3=TopDown(+82), 4=Below(-24)},
+  base = p * 112:
     base + 0..15   : Idle standing pose (16 azimuths, 22.5 deg steps: 0=front, 4=left, 8=back, 12=right)
     base + 16..111 : Articulated 6-frame walk cycle per dir (base + 16 + d*6 + f, f in 0..5)
-  336 .. 351       : 16-frame spinning golden power-up / transformation sequence
+  560 .. 575       : 16-frame clean spinning power-up / transformation sequence (no glow)
 
 Reads source/mm_tools/will_dozer/ref/will_turn_00.png .. will_turn_15.png.
 """
@@ -73,13 +74,19 @@ def _project_elevation(im: Image.Image, pitch_deg: float) -> Image.Image:
     nx = (xx - w * 0.5) / (w * 0.34)
     cyl = np.maximum(0.0, 1.0 - np.minimum(1.0, nx * nx * 0.65))
 
-    if pitch_deg > 0:
-        # Above (+34 deg looking down): upper body expands slightly closer, lower legs foreshorten,
-        # crown curves gently forward while keeping face completely visible & unoccluded.
-        scale_v = 0.78  # vertical foreshortening factor cos(34) ~ 0.83
-        u_src = np.power(np.clip(u / scale_v, 0.0, 1.4), 0.92)
+    if pitch_deg > 42.0:
+        # Steep Above (+54 deg): heavy vertical foreshortening, crown & broad shoulders dominate
+        scale_v = 0.56
+        u_src = np.power(np.clip(u / scale_v, 0.0, 1.45), 0.86)
+        sy = anchor_y - u_src * (h * 0.89) - 9.0 * cyl * np.clip(u, 0.20, 1.0)
+        sx = w * 0.5 + (xx - w * 0.5) / (1.0 + 0.24 * np.clip(u - 0.30, -0.2, 0.85))
+        shade = 0.84 + 0.20 * np.clip(u, 0.0, 1.0)
+    elif pitch_deg > 0:
+        # Above (+26 deg looking down): upper body expands slightly closer, lower legs foreshorten
+        scale_v = 0.81
+        u_src = np.power(np.clip(u / scale_v, 0.0, 1.4), 0.93)
         sy = anchor_y - u_src * (h * 0.89) - 4.0 * cyl * np.clip(u, 0.25, 1.0)
-        sx = w * 0.5 + (xx - w * 0.5) / (1.0 + 0.14 * np.clip(u - 0.35, -0.2, 0.8))
+        sx = w * 0.5 + (xx - w * 0.5) / (1.0 + 0.12 * np.clip(u - 0.35, -0.2, 0.8))
         shade = 0.90 + 0.14 * np.clip(u, 0.0, 1.0)
     else:
         # Below (-24 deg looking up): legs & boots loom large, torso tapers cleanly up, chin stays sharp.
@@ -92,6 +99,106 @@ def _project_elevation(im: Image.Image, pitch_deg: float) -> Image.Image:
     warped = _sample_bilinear(arr, sx, sy)
     warped[:, :, :3] = np.clip(warped[:, :, :3] * shade[:, :, None], 0.0, 255.0)
     return Image.fromarray(np.rint(warped).astype(np.uint8), mode="RGBA")
+
+
+def _extract_swatch(im: Image.Image, x0f: float, x1f: float, y0f: float, y1f: float) -> tuple[int, int, int]:
+    """Sample median opaque RGB from a normalized box of an input RGBA image."""
+    arr = np.array(im, dtype=np.uint8)
+    h, w, _ = arr.shape
+    sub = arr[int(h * y0f):max(int(h * y0f) + 1, int(h * y1f)), int(w * x0f):max(int(w * x0f) + 1, int(w * x1f))]
+    ok = sub[:, :, 3] > 180
+    if not np.any(ok):
+        return (120, 110, 95)
+    vals = sub[ok][:, :3]
+    med = np.median(vals, axis=0)
+    return (int(med[0]), int(med[1]), int(med[2]))
+
+
+def _make_topdown_frame(turn_imgs: list[Image.Image], dir_idx: int, phase_idx: int | None) -> Image.Image:
+    """Synthesize a crisp 82-deg top-down overhead view of Will for azimuth dir_idx and optional walk phase.
+
+    Viewer looks down from overhead: dir_idx=0 points Will facing bottom of screen (+Y screen forward),
+    dir_idx=8 faces top of screen, dir_idx=4/12 face right/left matching billboarded camera azimuth.
+    """
+    canvas = Image.new("RGBA", (SPR_W, SPR_H), (0, 0, 0, 0))
+    arr_out = np.zeros((SPR_H, SPR_W, 4), dtype=np.float32)
+
+    hair_col = _extract_swatch(turn_imgs[8], 0.42, 0.58, 0.04, 0.11)
+    skin_col = _extract_swatch(turn_imgs[0], 0.44, 0.56, 0.10, 0.17)
+    shirt_im = turn_imgs[dir_idx]
+    shirt_arr = np.array(shirt_im, dtype=np.float32)
+    pants_col = _extract_swatch(turn_imgs[0], 0.36, 0.64, 0.62, 0.80)
+    shoe_col = _extract_swatch(turn_imgs[0], 0.34, 0.66, 0.89, 0.96)
+
+    # Azimuth relative to screen: viewer sits overhead offset toward the direction camera is looking FROM.
+    # For eye-dir d: 0=facing viewer (nose toward bottom of card), 8=facing away (nose toward top).
+    ang = 2.0 * math.pi * (dir_idx / 16.0)
+    # Screen facing unit vector (fx, fy): d=0 -> (0, +1) down; d=4 -> (+1, 0) right; d=8 -> (0, -1) up
+    fx, fy = math.sin(ang), math.cos(ang)
+    rx, ry = math.cos(ang), -math.sin(ang)  # Will's lateral (right-to-left shoulder axis)
+
+    stride = 0.0
+    arm_sw = 0.0
+    if phase_idx is not None:
+        theta = 2.0 * math.pi * (phase_idx / float(RUN_FRAMES))
+        stride = math.sin(theta)
+        arm_sw = math.sin(theta + math.pi)
+
+    cx, cy = SPR_W * 0.5, SPR_H * 0.58
+    yy, xx = np.mgrid[0:SPR_H, 0:SPR_W].astype(np.float32)
+    dx = xx - cx
+    dy = yy - cy
+    # Local body-aligned coordinates: u_lat across shoulders, u_fwd along forward facing
+    u_lat = dx * rx + dy * ry
+    u_fwd = dx * fx + dy * fy
+
+    def paint_ellipse(lat0: float, fwd0: float, r_lat: float, r_fwd: float, col: tuple[int, int, int], shade_fn=None):
+        dl = (u_lat - lat0) / max(1.0, r_lat)
+        df = (u_fwd - fwd0) / max(1.0, r_fwd)
+        r2 = dl * dl + df * df
+        cov = np.clip((1.0 - r2) * 3.8, 0.0, 1.0)
+        m = cov > 0.01
+        if not np.any(m):
+            return
+        sh = 1.0 - 0.18 * np.clip(r2[m], 0.0, 1.0)
+        if shade_fn is not None:
+            sh *= shade_fn(u_lat[m], u_fwd[m])
+        a = cov[m]
+        for ch in range(3):
+            arr_out[m, ch] = arr_out[m, ch] * (1.0 - a) + col[ch] * sh * a
+        arr_out[m, 3] = np.clip(arr_out[m, 3] + a * 255.0 * (1.0 - arr_out[m, 3] / 255.0), 0.0, 255.0)
+
+    # 1. Shoes / Cargo feet poking ahead/behind during walk stride
+    for side_s, st_dir in ((-1.0, stride), (1.0, -stride)):
+        f_foot = 6.0 + st_dir * 16.0
+        l_foot = side_s * 10.5
+        paint_ellipse(l_foot, f_foot, 6.2, 10.2, shoe_col)
+        paint_ellipse(l_foot, f_foot - st_dir * 3.5, 7.2, 8.0, pants_col)
+
+    # 2. Cargo waist / hips seen slightly from behind/top edge
+    paint_ellipse(0.0, -2.5, 19.5, 13.5, pants_col)
+
+    # 3. Torso & Plaid Shoulders sampled cleanly from matching angle photo shirt band
+    # Blend shirt fabric swatch with slight vertical drape & woven plaid micro-grid
+    shirt_base = _extract_swatch(shirt_im, 0.32, 0.68, 0.22, 0.45)
+    for side_s, a_dir in ((-1.0, arm_sw), (1.0, -arm_sw)):
+        # Short sleeves + swinging forearms & hands
+        paint_ellipse(side_s * 23.0, a_dir * 11.0, 6.5, 9.0, skin_col)
+        paint_ellipse(side_s * 21.5, a_dir * 6.5, 8.8, 10.5, shirt_base)
+
+    # Broad plaid shoulders + chest/back
+    def plaid_shade(ul, uf):
+        grid = 0.94 + 0.06 * np.cos(ul * 1.1) * np.cos(uf * 1.1)
+        return grid
+    paint_ellipse(0.0, 0.0, 23.5, 15.5, shirt_base, shade_fn=plaid_shade)
+
+    # 4. Head: forehead/nose/goatee rim peeking slightly toward u_fwd > 0 + dark curly hair crown
+    paint_ellipse(0.0, 5.5, 10.0, 9.5, skin_col)
+    paint_ellipse(0.0, 0.5, 11.4, 12.6, hair_col)
+
+    # Also sample subtle directional shading across the overhead crown
+    res = Image.fromarray(np.clip(np.rint(arr_out), 0, 255).astype(np.uint8), mode="RGBA")
+    return res
 
 
 def _warp_leg_scissors(arr: np.ndarray, hip_y: int, stride: float, lift: float, is_side: float, right_side: bool) -> Image.Image:
@@ -207,33 +314,12 @@ def make_run_frame(base: Image.Image, dir_idx: int, phase_idx: int) -> Image.Ima
 
 
 def make_transform_frame(turn_imgs: list[Image.Image], step_idx: int) -> Image.Image:
-    """Spinning, swelling, electrified golden power-up / transformation frame."""
+    """Clean spinning power-up / transformation frame with ZERO glow or halo."""
     d = step_idx % 16
     t = step_idx / float(TRANSFORM_FRAMES)
-    pulse = 0.5 + 0.5 * math.sin(4.0 * math.pi * t)
-    hover = int(round(-6.0 * (0.5 + 0.5 * math.sin(2.0 * math.pi * t))))
-
+    hover = int(round(-5.0 * (0.5 + 0.5 * math.sin(2.0 * math.pi * t))))
     im = turn_imgs[d]
-    alpha = im.split()[3]
-    aura = Image.new("RGBA", (SPR_W, SPR_H), (255, 212, 48, 0))
-    glow_mask = alpha.filter(ImageFilter.MaxFilter(11)).filter(ImageFilter.GaussianBlur(4.0))
-    glow_arr = np.array(aura, dtype=np.uint8)
-    m_arr = np.array(glow_mask, dtype=np.float32) / 255.0
-    glow_arr[:, :, 0] = 255
-    glow_arr[:, :, 1] = np.clip(185 + 65 * pulse, 0, 255).astype(np.uint8)
-    glow_arr[:, :, 2] = 64
-    glow_arr[:, :, 3] = np.clip(m_arr * (190 + 60 * pulse), 0, 255).astype(np.uint8)
-
-    out = Image.fromarray(glow_arr, mode="RGBA")
-    dr = ImageDraw.Draw(out)
-    cx, cy = SPR_W // 2, int(round(SPR_H * 0.48)) + hover
-    for k in range(6):
-        a = 2.0 * math.pi * (t + k / 6.0)
-        rx = cx + int(round(math.cos(a) * (SPR_W * 0.36)))
-        ry = cy + int(round(math.sin(a * 2.0) * (SPR_H * 0.18)))
-        dr.ellipse((rx - 4, ry - 4, rx + 4, ry + 4), fill=(255, 250, 175, 240))
-        dr.ellipse((rx - 2, ry - 2, rx + 2, ry + 2), fill=(255, 255, 255, 255))
-
+    out = Image.new("RGBA", (SPR_W, SPR_H), (0, 0, 0, 0))
     out.paste(im, (0, hover), im)
     return out
 
@@ -253,9 +339,20 @@ def build_sprite(out_path: Path = OUT_SPR) -> Path:
         r2, g2, b2 = rgb.split()
         turn_imgs.append(Image.merge("RGBA", (r2, g2, b2, a)))
 
-    # Pitch Ring 0: Eye-level (0 deg), Pitch Ring 1: Above (+34 deg), Pitch Ring 2: Below (-24 deg)
-    elev_pitches = (0.0, 34.0, -24.0)
+    # Pitch Rings:
+    #   0 = Eye (0 deg), 1 = Above (+26 deg), 2 = Steep-Above (+54 deg),
+    #   3 = Top-Down (+82 deg), 4 = Below (-24 deg)
+    elev_pitches = (0.0, 26.0, 54.0, 82.0, -24.0)
+    top_oy = SPR_H // 2
     for pitch_deg in elev_pitches:
+        if pitch_deg > 75.0:
+            for d in range(16):
+                frames.append((_make_topdown_frame(turn_imgs, d, None), ox, top_oy))
+            for d in range(16):
+                for k in range(RUN_FRAMES):
+                    frames.append((_make_topdown_frame(turn_imgs, d, k), ox, top_oy))
+            continue
+
         elev_idles = [_project_elevation(im, pitch_deg) for im in turn_imgs]
         for im in elev_idles:
             frames.append((im, ox, oy))
@@ -265,12 +362,13 @@ def build_sprite(out_path: Path = OUT_SPR) -> Path:
                 rf_elev = _project_elevation(rf, pitch_deg)
                 frames.append((rf_elev, ox, oy))
 
-    # Transformation & glowing powerup spin frames (336..351)
+    # Transformation & clean powerup spin frames (560..575)
     for k in range(TRANSFORM_FRAMES):
         frames.append((make_transform_frame(turn_imgs, k), ox, oy))
 
+    # Use SPR_VP_PARALLEL (type=2) so elevated and +82 deg top-down sprite rings face the camera cleanly
     rad = math.sqrt((SPR_W / 2.0) ** 2 + SPR_H ** 2)
-    chunks = [b"IDSP" + struct.pack("<iifiiifi", 32, 0, rad, SPR_W, SPR_H, len(frames), 0.0, 0)]
+    chunks = [b"IDSP" + struct.pack("<iifiiifi", 32, 2, rad, SPR_W, SPR_H, len(frames), 0.0, 0)]
     for im, f_ox, f_oy in frames:
         chunks.append(struct.pack("<iiiii", 0, f_ox, f_oy, SPR_W, SPR_H))
         chunks.append(im.tobytes())

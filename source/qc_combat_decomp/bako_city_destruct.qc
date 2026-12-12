@@ -108,7 +108,7 @@ void(vector org, vector vel) BakoCity_SpawnChunk =
 	local entity c, e, oldest;
 	local float r;
 
-	if (bako_city_chunk_cnt >= 22)
+	if (bako_city_chunk_cnt >= 72)
 	{
 		oldest = world;
 		e = find (world, classname, "bako_wall_chunk");
@@ -137,16 +137,16 @@ void(vector org, vector vel) BakoCity_SpawnChunk =
 	else if (r < 2) setmodel (c, "progs/bako_boulder2.md3");
 	else if (r < 3) setmodel (c, "progs/bako_boulder3.md3");
 	else setmodel (c, "progs/bako_boulder4.md3");
-	c.scale = 0.75 + random () * 0.65;
+	c.scale = 0.55 + random () * 1.05;
 	setsize (c, '-10 -10 -8', '10 10 12');
 	setorigin (c, org);
 	c.velocity = vel;
 	c.angles = vectoangles (vel);
-	c.avelocity_x = (random () - 0.5) * 420;
-	c.avelocity_y = (random () - 0.5) * 420;
-	c.avelocity_z = (random () - 0.5) * 420;
+	c.avelocity_x = (random () - 0.5) * 620;
+	c.avelocity_y = (random () - 0.5) * 620;
+	c.avelocity_z = (random () - 0.5) * 620;
 	c.bako_boulder_born = time;
-	c.bako_boulder_life = 4.5 + random () * 2.5;
+	c.bako_boulder_life = 3.8 + random () * 2.2;
 	c.think = BakoCity_ChunkThink;
 	c.nextthink = time + 0.15;
 	bako_city_chunk_cnt = bako_city_chunk_cnt + 1;
@@ -283,26 +283,47 @@ void(entity wall, vector blast_org, vector out_dir) BakoCity_BreakWall =
 	fx = particleeffectnum ("wd_wall_smash");
 	if (fx >= 0)
 	{
-		pointparticles (fx, ctr, sdir * 260 + '0 0 90', 2);
-		pointparticles (fx, ctr + '0 0 32', -sdir * 180 + '0 0 80', 1);
+		pointparticles (fx, ctr, sdir * 340 + '0 0 140', 3);
+		pointparticles (fx, ctr + '0 0 34', -sdir * 240 + '0 0 110', 2);
+		pointparticles (fx, ctr - '0 0 18', '0 0 220', 2);
 	}
-	WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
-	WriteByte (MSG_BROADCAST, TE_EXPLOSION);
-	WriteCoord (MSG_BROADCAST, ctr_x);
-	WriteCoord (MSG_BROADCAST, ctr_y);
-	WriteCoord (MSG_BROADCAST, ctr_z);
-	sound7 (wall, CHAN_AUTO, "will_dozer/sfx_wall_smash.wav", 1.0, 0.25, 92 + random () * 16);
+	// Multi-point shockwave explosion across shattered bay + scattered rubble rocks everywhere
+	i = -1;
+	while (i <= 1)
+	{
+		cpos_x = ctr_x + (span_x > span_y ? i * span_x * 0.28 : 0);
+		cpos_y = ctr_y + (span_y >= span_x ? i * span_y * 0.28 : 0);
+		cpos_z = ctr_z + i * 16;
+		WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
+		WriteByte (MSG_BROADCAST, TE_EXPLOSION);
+		WriteCoord (MSG_BROADCAST, cpos_x);
+		WriteCoord (MSG_BROADCAST, cpos_y);
+		WriteCoord (MSG_BROADCAST, cpos_z);
+		i = i + 1;
+	}
+	sound7 (wall, CHAN_AUTO, "will_dozer/sfx_wall_smash.wav", 1.0, 0.22, 90 + random () * 18);
+	sound7 (wall, CHAN_BODY, "weapons/r_exp3.wav", 0.90, 0.25, 84 + random () * 14);
 
-	n_chunks = 9;
+	n_chunks = 22;
 	i = 0;
 	while (i < n_chunks)
 	{
-		cpos_x = wall.absmin_x + (0.15 + random () * 0.70) * max (8, span_x);
-		cpos_y = wall.absmin_y + (0.15 + random () * 0.70) * max (8, span_y);
-		cpos_z = wall.absmin_z + max (20, (0.15 + random () * 0.70) * max (24, span_z));
-		cvel_x = sdir_x * (180 + random () * 360) + (random () - 0.5) * 420;
-		cvel_y = sdir_y * (180 + random () * 360) + (random () - 0.5) * 420;
-		cvel_z = 110 + random () * 290;
+		cpos_x = wall.absmin_x + (0.08 + random () * 0.84) * max (8, span_x);
+		cpos_y = wall.absmin_y + (0.08 + random () * 0.84) * max (8, span_y);
+		cpos_z = wall.absmin_z + max (18, (0.08 + random () * 0.84) * max (24, span_z));
+		if (i < 16)
+		{
+			cvel_x = sdir_x * (220 + random () * 480) + (random () - 0.5) * 620;
+			cvel_y = sdir_y * (220 + random () * 480) + (random () - 0.5) * 620;
+			cvel_z = 160 + random () * 390;
+		}
+		else
+		{
+			// Back-blast spray so rubble erupts in every direction
+			cvel_x = -sdir_x * (140 + random () * 320) + (random () - 0.5) * 560;
+			cvel_y = -sdir_y * (140 + random () * 320) + (random () - 0.5) * 560;
+			cvel_z = 180 + random () * 340;
+		}
 		BakoCity_SpawnChunk (cpos, cvel);
 		i = i + 1;
 	}

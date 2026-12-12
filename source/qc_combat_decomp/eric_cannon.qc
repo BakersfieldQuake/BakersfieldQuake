@@ -679,7 +679,7 @@ void(entity inflictor, entity attacker, float peak_dmg, float blast_rad, entity 
 			{
 				points = peak_dmg * falloff;
 				if (head == attacker)
-					points = points * 0.5;
+					continue;
 				if (points > 0 && CanDamage (head, inflictor))
 				{
 					if (head.movetype != MOVETYPE_NONE && head.movetype != MOVETYPE_PUSH)
@@ -765,28 +765,34 @@ void() EC_NukeThink =
 	self.nextthink = time + 0.20;
 };
 
-// the pilot goes out with his rocket (0 frag cost)
+// Pilot safely lands alive after the mushroom-cloud watch cam (no self-kill!)
 void(entity p, vector boom_org) EC_KillPilot =
 {
-	local entity inf;
+	local vector safe_org;
 
 	p.ec_cannon_ent = world;
 	p.ec_watch_until = 0;
 	EC_RestoreViewAndBody (p);
-	setorigin (p, boom_org + '0 0 28');
-	p.velocity = '0 0 260';
-	p.bm_prot_t = 0;
-	p.takedamage = DAMAGE_AIM;
+
+	safe_org = boom_org + '0 0 36';
+	setorigin (p, safe_org);
+	if (!EC_SpotClear (p, safe_org))
+	{
+		if (EC_SpotClear (p, boom_org + '0 0 88'))
+			safe_org = boom_org + '0 0 88';
+		else if (EC_SpotClear (p, boom_org + '64 0 56'))
+			safe_org = boom_org + '64 0 56';
+		else if (EC_SpotClear (p, boom_org + '-64 0 56'))
+			safe_org = boom_org + '-64 0 56';
+		else if (EC_SpotClear (p, boom_org + '0 64 56'))
+			safe_org = boom_org + '0 64 56';
+		else
+			safe_org = boom_org + '0 0 112';
+		setorigin (p, safe_org);
+	}
+	p.velocity = '0 0 240';
+	p.bm_prot_t = max (p.bm_prot_t, time + 1.5);
 	sound (p, 5, "misc/null.wav", 1, ATTN_NORM);
-	inf = spawn ();
-	inf.classname = "eric_cannon_blast";
-	setorigin (inf, boom_org + '0 0 24');
-	ec_inflicting = 1;
-	T_Damage (p, inf, p, 1000);
-	ec_inflicting = 0;
-	remove (inf);
-	if (p.health > 0 && !EC_SpotClear (p, p.origin))
-		setorigin (p, boom_org + '0 0 72');	// survived (pentagram/god): don't leave him in the wall (audit 2026-11-26)
 };
 
 // Multi-stage nuclear detonation: blinding flash, expanding shockwave, rising mushroom cloud, 750u tactical blast & boosted PC fountain
@@ -887,7 +893,7 @@ void(vector boom_org, entity pilot, entity base) EC_Detonate =
 	ec_inflicting = 0;
 	EC_NukeShakePlayers (ground_z, 1.0, TRUE);
 
-	// 4. Transition street tripod to 40s reload & kamikaze the pilot into the mushroom cloud (0 frag cost)!
+	// 4. Transition street tripod to 40s reload & let pilot watch the mushroom cloud before landing alive!
 	base.ec_pilot = world;
 	base.ec_state = EC_STATE_RELOAD;
 	base.think = EC_BaseThink;
@@ -898,7 +904,7 @@ void(vector boom_org, entity pilot, entity base) EC_Detonate =
 		pilot.ec_cannon_ent = world;
 		if (pilot.ishuman == 1 && pilot.health > 0 && pilot.ec_cam != world)
 		{
-			// first the outside view of the explosion (EricCannon_Frame), then the kamikaze death
+			// first the outside view of the explosion (EricCannon_Frame), then drop pilot alive!
 			pilot.ec_boomat = boom_org;
 			pilot.ec_watch_until = time + EC_WATCH_TIME;
 			setorigin (pilot, boom_org + '0 0 28');
