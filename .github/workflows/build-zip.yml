@@ -252,6 +252,9 @@ jobs:
       - name: Restore 173 func_breakable glass windows in bakersfielddowntown.bsp
         run: python -I repo/source/mm_tools/patch_bakersfielddowntown_glass.py out/BAKOQUAKE/BakersfieldQuake/maps/bakersfielddowntown.bsp --check-idempotent
 
+      - name: Carve destructible downtown buildings and procedural interiors in bakersfielddowntown.bsp
+        run: python -I repo/source/mm_tools/patch_bakersfielddowntown_buildings.py out/BAKOQUAKE/BakersfieldQuake/maps/bakersfielddowntown.bsp --check-idempotent
+
       - name: Cache ericw-tools
         id: cache_ericw
         uses: actions/cache/restore@v6
@@ -572,7 +575,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: pk3cache/zz_willdozer.pk3
-          key: zz_willdozer-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/build_willdozer_pk3.py', 'repo/source/mm_tools/will_dozer/build_*.py', 'repo/source/mm_tools/will_dozer/ref/**', 'repo/source/mm_tools/will_dozer/assets/sound/will_dozer/v_*.wav', 'repo/source/mm_tools/md3lib.py', 'repo/source/mm_tools/mmw_geometry.py', 'repo/source/mm_tools/menufont/assets/DroidSans-Bold.ttf') }}
+          key: zz_willdozer-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/build_willdozer_pk3.py', 'repo/source/mm_tools/build_bakersfieldish_pk3.py', 'repo/source/mm_tools/will_dozer/build_*.py', 'repo/source/mm_tools/will_dozer/ref/**', 'repo/source/mm_tools/will_dozer/assets/sound/will_dozer/v_*.wav', 'repo/source/mm_tools/md3lib.py', 'repo/source/mm_tools/mmw_geometry.py', 'repo/source/mm_tools/menufont/assets/DroidSans-Bold.ttf') }}
 
       - name: Install pk3 build dependencies
         if: steps.cache_bakovan.outputs.cache-hit != 'true' || steps.cache_karts.outputs.cache-hit != 'true' || steps.cache_minimap.outputs.cache-hit != 'true' || steps.cache_pinklady.outputs.cache-hit != 'true' || steps.cache_kyle.outputs.cache-hit != 'true' || steps.cache_rocketrider.outputs.cache-hit != 'true' || steps.cache_parachute.outputs.cache-hit != 'true' || steps.cache_johnbird.outputs.cache-hit != 'true' || steps.cache_flyvehicles.outputs.cache-hit != 'true' || steps.cache_dn3shotgun.outputs.cache-hit != 'true' || steps.cache_dn3chaingun.outputs.cache-hit != 'true' || steps.cache_triple_wheeled.outputs.cache-hit != 'true' || steps.cache_dn3fx.outputs.cache-hit != 'true' || steps.cache_loading.outputs.cache-hit != 'true' || steps.cache_player_deaths.outputs.cache-hit != 'true' || steps.cache_robdrone.outputs.cache-hit != 'true' || steps.cache_jumppads.outputs.cache-hit != 'true' || steps.cache_m4.outputs.cache-hit != 'true' || steps.cache_netsend_sentry.outputs.cache-hit != 'true' || steps.cache_cyrax.outputs.cache-hit != 'true' || steps.cache_practice.outputs.cache-hit != 'true' || steps.cache_balloon.outputs.cache-hit != 'true' || steps.cache_babesfolder.outputs.cache-hit != 'true' || steps.cache_willdozer.outputs.cache-hit != 'true'
@@ -1389,6 +1392,9 @@ jobs:
               n_glass = l0_txt.count('"classname" "func_breakable"')
               if n_glass < 173:
                   errors.append(f"bakersfielddowntown.bsp expected >=173 func_breakable glass windows, found {n_glass}")
+              n_walls = l0_txt.count('"classname" "func_bako_wall"')
+              if n_walls < 100:
+                  errors.append(f"bakersfielddowntown.bsp expected >=100 func_bako_wall bays, found {n_walls}")
 
           pr_bsp = os.path.join(root, "BakersfieldQuake", "maps", "practice.bsp")
           pr_lit = os.path.join(root, "BakersfieldQuake", "maps", "practice.lit")
@@ -1557,11 +1563,13 @@ jobs:
               ("zz_babesfolder.pk3", ("progs/babes_folder.md3", "progs/babes_folder_voxel.md3",
                                       "progs/babes_folder_plus.md3", "progs/babes_folder_atlas.png",
                                       "scripts/babes_folder.shader")),
-              ("zz_willdozer.pk3", ("progs/will_dozer.md3", "progs/will_player.spr32",
+              ("zz_willdozer.pk3", ("progs/will_dozer.md3", "progs/will_player.spr32", "progs/will_aura.md3",
+                                    "progs/wd_prop_desk.md3", "progs/bako_glass_shard1.md3", "progs/bako_boulder1.md3",
                                     "progs/wd_body.png", "progs/wd_tracks.png", "progs/wd_blade.png",
                                     "progs/wd_glass.png", "progs/wd_will.png", "progs/wd_flag.png",
                                     "progs/wd_magnet_fx.png", "scripts/will_dozer.shader",
-                                    "sound/will_dozer/v_chicken_milk.wav", "sound/will_dozer/sfx_mag_launch.wav")),
+                                    "sound/will_dozer/v_chicken_milk.wav", "sound/will_dozer/sfx_mag_launch.wav",
+                                    "sound/will_dozer/sfx_dozer_jump.wav", "sound/will_dozer/sfx_wall_smash.wav")),
               ("zz_johnbomb.pk3", ("progs/v_johnbomb_c.md3", "progs/jbm_head.spr32", "progs/jbm_lit.spr32",
                                    "progs/paycheck_rider_hd.spr32", "progs/jbm_can.md3", "progs/jbm_tornado.md3",
                                    "scripts/johnbombvm_c.shader", "sound/johnbomb/boom.wav",

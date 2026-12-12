@@ -28,9 +28,10 @@ float	WD_ORB_PROJ			= 1;
 float	WD_ORB_BULLET		= 2;
 float	WD_ORB_VEH			= 3;
 float	WD_ORB_ACTOR		= 4;
+float	WD_ORB_ITEM			= 5;
 
-float	WD_MAX_ORBIT		= 20;
-float	WD_MAX_BULLETS		= 80;
+float	WD_MAX_ORBIT		= 42;
+float	WD_MAX_BULLETS		= 100;
 
 var float	autocvar_wd_hp			= 900;
 var float	autocvar_wd_respawn		= 45;
@@ -43,6 +44,7 @@ float	wd_precached;
 float	wd_spawn_scanned;
 float	wd_inflicting;		// 1=yeeted player/proj, 2=launched vehicle, 3=ram/wreck, 4=magnet bullet
 float	wd_fx_vortex, wd_fx_suck, wd_fx_launch, wd_fx_exhaust, wd_fx_sparkle;
+float	wd_fx_kirby_wind, wd_fx_wall_smash;
 
 // Linked list of active Will Dozers & Will power-ups
 entity	wd_dozer_head;
@@ -58,6 +60,11 @@ entity	wd_yeet_head;
 .float	wd_notarget;		// Tracks if we added FL_NOTARGET while driving
 .float	wd_btn_lock;		// Prevents M1 held across transformation from triggering immediately
 .float	wd_voice_until;		// Next timestamp when Will can speak without cutting off a line
+.float	wd_trans_t;			// Transformation golden spin sequence expiry
+.entity	wd_aura;			// Glowing aura MD3 child attached to Will power-up
+.float	wd_jump_held;		// Edge-trigger latch for SPACE jump
+.float	wd_pad_t;			// Jump pad / skypad re-trigger cooldown
+.vector	wd_ext_vel;			// External horizontal impulse from jump pads / explosions
 .float	wd_hint_shown;
 .float	wd_cam_yaw;
 .float	wd_cam_pitch;
@@ -125,8 +132,13 @@ entity	wd_yeet_head;
 
 .entity	wd_yeeted_by;		// Player who launched this actor/vehicle
 .float	wd_yeet_t;			// Active high-speed impact window
+.float	wd_yeet_born;		// Timestamp when launched (prevents muzzle instant-kill)
 .entity	wd_yeet_next;
 .float	wd_hit_t;
+.entity	wd_launch_atk;		// Credited attacker when e.owner is set to dozer for muzzle collision skip
+.entity	wd_launch_dozer;	// Launching Will Dozer immune to self-hit/splash during safety window
+.float	wd_launch_safe_t;
+.string	wd_item_cn;
 
 void() WD_Precache;
 void() WD_MapInit;
@@ -139,6 +151,13 @@ void() WD_Impulse;
 void(entity p) WD_Reset;
 void() WD_ClientGone;
 float(entity dozer, entity attacker, entity inflictor, float damage) WD_CheckMagnetAbsorb;
+void(entity dozer, entity p, float forced) WD_LeaveDozer;
 void(entity dozer, float forced) WD_Wreck;
 void() misc_will_powerup;
 void() misc_will_dozer;
+void() JBM_ItemRespawn;
+void(entity p, vector org, vector vel, float fuse_left) JBM_SpawnBomb;
+void(entity pad, entity dozer) SkyPad_LaunchWillDozer;
+void(entity dozer, entity hit, float spd) BakoCity_OnRam;
+void() BakoCity_Init;
+void() BakoCity_Frame;

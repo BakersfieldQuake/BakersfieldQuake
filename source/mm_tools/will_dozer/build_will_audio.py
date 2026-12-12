@@ -235,56 +235,60 @@ def synth_sfx(out_dir: Path = OUT_DIR) -> None:
     ) * env_h
     write_wav(out_dir / "sfx_dozer_horn.wav", soft_limit(horn_full, 1.6, 0.88))
 
-    # 6. Magnet start power-up (0.45s)
-    n_ms = int(SR * 0.45)
+    # 6. Kirby inhale wind-up + suction woosh start (0.48s)
+    n_ms = int(SR * 0.48)
     tms = np.arange(n_ms) / SR
-    f_ms = 90.0 + 420.0 * (tms / 0.45) ** 1.4
+    f_ms = 110.0 + 540.0 * (tms / 0.48) ** 1.3 + 42.0 * np.sin(2 * math.pi * 22.0 * tms)
     ph_ms = 2 * math.pi * np.cumsum(f_ms) / SR
+    wind_ms = _loop_noise(n_ms, rng, 280.0, 2200.0) * (0.3 + 0.7 * (tms / 0.48))
     ms = (
-        0.60 * np.sin(ph_ms)
-        + 0.30 * np.sin(ph_ms * 2.0)
-        + 0.20 * np.tanh(2.0 * np.sin(2 * math.pi * 60.0 * tms))
-    ) * np.clip(tms / 0.04, 0.0, 1.0)
-    write_wav(out_dir / "sfx_mag_start.wav", apply_fade(soft_limit(ms, 1.5, 0.82), 3, 20))
+        0.52 * np.sin(ph_ms)
+        + 0.25 * np.sin(ph_ms * 2.0)
+        + 0.48 * wind_ms
+    ) * np.clip(tms / 0.03, 0.0, 1.0)
+    write_wav(out_dir / "sfx_mag_start.wav", apply_fade(soft_limit(ms, 1.6, 0.86), 3, 18))
 
-    # 7. Magnet vacuum hum loop (0.80s seamless)
+    # 7. Kirby vacuum wind-rush + comedic warbly hoover loop (0.80s seamless)
     dur_ml = 0.80
     n_ml = int(SR * dur_ml)
     tml = np.arange(n_ml) / SR
-    wob_ml = 1.0 + 0.12 * np.sin(2 * math.pi * 5.0 * tml)
-    # 110 Hz -> 88 cycles in 0.80s; keep exact periodic FM
-    ph_ml = 2 * math.pi * (110.0 * tml - (110.0 * 0.12 / (2 * math.pi * 5.0)) * (np.cos(2 * math.pi * 5.0 * tml) - 1.0))
+    ph_ml = 2 * math.pi * (145.0 * tml - (145.0 * 0.16 / (2 * math.pi * 7.5)) * (np.cos(2 * math.pi * 7.5 * tml) - 1.0))
+    rush = _loop_noise(n_ml, rng, 340.0, 2600.0) * (0.60 + 0.40 * np.sin(2 * math.pi * 10.0 * tml))
+    sub_wind = _loop_noise(n_ml, rng, 95.0, 320.0)
     ml = (
-        0.55 * np.sin(ph_ml)
-        + 0.30 * np.sin(ph_ml * 2.0 + 0.5)
-        + 0.22 * np.sin(2 * math.pi * 55.0 * tml)
-        + 0.22 * _loop_noise(n_ml, rng, 280.0, 1600.0) * (0.65 + 0.35 * np.sin(2 * math.pi * 10.0 * tml))
+        0.38 * np.sin(ph_ml)
+        + 0.22 * np.sin(ph_ml * 2.0 + 0.4)
+        + 0.56 * rush
+        + 0.32 * sub_wind
     )
-    write_wav(out_dir / "sfx_mag_loop.wav", soft_limit(ml, 1.5, 0.72))
+    write_wav(out_dir / "sfx_mag_loop.wav", soft_limit(ml, 1.5, 0.78))
 
-    # 8. Magnet suck pops x3 (0.24s each)
-    for idx, (f0, f1) in enumerate([(260.0, 980.0), (310.0, 1180.0), (220.0, 820.0)], start=1):
-        n_sk = int(SR * 0.24)
+    # 8. Cartoonish Kirby "SHWOOP-GULP" suction pops x3 (0.28s each)
+    for idx, (f0, f1, gulp_f) in enumerate([(190.0, 1280.0, 340.0), (240.0, 1420.0, 410.0), (170.0, 1080.0, 290.0)], start=1):
+        n_sk = int(SR * 0.28)
         tsk = np.arange(n_sk) / SR
-        f_sk = f0 + (f1 - f0) * (tsk / 0.24) ** 0.7
+        f_sk = f0 + (f1 - f0) * (tsk / 0.16) ** 1.3
         ph_sk = 2 * math.pi * np.cumsum(f_sk) / SR
-        pop_env = np.exp(-tsk * 11.0) * np.clip(tsk / 0.008, 0.0, 1.0)
-        clink = np.sin(2 * math.pi * (f1 * 1.45) * tsk) * np.exp(-np.maximum(0.0, tsk - 0.09) * 28.0) * (tsk >= 0.09)
-        suck = (0.75 * np.sin(ph_sk) + 0.25 * np.sin(ph_sk * 2.0)) * pop_env + 0.35 * clink
-        write_wav(out_dir / f"sfx_mag_suck{idx}.wav", apply_fade(soft_limit(suck, 1.4, 0.85), 2, 12))
+        woosh_env = np.exp(-tsk * 14.0) * np.clip(tsk / 0.008, 0.0, 1.0)
+        # Comedic low bubble-gulp pop at t = 0.10s
+        tg = np.maximum(0.0, tsk - 0.10)
+        f_g = gulp_f * (1.0 + 0.75 * (1.0 - np.exp(-tg * 28.0)))
+        ph_g = 2 * math.pi * np.cumsum(f_g) / SR
+        gulp = np.sin(ph_g) * np.exp(-tg * 18.0) * (tsk >= 0.10)
+        suck = (0.65 * np.sin(ph_sk) + 0.25 * np.sin(ph_sk * 2.0)) * woosh_env + 0.75 * gulp
+        write_wav(out_dir / f"sfx_mag_suck{idx}.wav", apply_fade(soft_limit(suck, 1.5, 0.88), 2, 12))
 
-    # 9. Massive comedic Magnet Launch cannon boom + spring recoil (1.05s)
-    n_ln = int(SR * 1.05)
+    # 9. Massive comedic Kirby Spit / Dozer Cannon Launch + spring boing (1.10s)
+    n_ln = int(SR * 1.10)
     tln = np.arange(n_ln) / SR
-    f_drop = 320.0 * np.exp(-tln * 9.5) + 42.0
+    f_drop = 480.0 * np.exp(-tln * 11.5) + 46.0
     ph_drop = 2 * math.pi * np.cumsum(f_drop) / SR
-    boom = np.sin(ph_drop) * np.exp(-tln * 3.2) * 1.15
-    blast_n = rng.standard_normal(n_ln) * np.exp(-tln * 6.0) * 0.70
-    # Funny spring twang tail
-    twang_f = 190.0 + 45.0 * np.sin(2 * math.pi * 24.0 * tln)
+    boom = np.sin(ph_drop) * np.exp(-tln * 3.1) * 1.25
+    blast_n = rng.standard_normal(n_ln) * np.exp(-tln * 6.5) * 0.75
+    twang_f = 230.0 + 68.0 * np.sin(2 * math.pi * 28.0 * tln) * np.exp(-tln * 1.8)
     ph_tw = 2 * math.pi * np.cumsum(twang_f) / SR
-    twang = np.sin(ph_tw) * np.exp(-np.maximum(0.0, tln - 0.10) * 4.5) * (tln >= 0.10) * 0.30
-    launch = soft_limit(boom + blast_n + twang, drive=2.0, ceiling=0.92)
+    twang = np.sin(ph_tw) * np.exp(-np.maximum(0.0, tln - 0.08) * 3.8) * (tln >= 0.08) * 0.42
+    launch = soft_limit(boom + blast_n + twang, drive=2.1, ceiling=0.92)
     write_wav(out_dir / "sfx_mag_launch.wav", apply_fade(launch, 2, 30))
 
     # 10. Dozer catastrophic wreck explosion + metallic spring/clang (1.45s)
@@ -294,12 +298,29 @@ def synth_sfx(out_dir: Path = OUT_DIR) -> None:
     ph_wk = 2 * math.pi * np.cumsum(f_wk) / SR
     wk_boom = np.sin(ph_wk) * np.exp(-twk * 2.4) * 1.1
     wk_noise = rng.standard_normal(n_wk) * (np.exp(-twk * 4.5) * 0.8 + np.exp(-np.maximum(0.0, twk - 0.25) * 5.0) * (twk >= 0.25) * 0.5)
-    # Metallic clang at t=0.45
     t_cl = np.maximum(0.0, twk - 0.45)
     clang = (np.sin(2 * math.pi * 430.0 * t_cl) + 0.7 * np.sin(2 * math.pi * 685.0 * t_cl)) * np.exp(-t_cl * 5.5) * (twk >= 0.45) * 0.35
     wreck = soft_limit(wk_boom + wk_noise + clang, drive=2.0, ceiling=0.92)
     write_wav(out_dir / "sfx_dozer_wreck.wav", apply_fade(wreck, 2, 35))
-    print("Synthesized 12 deterministic Will Dozer SFX WAVs.")
+
+    # 11. Dozer hydraulic tank jump (boing + air piston hiss, 0.55s)
+    n_jp = int(SR * 0.55)
+    tjp = np.arange(n_jp) / SR
+    f_jp = 115.0 + 340.0 * (1.0 - np.exp(-tjp * 12.0)) + 26.0 * np.sin(2 * math.pi * 24.0 * tjp)
+    ph_jp = 2 * math.pi * np.cumsum(f_jp) / SR
+    hiss = rng.standard_normal(n_jp) * np.exp(-tjp * 10.0) * 0.45
+    jump = (0.72 * np.sin(ph_jp) + 0.28 * np.sin(ph_jp * 1.5)) * np.exp(-tjp * 4.8) + hiss
+    write_wav(out_dir / "sfx_dozer_jump.wav", apply_fade(soft_limit(jump, 1.6, 0.88), 2, 20))
+
+    # 12. Building wall smash demolition crunch (1.15s)
+    n_sm = int(SR * 1.15)
+    tsm = np.arange(n_sm) / SR
+    f_sm = 140.0 * np.exp(-tsm * 7.5) + 32.0
+    ph_sm = 2 * math.pi * np.cumsum(f_sm) / SR
+    crumble = rng.standard_normal(n_sm) * (np.exp(-tsm * 3.8) * 0.90 + 0.35 * np.exp(-np.maximum(0.0, tsm - 0.22) * 5.0) * (tsm >= 0.22))
+    smash = 0.85 * np.sin(ph_sm) * np.exp(-tsm * 3.0) + crumble
+    write_wav(out_dir / "sfx_wall_smash.wav", apply_fade(soft_limit(smash, 2.0, 0.92), 2, 35))
+    print("Synthesized 14 deterministic Will Dozer SFX WAVs.")
 
 
 if __name__ == "__main__":

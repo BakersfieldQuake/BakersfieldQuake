@@ -51,10 +51,10 @@ void(float w, float h) WD_DrawHUD =
 
 	if (mode == 2)
 	{
-		lbl = strcat ("^3WILL DOZER ^7HP ", ftos (hp), " ^3| ^7MAGNET LOAD: ^5", ftos (cnt));
+		lbl = strcat ("^3WILL DOZER ^7HP ", ftos (hp), " ^3| ^7MAGNET: ^5", ftos (cnt), " / 42");
 		BM_ShadowColorRight (rx, ry, lbl, 5.0, 0.95);
 		ry = ry + row_step;
-		BM_ShadowColorRight (rx, ry, "^7HOLD M1: SUCK EVERYTHING  ^3|  ^7RELEASE: LAUNCH!", 4.4, 0.85);
+		BM_ShadowColorRight (rx, ry, "^7M1: KIRBY SUCK/LAUNCH  ^3|  ^7SPACE: JUMP  ^3|  ^7SHIFT: BOOST+HORN", 4.2, 0.85);
 		bm_topright_y = ry + row_step;
 		return;
 	}
@@ -62,10 +62,10 @@ void(float w, float h) WD_DrawHUD =
 	if (mode == 3)
 	{
 		pulse = 0.75 + 0.25 * (0.5 + 0.5 * sin (time * 16));
-		lbl = strcat ("^5*** MAGNETIZING! ^7ABSORBED: ^3", ftos (cnt), " ^5(RELEASE M1 TO LAUNCH!) ***");
+		lbl = strcat ("^5*** KIRBY SUCKING! ^7LOAD: ^3", ftos (cnt), " / 42 ^5(RELEASE M1 TO LAUNCH!) ***");
 		BM_ShadowColorRight (rx, ry, lbl, 5.2, pulse);
 		ry = ry + row_step;
-		BM_ShadowColorRight (rx, ry, strcat ("^3WILL DOZER ^7HP ", ftos (hp)), 4.6, 0.90);
+		BM_ShadowColorRight (rx, ry, strcat ("^3WILL DOZER ^7HP ", ftos (hp), " ^3| ^7SPACE: JUMP"), 4.6, 0.90);
 		bm_topright_y = ry + row_step;
 	}
 };

@@ -826,6 +826,26 @@ void() trigger_hurt =
 
 void() trigger_push_touch =
 {
+	if (other.classname == "misc_will_dozer")
+	{
+		local vector pv;
+		if (time >= other.wd_pad_t)
+		{
+			other.wd_pad_t = time + 0.45;
+			pv = (self.speed * self.movedir) * 10;
+			other.wd_ext_vel_x = pv_x;
+			other.wd_ext_vel_y = pv_y;
+			other.wd_ext_vel_z = 0;
+			other.wd_vz = max (other.wd_vz, max (360, pv_z));
+			other.wd_air = TRUE;
+			setorigin (other, other.origin + '0 0 8');
+			if (!(self.spawnflags & NO_SOUND))
+				sound7 (other, CHAN_AUTO, "ambience/windfly.wav", 0.75, ATTN_NORM, SNDSPD);
+		}
+		if (self.spawnflags & PUSH_ONCE)
+			BM_PushRemove (self);
+		return;
+	}
 	if (other.movetype == MOVETYPE_PUSH)
 		return;
 	if (other.classname == "megaman")

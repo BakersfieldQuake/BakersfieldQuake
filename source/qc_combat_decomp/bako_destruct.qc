@@ -4110,9 +4110,10 @@ float(entity g, entity other_ent) BakoDestruct_GlassTouchCheck =
 		return FALSE;
 	if (other_ent == world)
 		return FALSE;
-	if (other_ent.veh_kind > 0)
+	if (other_ent.veh_kind > 0 || other_ent.classname == "misc_will_dozer" || other_ent.classname == "misc_mm_tank"
+		|| other_ent.bike_kind > 0 || other_ent.classname == "misc_vehicle_rocketrider" || other_ent.classname == "misc_vehicle_johnbird")
 		return TRUE;
-	if (other_ent.classname == "player" && other_ent.health > 0 && vlen (other_ent.velocity) > 220)
+	if (other_ent.classname == "player" && other_ent.health > 0 && (vlen (other_ent.velocity) > 180 || other_ent.wd_dozer != world))
 		return TRUE;
 	return FALSE;
 };
@@ -4211,11 +4212,17 @@ void() Bako_TickGlass =
 	p = bm_player_head;
 	while (p != world)
 	{
-		v = p.veh_van;
-		if (v != world && !bm_wasfreed (v) && v.veh_kind > 0 && v.veh_driver == p && vlen (v.velocity) > 80)
+		v = world;
+		if (p.wd_dozer != world && !bm_wasfreed (p.wd_dozer) && p.wd_dozer.wd_driver == p && vlen (p.wd_dozer.velocity) > 40)
+			v = p.wd_dozer;
+		else if (p.mmt_tank != world && !bm_wasfreed (p.mmt_tank) && p.mmt_tank.mmt_driver == p && vlen (p.mmt_tank.velocity) > 60)
+			v = p.mmt_tank;
+		else if (p.veh_van != world && !bm_wasfreed (p.veh_van) && p.veh_van.veh_kind > 0 && p.veh_van.veh_driver == p && vlen (p.veh_van.velocity) > 80)
+			v = p.veh_van;
+		if (v != world)
 		{
-			vmin = v.origin + '-58 -58 -8';
-			vmax = v.origin + '58 58 64';
+			vmin = v.origin + '-68 -68 -8';
+			vmax = v.origin + '68 68 88';
 			g = bako_glass_head;
 			while (g != world)
 			{
@@ -4225,7 +4232,7 @@ void() Bako_TickGlass =
 					{
 						oself = self;
 						self = g;
-						self.activate = v.veh_driver;
+						self.activate = p;
 						funcbreakable_use ();
 						self = oself;
 					}
@@ -4308,6 +4315,7 @@ void() BakoDestruct_Frame =
 		Bako_TickSmoothShake ();
 	if (bako_glass_head != world)
 		Bako_TickGlass ();
+	BakoCity_Frame ();
 };
 
 void(entity p) BakoDestruct_UpdatePlayerStats =

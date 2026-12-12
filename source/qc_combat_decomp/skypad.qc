@@ -496,9 +496,52 @@ void() SkyPad_Frame =
 	}
 };
 
+void(entity pad, entity dozer) SkyPad_LaunchWillDozer =
+{
+	local entity drv;
+	local vector v;
+
+	if (dozer == world || dozer.wd_state == WD_STATE_WRECK)
+		return;
+	if (time < dozer.skypad_cool_t)
+		return;
+
+	SkyPad_RaiseMaxVel ();
+	drv = dozer.wd_driver;
+	if (drv != world && drv.ishuman == 1 && !drv.skypad_vel_sent)
+	{
+		drv.skypad_vel_sent = TRUE;
+		stuffcmd (drv, "sv_maxvelocity 6500\n");
+	}
+
+	dozer.skypad_cool_t = time + 0.65;
+	dozer.wd_pad_t = time + 0.65;
+	if (drv != world)
+		drv.skypad_safe_t = time + 10.0;
+
+	v = SkyPad_CalcVel (dozer.origin, pad.pos1, pad.height);
+	dozer.wd_ext_vel_x = v_x;
+	dozer.wd_ext_vel_y = v_y;
+	dozer.wd_ext_vel_z = 0;
+	dozer.wd_vz = max (v_z, 540);
+	dozer.wd_air = TRUE;
+	setorigin (dozer, dozer.origin + '0 0 8');
+
+	sound7 (dozer, CHAN_AUTO, "skypad/launch.wav", 0.92, ATTN_NORM, SNDSPD * (0.96 + random () * 0.08));
+	pointparticles (particleeffectnum ("TE_TELEPORT"), pad.origin + '0 0 12', '0 0 0', 1);
+	if (pad.message != "" && drv != world && drv.ishuman == 1)
+		sprint (drv, strcat ("Sky Pad -> ", pad.message, "\n"));
+};
+
 void() SkyPad_Touch =
 {
 	local vector v;
+
+	if (other.classname == "misc_will_dozer")
+	{
+		SkyPad_LaunchWillDozer (self, other);
+		return;
+	}
 
 	if (other.classname == "misc_vehicle_johnbird")
 	{

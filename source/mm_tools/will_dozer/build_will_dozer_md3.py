@@ -354,11 +354,11 @@ def _build_segmented_geometry() -> tuple[
     hull_tris.extend((pts, "beacon_amber", "hull") for pts, _, _ in _meshpart_to_qtris(dome, "beacon_amber"))
 
     pole = MeshPart("pole")
-    pole.add_chamfer_box(-41, -35, -3.5, 3.5, 123.0, 126.5, ch=0.7)
+    pole.add_chamfer_box(-25, -19, -3.5, 3.5, 123.0, 127.0, ch=0.7)
     hull_tris.extend((pts, "cab_rops", "hull") for pts, _, _ in _meshpart_to_qtris(pole, "cab_rops"))
     mast = MeshPart("mast")
-    mast.add_tube([(-38, 0, 126.0), (-38, 0, 194.0)], [1.7, 1.4], segs=10)
-    mast.add_lathe((-38, 0, 194.0), (0, 0, 1), [(0, 1.4), (1.5, 2.4), (3.0, 0.0)], segs=10)
+    mast.add_tube([(-22, 0, 126.0), (-22, 0, 224.0)], [2.2, 1.7], segs=10)
+    mast.add_lathe((-22, 0, 224.0), (0, 0, 1), [(0, 1.8), (2.2, 3.0), (4.2, 0.0)], segs=10)
     blade_tris.extend((pts, "hyd_chrome", "hull") for pts, _, _ in _meshpart_to_qtris(mast, "hyd_chrome"))
 
     # 3. Dual Front Blade Industrial Electromagnet Coils (bolted onto blade face at Y=+-30, Z=19..47)
@@ -1155,20 +1155,20 @@ def _build_auxiliary_parts() -> dict[str, tuple[str, MeshPart]]:
 
 
 def make_flag_mesh(phase: float, wind_amp: float, droop: float = 0.0) -> MeshPart:
-    """Create a double-sided waving WILL DOZER banner anchored to the flagpole at X=-38."""
+    """Create a large double-sided waving WILL DOZER sign/banner anchored high above cab at X=-22."""
     p = MeshPart("flag_banner")
-    nx, nz = 10, 4
-    flag_len = 62.0
-    z_bot, z_top = 156.0 - droop, 191.0 - droop
-    x0 = -38.0
+    nx, nz = 12, 4
+    flag_len = 86.0
+    z_bot, z_top = 166.0 - droop, 222.0 - droop
+    x0 = -22.0
 
     for side in (1, -1):
         grid = []
         for ix in range(nx + 1):
             u = ix / float(nx)
             x = x0 - u * flag_len
-            # Slight crosswind bias keeps "WILL DOZER" readable from the rear 3rd-person chase camera!
-            y_wave = 9.0 * (u ** 1.15) + wind_amp * (u ** 1.15) * math.sin(phase - u * 4.4)
+            # Angle banner gently left so WILL DOZER reads boldly from chase cam without occluding view
+            y_wave = 24.0 * (u ** 1.05) + wind_amp * (u ** 1.15) * math.sin(phase - u * 4.4)
             z_droop = -droop * 0.4 * u - 1.8 * u * math.cos(phase - u * 3.0) * (wind_amp / 5.0)
             col = []
             for iz in range(nz + 1):
@@ -1191,24 +1191,68 @@ def make_flag_mesh(phase: float, wind_amp: float, droop: float = 0.0) -> MeshPar
 
 
 def make_magnet_fx_mesh(scale: float, x_off: float, spin_deg: float) -> MeshPart:
-    """Create electric cyan-blue magnetic field halo rings at the blade electromagnet poles."""
-    p = MeshPart("magnet_fx")
-    for ey in (-30.0, 30.0):
-        r = 11.0 * scale
-        cx = 116.0 + x_off
-        cz = 32.5
-        ca, sa = math.cos(math.radians(spin_deg)), math.sin(math.radians(spin_deg))
-        pts = []
-        for dy, dz in [(-r, -r), (r, -r), (r, r), (-r, r)]:
-            pts.append((cx, ey + dy * ca - dz * sa, cz + dy * sa + dz * ca))
-        p.add_quad(pts[0], pts[1], pts[2], pts[3], (0, 1), (1, 1), (1, 0), (0, 0), two_sided=True)
+    """Create a Kirby-style swirling airflow suction funnel + wind rings in front of the blade.
 
-        r2 = 20.0 * scale
-        cx2 = 123.0 + x_off * 1.3
-        pts2 = []
-        for dy, dz in [(-r2, -r2), (r2, -r2), (r2, r2), (-r2, r2)]:
-            pts2.append((cx2, ey + dy * ca + dz * sa, cz - dy * sa + dz * ca))
-        p.add_quad(pts2[0], pts2[1], pts2[2], pts2[3], (0, 1), (1, 1), (1, 0), (0, 0), two_sided=True)
+    Constant vertex/triangle/UV topology across all 40 frames; collapses tiny when idle
+    and opens into a dramatic swirling conical wind vortex pulling into the blade during suction.
+    """
+    p = MeshPart("magnet_fx")
+    is_active = scale > 0.85
+    funnel_scale = max(0.02, (scale - 0.72) / 0.85) if is_active else 0.015
+
+    # 1. Outer & inner twisted Kirby airflow funnel cones spanning X = 116 -> 116 + 210*funnel_scale
+    n_seg = 18
+    n_rings = 5
+    for cone_idx, (r_near, r_far, len_cone, twist_dir) in enumerate((
+        (18.0, 96.0, 200.0, 1.0),
+        (12.0, 58.0, 150.0, -1.3),
+    )):
+        if not is_active:
+            r_near, r_far, len_cone = 1.5, 2.5, 2.0
+        ring_verts = []
+        for ir in range(n_rings):
+            u = ir / float(n_rings - 1)
+            x = 116.0 + x_off * 0.4 + (u ** 1.1) * len_cone * (funnel_scale if is_active else 1.0)
+            r = (r_near + (r_far - r_near) * (u ** 0.85)) * (1.0 if not is_active else (0.75 + 0.35 * scale * 0.6))
+            # Contract inward slightly with spin_deg phase for pulsing airflow waves
+            pulse = 1.0 + (0.09 * math.sin(math.radians(spin_deg * 1.5) - u * 5.0) if is_active else 0.0)
+            r *= pulse
+            row = []
+            for iseg in range(n_seg):
+                ang = 2.0 * math.pi * (iseg / float(n_seg)) + math.radians(spin_deg * twist_dir) + u * 2.2 * twist_dir
+                y = math.cos(ang) * r
+                z = 52.0 + math.sin(ang) * r
+                row.append((x, y, z))
+            ring_verts.append(row)
+        # Keep UV U scrolling smoothly inward toward blade (-0.30..0.70 mapped to 0..1 texture strips)
+        for ir in range(n_rings - 1):
+            u0 = ir / float(n_rings - 1)
+            u1 = (ir + 1) / float(n_rings - 1)
+            for iseg in range(n_seg):
+                jn = (iseg + 1) % n_seg
+                v0 = iseg / float(n_seg)
+                v1 = (iseg + 1) / float(n_seg)
+                p.add_quad(
+                    ring_verts[ir][iseg],
+                    ring_verts[ir + 1][iseg],
+                    ring_verts[ir + 1][jn],
+                    ring_verts[ir][jn],
+                    (u0, v0), (u1, v0), (u1, v1), (u0, v1),
+                    two_sided=True,
+                )
+
+    # 2. Dual contracting Kirby suction air rings racing inward toward the magnet poles
+    for iring in range(2):
+        phase = ((spin_deg / 360.0) + iring * 0.5) % 1.0
+        # phase 0->1 travels from far out (X=270, R=76) straight INTO blade (X=118, R=18)
+        x_ring = (268.0 - 150.0 * phase) if is_active else 114.0
+        r_ring = (74.0 - 54.0 * phase) if is_active else 1.5
+        ca = math.cos(math.radians(spin_deg * 0.8 + iring * 45.0))
+        sa = math.sin(math.radians(spin_deg * 0.8 + iring * 45.0))
+        pts = []
+        for dy, dz in [(-r_ring, -r_ring), (r_ring, -r_ring), (r_ring, r_ring), (-r_ring, r_ring)]:
+            pts.append((x_ring, dy * ca - dz * sa, 52.0 + dy * sa + dz * ca))
+        p.add_quad(pts[0], pts[1], pts[2], pts[3], (0, 0), (0.45, 0), (0.45, 0.45), (0, 0.45), two_sided=True)
     return p
 
 
@@ -1221,15 +1265,22 @@ def _write_auxiliary_textures_and_shaders(progs_dir: Path, shader_path: Path) ->
     dgl.line([(68, 232), (170, 42)], fill=(210, 235, 248, 85), width=8)
     gls.save(progs_dir / "wd_glass.png", optimize=True)
 
-    # 2. Electric cyan magnetic vortex FX (additive)
-    y_i, x_i = np.mgrid[0:256, 0:256]
-    dist = np.sqrt((x_i - 127.5) ** 2 + (y_i - 127.5) ** 2) / 120.0
-    ring = np.exp(-((dist - 0.62) / 0.14) ** 2)
-    core = np.exp(-(dist / 0.34) ** 2)
-    glow = np.clip(ring * 0.95 + core * 0.80, 0.0, 1.0)
+    # 2. Kirby-style crisp translucent wind-stream & suction vortex streaks (additive, soft white-sky-cyan)
+    y_i, x_i = np.mgrid[0:256, 0:256].astype(np.float32)
+    u_n = x_i / 255.0
+    v_n = y_i / 255.0
+    # Crisp helical wind ribbons along U (funnel axis) & V (circumference)
+    ribs = np.exp(-((np.sin((v_n * 6.0 + u_n * 1.5) * math.pi)) ** 2) / 0.10)
+    taper = np.sin(np.clip(u_n, 0.0, 1.0) * math.pi) ** 0.75
+    streak = ribs * taper * (0.55 + 0.45 * np.cos(u_n * 6.0 * math.pi))
+    # Subtle soft wind-ring in top-left quadrant for ring quads
+    dist = np.sqrt((x_i - 58.0) ** 2 + (y_i - 58.0) ** 2) / 54.0
+    ring = np.exp(-((dist - 0.76) / 0.14) ** 2) * 0.85
+    mask_ring = ((x_i < 118) & (y_i < 118)).astype(np.float32)
+    glow = np.clip(streak * (1.0 - mask_ring * 0.4) + ring * mask_ring, 0.0, 1.0)
     fx = np.zeros((256, 256, 3), dtype=np.uint8)
-    fx[:, :, 0] = np.clip(glow * 120, 0, 255).astype(np.uint8)
-    fx[:, :, 1] = np.clip(glow * 225, 0, 255).astype(np.uint8)
+    fx[:, :, 0] = np.clip(glow * 215, 0, 255).astype(np.uint8)
+    fx[:, :, 1] = np.clip(glow * 240, 0, 255).astype(np.uint8)
     fx[:, :, 2] = np.clip(glow * 255, 0, 255).astype(np.uint8)
     Image.fromarray(fx).save(progs_dir / "wd_magnet_fx.png", optimize=True)
 
@@ -1246,7 +1297,7 @@ def _write_auxiliary_textures_and_shaders(progs_dir: Path, shader_path: Path) ->
     for x in range(46, 978, 64):
         dfl.polygon([(x, 46), (x + 32, 46), (x + 16, 76), (x - 16, 76)], fill=(20, 20, 22))
         dfl.polygon([(x, 465), (x + 32, 465), (x + 16, 435), (x - 16, 435)], fill=(20, 20, 22))
-    font_big = _load_font(168)
+    font_big = _load_font(206)
     txt = "WILL DOZER"
     bbox = dfl.textbbox((0, 0), txt, font=font_big)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
@@ -1293,7 +1344,7 @@ def _write_auxiliary_textures_and_shaders(progs_dir: Path, shader_path: Path) ->
         "progs/wd_glass\n{\n\tcull none\n\t{\n\t\tmap progs/wd_glass\n\t\tblendfunc blend\n\t\talphaGen const 0.25\n\t}\n}\n"
     )
     lines.append(
-        "progs/wd_magnet_fx\n{\n\tcull none\n\t{\n\t\tmap progs/wd_magnet_fx\n\t\tblendfunc add\n\t\trgbGen const ( 0.80 0.92 1.00 )\n\t}\n}\n"
+        "progs/wd_magnet_fx\n{\n\tcull none\n\t{\n\t\tmap progs/wd_magnet_fx\n\t\tblendfunc add\n\t\ttcMod scroll -1.8 0.2\n\t\trgbGen const ( 0.72 0.88 1.00 )\n\t}\n}\n"
     )
     shader_path.write_text("\n".join(lines), encoding="ascii")
 
@@ -1374,8 +1425,8 @@ def build_md3(out_assets_dir: Path = ASSETS_DIR) -> Path:
             wheel_deg = 0.0
             will_bob = 1.2 * math.sin(2 * math.pi * t)
             will_pitch = 1.5 * math.sin(2 * math.pi * t)
-            flag_phase, wind, droop = 2 * math.pi * t, 3.0, 0.0
-            fx_scale, fx_x, fx_spin = 0.45 + 0.10 * math.sin(2 * math.pi * t), 0.0, t * 180.0
+            flag_phase, wind, droop = 2 * math.pi * t, 4.5, 0.0
+            fx_scale, fx_x, fx_spin = 0.04, 0.0, t * 180.0
             frame_names.append(f"idle_{fi}")
         elif fi < 20:
             t = (fi - 8) / 12.0
@@ -1385,8 +1436,8 @@ def build_md3(out_assets_dir: Path = ASSETS_DIR) -> Path:
             wheel_deg = t * 360.0
             will_bob = 2.0 * math.sin(4 * math.pi * t)
             will_pitch = 2.5 * math.sin(2 * math.pi * t)
-            flag_phase, wind, droop = 2 * math.pi * t * 2.0, 6.0, 0.0
-            fx_scale, fx_x, fx_spin = 0.62 + 0.14 * math.sin(4 * math.pi * t), 0.0, t * 360.0
+            flag_phase, wind, droop = 2 * math.pi * t * 2.0, 8.5, 0.0
+            fx_scale, fx_x, fx_spin = 0.05, 0.0, t * 360.0
             frame_names.append(f"drive_{fi - 8}")
         elif fi < 30:
             t = (fi - 20) / 10.0
@@ -1396,8 +1447,8 @@ def build_md3(out_assets_dir: Path = ASSETS_DIR) -> Path:
             wheel_deg = t * 360.0
             will_bob = 1.6 * math.sin(6 * math.pi * t)
             will_pitch = -5.5
-            flag_phase, wind, droop = 2 * math.pi * t * 3.0, 7.6, 0.0
-            fx_scale, fx_x, fx_spin = 1.35 + 0.35 * math.sin(4 * math.pi * t), 3.0 + 2.5 * math.sin(4 * math.pi * t), t * 720.0
+            flag_phase, wind, droop = 2 * math.pi * t * 3.0, 10.5, 0.0
+            fx_scale, fx_x, fx_spin = 1.45 + 0.25 * math.sin(4 * math.pi * t), 3.0 + 2.5 * math.sin(4 * math.pi * t), t * 720.0
             frame_names.append(f"suck_{fi - 20}")
         elif fi < 36:
             t = (fi - 30) / 6.0
@@ -1408,8 +1459,8 @@ def build_md3(out_assets_dir: Path = ASSETS_DIR) -> Path:
             wheel_deg = t * 180.0
             will_bob = 2.4 * kick
             will_pitch = 7.5 * kick
-            flag_phase, wind, droop = 2 * math.pi * t * 2.0, 8.2, 0.0
-            fx_scale, fx_x, fx_spin = 1.7 - 0.7 * t, 15.0 * kick, t * 540.0
+            flag_phase, wind, droop = 2 * math.pi * t * 2.0, 11.2, 0.0
+            fx_scale, fx_x, fx_spin = 1.65 - 0.75 * t, 15.0 * kick, t * 540.0
             frame_names.append(f"launch_{fi - 30}")
         else:
             t = (fi - 36) / 4.0
@@ -1419,8 +1470,8 @@ def build_md3(out_assets_dir: Path = ASSETS_DIR) -> Path:
             wheel_deg = 0.0
             will_bob = -4.0
             will_pitch = 10.0
-            flag_phase, wind, droop = 0.4 * t, 1.2, 11.0
-            fx_scale, fx_x, fx_spin = 0.04, -8.0, 0.0
+            flag_phase, wind, droop = 0.4 * t, 1.5, 14.0
+            fx_scale, fx_x, fx_spin = 0.02, -8.0, 0.0
             frame_names.append(f"wreck_{fi - 36}")
 
         # 1. Three baked GLB surfaces

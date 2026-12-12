@@ -166,7 +166,12 @@ void(entity speaker, float pool, float force_now) WD_Say =
 
 	path = WD_ClipPath (idx);
 	sound7 (speaker, CHAN_VOICE, path, 1.0, 0.45, SNDSPD * (0.98 + random () * 0.04));
-	speaker.wd_voice_until = time + WD_ClipDur (idx) + 0.45 + random () * 0.9;
+	if (pool == 2)
+		speaker.wd_voice_until = time + WD_ClipDur (idx) + 6.5 + random () * 6.5;
+	else if (pool == 0)
+		speaker.wd_voice_until = time + WD_ClipDur (idx) + 3.5 + random () * 3.0;
+	else
+		speaker.wd_voice_until = time + WD_ClipDur (idx) + 2.0 + random () * 2.0;
 };
 
 // ---------------------------------------------------------------- Precache
@@ -180,6 +185,7 @@ void() WD_Precache =
 	wd_precached = TRUE;
 
 	precache_model ("progs/will_player.spr32");
+	precache_model ("progs/will_aura.md3");
 	precache_model ("progs/will_dozer.md3");
 	precache_model ("progs/spike.mdl");
 	precache_model ("progs/s_spike.mdl");
@@ -203,13 +209,17 @@ void() WD_Precache =
 	precache_sound ("will_dozer/sfx_mag_launch.wav");
 	precache_sound ("will_dozer/sfx_dozer_wreck.wav");
 	precache_sound ("will_dozer/sfx_will_transform.wav");
+	precache_sound ("will_dozer/sfx_dozer_jump.wav");
+	precache_sound ("will_dozer/sfx_wall_smash.wav");
 	precache_sound ("items/itembk2.wav");
 
 	wd_fx_vortex = particleeffectnum ("wd_magnet_vortex");
+	wd_fx_kirby_wind = particleeffectnum ("wd_kirby_wind");
 	wd_fx_suck = particleeffectnum ("wd_magnet_suck");
 	wd_fx_launch = particleeffectnum ("wd_magnet_launch");
 	wd_fx_exhaust = particleeffectnum ("wd_dozer_exhaust");
 	wd_fx_sparkle = particleeffectnum ("wd_will_sparkle");
+	wd_fx_wall_smash = particleeffectnum ("wd_wall_smash");
 };
 
 // ---------------------------------------------------------------- State Helpers
@@ -265,6 +275,7 @@ void(entity p) WD_ClearCamera =
 	if (p.ishuman == 1 && (p.classname == "player" || p.clientcamera != p))
 	{
 		p.clientcamera = p;
+		p.view_ofs = '0 0 22';
 		msg_entity = p;
 		WriteByte (MSG_ONE, 5);	// svc_setview
 		WriteEntity (MSG_ONE, p);
@@ -277,12 +288,14 @@ void(entity p) WD_EnsureCamera =
 
 	if (p.ishuman != 1)
 		return;
+	p.view_ofs = '0 0 1';
 	if (p.wd_cam == world || bm_wasfreed (p.wd_cam))
 	{
 		cam = spawn ();
 		cam.classname = "wd_cam";
 		cam.movetype = MOVETYPE_NONE;
 		cam.solid = SOLID_NOT;
+		cam.view_ofs = '0 0 0';
 		cam.alpha = 0.01;
 		cam.scale = 0.01;
 		setmodel (cam, "progs/spike.mdl");
@@ -299,7 +312,7 @@ void(entity p) WD_EnsureCamera =
 	}
 };
 
-// ---------------------------------------------------------------- 16-Dir HD Will Sprite Customize
+// ---------------------------------------------------------------- 16-Dir x 3-Pitch HD Will Sprite Customize
 
 float(entity viewer) WD_Dir16 =
 {
@@ -322,14 +335,53 @@ float(entity viewer) WD_Dir16 =
 	return d;
 };
 
+float(entity viewer) WD_PitchRingBase =
+{
+	local vector eye, v;
+	local float hd, dz;
+
+	if (viewer.clientcamera != world && viewer.clientcamera != viewer && !bm_wasfreed (viewer.clientcamera))
+		eye = viewer.clientcamera.origin;
+	else
+		eye = viewer.origin;
+	v = eye - (self.origin + '0 0 46');
+	dz = v_z;
+	v_z = 0;
+	hd = vlen (v);
+	if (hd < 8)
+		return (dz >= 0) ? 112 : 224;
+	// ~18 deg threshold for Above ring (112), ~-12 deg threshold for Below ring (224)
+	if (dz > hd * 0.30)
+		return 112;
+	if (dz < -hd * 0.21)
+		return 224;
+	return 0;
+};
+
 float() WD_WillSpriteCustomize =
 {
-	local float d, spd, rf;
+	local float d, ring_base, spd, rf;
+
+	// Standing pickup power-up: bright golden animated spin/surge frames (336..351)
+	if (self.classname == "misc_will_powerup")
+	{
+		rf = floor (time * 10);
+		rf = rf - 16 * floor (rf / 16);
+		self.frame = 336 + rf;
+		return TRUE;
+	}
 
 	if (self.owner != world && !bm_wasfreed (self.owner) && self.owner.classname == "player")
 	{
 		if (self.owner.health <= 0 || self.owner.deadflag)
 			return FALSE;
+		if (time < self.owner.wd_trans_t)
+		{
+			rf = floor (time * 20);
+			rf = rf - 16 * floor (rf / 16);
+			self.frame = 336 + rf;
+			return TRUE;
+		}
 		spd = vlen (self.owner.velocity - '0 0 1' * self.owner.velocity_z);
 	}
 	else
@@ -338,15 +390,16 @@ float() WD_WillSpriteCustomize =
 	}
 
 	d = WD_Dir16 (other);
-	if (spd > 32)
+	ring_base = WD_PitchRingBase (other);
+	if (spd > 28)
 	{
-		rf = floor (time * 12);
+		rf = floor (time * 13);
 		rf = rf - 6 * floor (rf / 6);
-		self.frame = 16 + d * 6 + rf;
+		self.frame = ring_base + 16 + d * 6 + rf;
 	}
 	else
 	{
-		self.frame = d;
+		self.frame = ring_base + d;
 	}
 	return TRUE;
 };
@@ -405,12 +458,17 @@ void(entity v, float allow_solid) WD_RestoreVehicleClips =
 
 void() WD_MagBulletTouch =
 {
-	if (other == self.owner || (self.owner != world && other == self.owner.wd_dozer))
+	local entity atk;
+
+	if (other == self.owner)
 		return;
+	if (time < self.wd_launch_safe_t && (other == self.wd_launch_dozer || other == self.wd_launch_atk))
+		return;
+	atk = (self.wd_launch_atk != world && !bm_wasfreed (self.wd_launch_atk)) ? self.wd_launch_atk : self.owner;
 	if (other.takedamage)
 	{
 		wd_inflicting = 4;
-		T_Damage (other, self, self.owner, 24);
+		T_Damage (other, self, atk, 28);
 		wd_inflicting = 0;
 	}
 	te_gunshot (self.origin);
@@ -419,20 +477,25 @@ void() WD_MagBulletTouch =
 
 void() WD_GenericProjTouch =
 {
-	if (other == self.owner || (self.owner != world && other == self.owner.wd_dozer))
+	local entity atk;
+
+	if (other == self.owner)
+		return;
+	if (time < self.wd_launch_safe_t && (other == self.wd_launch_dozer || other == self.wd_launch_atk))
 		return;
 	if (pointcontents (self.origin) == CONTENT_SKY)
 	{
 		remove (self);
 		return;
 	}
+	atk = (self.wd_launch_atk != world && !bm_wasfreed (self.wd_launch_atk)) ? self.wd_launch_atk : self.owner;
 	wd_inflicting = 1;
-	T_RadiusDamage (self, self.owner, 110, self.owner);
+	T_RadiusDamage (self, atk, 125, self.wd_launch_dozer);
 	wd_inflicting = 0;
 	if (other.takedamage)
 	{
 		wd_inflicting = 1;
-		T_Damage (other, self, self.owner, 80);
+		T_Damage (other, self, atk, 85);
 		wd_inflicting = 0;
 	}
 	WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
@@ -443,12 +506,47 @@ void() WD_GenericProjTouch =
 	remove (self);
 };
 
+void() WD_ItemProjTouch =
+{
+	local entity atk;
+
+	if (other == self.owner)
+		return;
+	if (time < self.wd_launch_safe_t && (other == self.wd_launch_dozer || other == self.wd_launch_atk))
+		return;
+	if (pointcontents (self.origin) == CONTENT_SKY)
+	{
+		remove (self);
+		return;
+	}
+	atk = (self.wd_launch_atk != world && !bm_wasfreed (self.wd_launch_atk)) ? self.wd_launch_atk : self.owner;
+	wd_inflicting = 1;
+	T_RadiusDamage (self, atk, 145, self.wd_launch_dozer);
+	wd_inflicting = 0;
+	if (other.takedamage)
+	{
+		wd_inflicting = 1;
+		T_Damage (other, self, atk, 95);
+		wd_inflicting = 0;
+	}
+	WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
+	WriteByte (MSG_BROADCAST, TE_EXPLOSION);
+	WriteCoord (MSG_BROADCAST, self.origin_x);
+	WriteCoord (MSG_BROADCAST, self.origin_y);
+	WriteCoord (MSG_BROADCAST, self.origin_z);
+	sound7 (self, CHAN_AUTO, "weapons/r_exp3.wav", 0.9, ATTN_NORM, 108);
+	remove (self);
+};
+
 void(entity v, entity atk, vector org) WD_DetonateLaunchedVehicle =
 {
 	local entity inf;
 
 	inf = spawn ();
 	inf.classname = "wd_veh_blast";
+	inf.wd_launch_dozer = v.wd_launch_dozer;
+	inf.wd_launch_atk = atk;
+	inf.wd_launch_safe_t = time + 0.35;
 	setorigin (inf, org);
 	wd_inflicting = 2;
 	T_RadiusDamage (inf, atk, 230, world);
@@ -497,8 +595,16 @@ void(entity v, entity atk, vector org) WD_DetonateLaunchedVehicle =
 			v.solid = v.wd_saved_solid;
 			v.takedamage = v.wd_saved_takedmg;
 			v.touch = v.wd_saved_touch;
-			v.think = v.wd_saved_think;
-			v.nextthink = time + 0.1;
+			if (v.wd_saved_think && v.wd_saved_think != SUB_Null)
+			{
+				v.think = v.wd_saved_think;
+				v.nextthink = time + 0.1;
+			}
+			else
+			{
+				v.think = SUB_Null;
+				v.nextthink = 0;
+			}
 			v.velocity = '0 0 180';
 		}
 	}
@@ -508,7 +614,9 @@ void() WD_ThrownVehTouch =
 {
 	local entity atk;
 
-	if (self.wd_yeeted_by != world && (other == self.wd_yeeted_by || other == self.wd_yeeted_by.wd_dozer))
+	if (other == self.owner)
+		return;
+	if (time < self.wd_launch_safe_t && (other == self.wd_launch_dozer || other == self.wd_yeeted_by))
 		return;
 	atk = self.wd_yeeted_by;
 	if (atk == world || bm_wasfreed (atk))
@@ -520,7 +628,7 @@ void() WD_ThrownVehThink =
 {
 	local entity atk;
 
-	if (time >= self.wd_yeet_t || self.flags & FL_ONGROUND)
+	if (time >= self.wd_yeet_t || (time >= self.wd_yeet_born + 0.18 && (self.flags & FL_ONGROUND)))
 	{
 		atk = self.wd_yeeted_by;
 		if (atk == world || bm_wasfreed (atk))
@@ -537,22 +645,30 @@ void() WD_ThrownVehThink =
 
 void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 {
-	local entity e, nxt, atk, cur, b;
-	local vector vcent, aim, dir, spread;
-	local float i, n_bul;
+	local entity e, nxt, atk, cur, b, jb;
+	local vector vcent, aim, dir, spread, launch_org, spawn_p, jit;
+	local float i, n_bul, fwd_spd, p_spd;
 
 	atk = dozer.wd_driver;
 	if (atk == world || bm_wasfreed (atk))
 		atk = dozer;
 	vcent = dozer.wd_vortex_pos;
 	if (vlen (vcent) < 1)
-		vcent = dozer.origin + '0 0 48';
+		vcent = dozer.origin + '0 0 60';
 	aim = dozer.wd_aim_dir;
 	if (vlen (aim) < 0.1)
 	{
 		makevectors ('0 1 0' * dozer.angles_y);
 		aim = v_forward;
 	}
+	aim = normalize (aim);
+	fwd_spd = max (0, dozer.wd_fwd_spd);
+
+	// Launch safely clear ahead of Dozer chassis & one tick of forward drive (never self-collide!)
+	launch_org = dozer.origin + '0 0 62' + aim * (138 + fwd_spd * 0.18);
+	tracebox (dozer.origin + '0 0 62', '-10 -10 -10', '10 10 10', launch_org, TRUE, dozer);
+	if (trace_fraction < 1.0)
+		launch_org = trace_endpos - aim * 14;
 
 	e = dozer.wd_orb_head;
 	dozer.wd_orb_head = world;
@@ -570,6 +686,11 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 			else if (e.wd_orb_kind != WD_ORB_BULLET)
 				e.scale = 1;
 
+			jit_x = (random () - 0.5) * 26;
+			jit_y = (random () - 0.5) * 26;
+			jit_z = (random () - 0.5) * 20;
+			spawn_p = launch_org + jit;
+
 			if (e.wd_orb_kind == WD_ORB_BULLET)
 			{
 				if (drop_only)
@@ -578,18 +699,70 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 				}
 				else
 				{
-					spread_x = (random () - 0.5) * 0.16;
-					spread_y = (random () - 0.5) * 0.16;
+					spread_x = (random () - 0.5) * 0.14;
+					spread_y = (random () - 0.5) * 0.14;
 					spread_z = (random () - 0.5) * 0.12;
 					dir = normalize (aim + spread);
-					e.owner = atk;
+					e.owner = dozer;
+					e.wd_launch_atk = atk;
+					e.wd_launch_dozer = dozer;
+					e.wd_launch_safe_t = time + 0.45;
+					setorigin (e, spawn_p);
 					e.movetype = MOVETYPE_FLYMISSILE;
 					e.solid = SOLID_BBOX;
-					e.velocity = dir * 2100;
+					e.velocity = dir * (2100 + fwd_spd);
 					e.angles = vectoangles (e.velocity);
 					e.touch = WD_MagBulletTouch;
 					e.think = SUB_Remove;
 					e.nextthink = time + 2.5;
+				}
+			}
+			else if (e.wd_orb_kind == WD_ORB_ITEM)
+			{
+				if (drop_only)
+				{
+					remove (e);
+				}
+				else if (e.wd_item_cn == "item_powerup_johnbomb")
+				{
+					spread_x = (random () - 0.5) * 0.10;
+					spread_y = (random () - 0.5) * 0.10;
+					spread_z = (random () - 0.5) * 0.08;
+					dir = normalize (aim + spread);
+					JBM_SpawnBomb (atk, spawn_p, dir * (1260 + fwd_spd) + '0 0 130', 1.8);
+					jb = find (world, classname, "jbm_bomb");
+					while (jb != world)
+					{
+						if (jb.owner == atk && jb.jbm_t0 == time)
+						{
+							jb.owner = dozer;
+							jb.wd_launch_atk = atk;
+							jb.wd_launch_dozer = dozer;
+							jb.wd_launch_safe_t = time + 0.45;
+							break;
+						}
+						jb = find (jb, classname, "jbm_bomb");
+					}
+					remove (e);
+				}
+				else
+				{
+					spread_x = (random () - 0.5) * 0.14;
+					spread_y = (random () - 0.5) * 0.14;
+					spread_z = (random () - 0.5) * 0.10;
+					dir = normalize (aim + spread);
+					e.owner = dozer;
+					e.wd_launch_atk = atk;
+					e.wd_launch_dozer = dozer;
+					e.wd_launch_safe_t = time + 0.45;
+					setorigin (e, spawn_p);
+					e.movetype = MOVETYPE_BOUNCE;
+					e.solid = SOLID_BBOX;
+					e.velocity = dir * (1460 + fwd_spd) + '0 0 110';
+					e.avelocity = '180 280 120';
+					e.touch = WD_ItemProjTouch;
+					e.think = SUB_Remove;
+					e.nextthink = time + 4.0;
 				}
 			}
 			else if (e.wd_orb_kind == WD_ORB_PROJ)
@@ -599,8 +772,16 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 					e.movetype = e.wd_saved_move;
 					e.solid = e.wd_saved_solid;
 					e.touch = e.wd_saved_touch;
-					e.think = e.wd_saved_think;
-					e.nextthink = time + 0.1;
+					if (e.wd_saved_think && e.wd_saved_think != SUB_Null)
+					{
+						e.think = e.wd_saved_think;
+						e.nextthink = time + 0.1;
+					}
+					else
+					{
+						e.think = SUB_Null;
+						e.nextthink = 0;
+					}
 				}
 				else
 				{
@@ -608,18 +789,37 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 					spread_y = (random () - 0.5) * 0.14;
 					spread_z = (random () - 0.5) * 0.10;
 					dir = normalize (aim + spread);
-					e.owner = atk;
+					e.owner = dozer;
 					e.milky_owner = atk;
-					e.movetype = MOVETYPE_FLYMISSILE;
-					e.solid = SOLID_BBOX;
-					e.velocity = dir * 1500;
-					e.angles = vectoangles (e.velocity);
-					if (e.wd_saved_touch != SUB_Null)
+					e.wd_launch_atk = atk;
+					e.wd_launch_dozer = dozer;
+					e.wd_launch_safe_t = time + 0.45;
+					setorigin (e, spawn_p);
+					p_spd = 1520 + fwd_spd;
+					if (e.classname == "jbm_bomb")
+					{
+						e.movetype = MOVETYPE_BOUNCE;
+						e.solid = SOLID_BBOX;
+						e.velocity = dir * (1260 + fwd_spd) + '0 0 140';
+						e.attack_finished = time + 1.8;
+						e.jbm_rise_t = time + 1.3;
 						e.touch = e.wd_saved_touch;
+						e.think = e.wd_saved_think;
+						e.nextthink = time + 0.05;
+					}
 					else
-						e.touch = WD_GenericProjTouch;
-					e.think = SUB_Remove;
-					e.nextthink = time + 4.0;
+					{
+						e.movetype = MOVETYPE_FLYMISSILE;
+						e.solid = SOLID_BBOX;
+						e.velocity = dir * p_spd;
+						e.angles = vectoangles (e.velocity);
+						if (e.wd_saved_touch != SUB_Null)
+							e.touch = e.wd_saved_touch;
+						else
+							e.touch = WD_GenericProjTouch;
+						e.think = SUB_Remove;
+						e.nextthink = time + 4.0;
+					}
 				}
 			}
 			else if (e.wd_orb_kind == WD_ORB_VEH)
@@ -630,8 +830,16 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 					e.solid = e.wd_saved_solid;
 					e.takedamage = e.wd_saved_takedmg;
 					e.touch = e.wd_saved_touch;
-					e.think = e.wd_saved_think;
-					e.nextthink = time + 0.1;
+					if (e.wd_saved_think && e.wd_saved_think != SUB_Null)
+					{
+						e.think = e.wd_saved_think;
+						e.nextthink = time + 0.1;
+					}
+					else
+					{
+						e.think = SUB_Null;
+						e.nextthink = 0;
+					}
 					e.velocity = '0 0 80';
 					if (e.veh_kind > 0)
 						WD_RestoreVehicleClips (e, TRUE);
@@ -642,12 +850,19 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 					spread_y = (random () - 0.5) * 0.12;
 					spread_z = (random () - 0.5) * 0.08;
 					dir = normalize (aim + spread);
+					e.owner = dozer;
+					e.wd_launch_atk = atk;
+					e.wd_launch_dozer = dozer;
+					e.wd_launch_safe_t = time + 0.45;
 					e.wd_yeeted_by = atk;
+					e.wd_yeet_born = time;
 					e.wd_yeet_t = time + 2.8;
-					e.movetype = MOVETYPE_FLYMISSILE;
+					e.flags = e.flags - (e.flags & FL_ONGROUND);
+					setorigin (e, spawn_p);
+					e.movetype = MOVETYPE_BOUNCE;
 					e.solid = SOLID_BBOX;
 					e.takedamage = DAMAGE_NO;
-					e.velocity = dir * 1240 + '0 0 110';
+					e.velocity = dir * (1260 + fwd_spd * 0.85) + '0 0 130';
 					e.touch = WD_ThrownVehTouch;
 					e.think = WD_ThrownVehThink;
 					e.nextthink = time + 0.05;
@@ -658,25 +873,29 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 				e.wd_st_flags = e.wd_st_flags - (e.wd_st_flags & 1);
 				e.movetype = e.wd_saved_move;
 				if (e.movetype == MOVETYPE_NONE)
-					e.movetype = MOVETYPE_WALK;
+					e.movetype = (e.classname == "player") ? MOVETYPE_WALK : MOVETYPE_STEP;
 				e.solid = e.wd_saved_solid;
 				if (e.solid == SOLID_NOT)
 					e.solid = SOLID_SLIDEBOX;
 				e.takedamage = e.wd_saved_takedmg;
 				e.flags = e.flags - (e.flags & FL_ONGROUND);
+				setorigin (e, spawn_p);
 				if (drop_only)
 				{
 					e.velocity = '0 0 140';
 				}
 				else
 				{
-					spread_x = (random () - 0.5) * 0.15;
-					spread_y = (random () - 0.5) * 0.15;
+					spread_x = (random () - 0.5) * 0.14;
+					spread_y = (random () - 0.5) * 0.14;
 					spread_z = (random () - 0.5) * 0.08;
 					dir = normalize (aim + spread);
-					e.velocity = dir * 1360 + '0 0 230';
+					if (e.classname != "player" && !(e.flags & FL_MONSTER))
+						e.movetype = MOVETYPE_TOSS;
+					e.velocity = dir * (1320 + fwd_spd * 0.75) + '0 0 210';
 					e.wd_yeeted_by = atk;
-					e.wd_yeet_t = time + 2.4;
+					e.wd_yeet_born = time;
+					e.wd_yeet_t = time + 2.6;
 					// Link into yeet impact tracker
 					cur = wd_yeet_head;
 					while (cur != world && cur != e)
@@ -705,14 +924,17 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 			dir = normalize (aim + spread);
 			b = spawn ();
 			b.classname = "wd_mag_bullet";
-			b.owner = atk;
+			b.owner = dozer;
+			b.wd_launch_atk = atk;
+			b.wd_launch_dozer = dozer;
+			b.wd_launch_safe_t = time + 0.45;
 			b.movetype = MOVETYPE_FLYMISSILE;
 			b.solid = SOLID_BBOX;
 			b.scale = 1.8;
 			setmodel (b, "progs/s_spike.mdl");
 			setsize (b, '0 0 0', '0 0 0');
-			setorigin (b, vcent + dir * (28 + random () * 36) + '0 0 1' * ((random () - 0.5) * 32));
-			b.velocity = dir * (1950 + random () * 400);
+			setorigin (b, launch_org + dir * (16 + random () * 32) + '0 0 1' * ((random () - 0.5) * 24));
+			b.velocity = dir * (1950 + fwd_spd + random () * 400);
 			b.angles = vectoangles (b.velocity);
 			b.touch = WD_MagBulletTouch;
 			b.think = SUB_Remove;
@@ -760,7 +982,16 @@ void(entity dozer, entity target, float kind) WD_CaptureIntoOrbit =
 	if (kind == WD_ORB_PROJ)
 	{
 		target.touch = SUB_Null;
-		target.nextthink = time + 30;
+		if (!target.think)
+			target.think = SUB_Null;
+		target.nextthink = (target.think != SUB_Null) ? (time + 30) : 0;
+	}
+	else if (kind == WD_ORB_ITEM)
+	{
+		target.touch = SUB_Null;
+		if (!target.think)
+			target.think = SUB_Null;
+		target.nextthink = (target.think != SUB_Null) ? (time + 30) : 0;
 	}
 	else if (kind == WD_ORB_VEH)
 	{
@@ -772,10 +1003,17 @@ void(entity dozer, entity target, float kind) WD_CaptureIntoOrbit =
 		}
 		if (target.classname == "misc_mm_tank" && target.mmt_driver != world && !bm_wasfreed (target.mmt_driver))
 			MMT_Leave (target, target.mmt_driver, FALSE);
+		if (target.fv_pilot != world && !bm_wasfreed (target.fv_pilot))
+		{
+			target.fv_pilot.velocity = '0 0 260';
+			target.fv_pilot = world;
+		}
 		if (target.veh_kind > 0)
 			WD_RestoreVehicleClips (target, FALSE);
 		target.touch = SUB_Null;
-		target.nextthink = time + 30;
+		if (!target.think)
+			target.think = SUB_Null;
+		target.nextthink = (target.think != SUB_Null) ? (time + 30) : 0;
 		target.takedamage = DAMAGE_NO;
 		if (target.scale <= 0 || target.scale == 1)
 			target.scale = 0.72;
@@ -834,36 +1072,96 @@ float(entity dozer, entity attacker, entity inflictor, float damage) WD_CheckMag
 
 float(entity e) WD_ClassifyTarget =
 {
-	local string cn;
+	local string cn, p4, p5, p7;
 
 	cn = e.classname;
-	if (cn == "missile" || cn == "grenade" || cn == "spike" || cn == "laser" || cn == "wizspike" || cn == "knightspike"
-		|| cn == "dookie_shot" || cn == "robdob" || cn == "wc_shot" || cn == "kyle_proj" || cn == "megaman"
-		|| cn == "milky" || cn == "greenjar_proj" || cn == "greenguy_mini" || cn == "pickle" || cn == "bigbanana" || cn == "fv_projectile")
+	if (cn == "" || cn == string_null || cn == "worldspawn" || cn == "misc_will_powerup" || cn == "will_vis"
+		|| cn == "will_aura" || cn == "wd_cam" || cn == "wd_orb_item" || cn == "wd_orb_bullet_vis")
+		return WD_ORB_NONE;
+
+	if (cn == "missile" || cn == "grenade" || cn == "spike" || cn == "laser" || cn == "hiplaser" || cn == "playershot"
+		|| cn == "wizspike" || cn == "knightspike" || cn == "knight2spike" || cn == "gruntspike" || cn == "afritspike"
+		|| cn == "furyspike" || cn == "jimrocket" || cn == "carniv_projectile" || cn == "slimeball" || cn == "ShalrathMissile"
+		|| cn == "Reiver_fireball" || cn == "ghost_follower" || cn == "shamblerbeam" || cn == "MiniGrenade"
+		|| cn == "hknight2_homing" || cn == "yakman_projectile" || cn == "skull" || cn == "skull_fly"
+		|| cn == "mm_tank_bar" || cn == "proximity_grenade" || cn == "netsend_disk"
+		|| cn == "dookie_shot" || cn == "dookie_glob" || cn == "robdob" || cn == "wc_shot" || cn == "kyle_proj"
+		|| cn == "megaman" || cn == "milky" || cn == "greenjar_proj" || cn == "greenguy_mini" || cn == "pickle"
+		|| cn == "bigbanana" || cn == "minibanana" || cn == "fv_projectile" || cn == "jb_bottle_proj"
+		|| cn == "jb_aerosol_bomb" || cn == "jb_whip_proj" || cn == "jb_spray_glob" || cn == "cyrax_net_proj"
+		|| cn == "jbm_bomb" || cn == "jbm_can" || cn == "jbm_headgren")
 		return WD_ORB_PROJ;
 
 	if (e.veh_kind > 0 && e.veh_state != VEH_STATE_WRECK)
 		return WD_ORB_VEH;
 	if (cn == "misc_mm_tank" && e.mmt_state != MMT_STATE_WRECK)
 		return WD_ORB_VEH;
-	if (cn == "misc_vehicle_rocketrider" || cn == "misc_vehicle_johnbird")
+	if (cn == "misc_vehicle_rocketrider" || cn == "misc_vehicle_johnbird" || (e.fv_kind > 0 && e.health > 0))
 		return WD_ORB_VEH;
-	if (cn == "lan_prop" || cn == "bako_boulder" || cn == "bako_boulder_piece")
+	if (cn == "misc_traffic_car" || cn == "spruce_schoolbus" || e.bike_kind > 0)
+		return WD_ORB_VEH;
+	if (cn == "lan_prop" || cn == "lol_prop" || cn == "wd_prop" || cn == "jb_prop"
+		|| cn == "bako_boulder" || cn == "bako_boulder_piece" || cn == "bako_wall_chunk"
+		|| cn == "misc_explobox" || cn == "misc_explobox2")
 		return WD_ORB_VEH;
 
 	if (cn == "player" && !e.bm_obs && e.health > 0 && !e.deadflag)
 		return WD_ORB_ACTOR;
 	if ((e.flags & FL_MONSTER) && e.health > 0 && !e.deadflag)
 		return WD_ORB_ACTOR;
+	p4 = substring (cn, 0, 4);
+	if (p4 == "npc_" && e.health > 0 && !e.npc_dead && e.solid != SOLID_NOT)
+		return WD_ORB_ACTOR;
+	if (e.solid == SOLID_SLIDEBOX && e.takedamage && e.health > 0 && e.movetype != MOVETYPE_NONE)
+		return WD_ORB_ACTOR;
+
+	p5 = substring (cn, 0, 5);
+	p7 = substring (cn, 0, 7);
+	if ((e.flags & FL_ITEM) || p5 == "item_" || p7 == "weapon_")
+	{
+		if (e.solid != SOLID_NOT && !(e.effects & EF_NODRAW) && e.model != "" && e.model != string_null)
+			return WD_ORB_ITEM;
+	}
 
 	return WD_ORB_NONE;
+};
+
+void(entity dozer, entity item) WD_CapturePickupClone =
+{
+	local entity cl;
+
+	if (!item || bm_wasfreed (item) || item.solid == SOLID_NOT)
+		return;
+
+	cl = spawn ();
+	cl.classname = "wd_orb_item";
+	cl.wd_item_cn = item.classname;
+	cl.skin = item.skin;
+	cl.scale = (item.scale > 0) ? item.scale : 1.0;
+	if (item.model != "" && item.model != string_null)
+		setmodel (cl, item.model);
+	else
+		setmodel (cl, "progs/s_spike.mdl");
+	setsize (cl, '0 0 0', '0 0 0');
+	setorigin (cl, item.origin + '0 0 12');
+
+	// Hide original map pickup on normal respawn timer instead of deleting permanently!
+	item.solid = SOLID_NOT;
+	item.effects = item.effects | EF_NODRAW;
+	if (item.classname == "item_powerup_johnbomb")
+		item.think = JBM_ItemRespawn;
+	else
+		item.think = SUB_regen;
+	item.nextthink = time + 20.0;
+
+	WD_CaptureIntoOrbit (dozer, cl, WD_ORB_ITEM);
 };
 
 void(entity dozer, float dt) WD_MagnetTick =
 {
 	local entity e, cand, nxt, drv, cur;
-	local vector vcent, to_t, dir_f, opos;
-	local float k, dist, dot_f, ang, rad;
+	local vector vcent, to_t, dir_f, fwd_flat, rgt_flat, opos, wind_p, wind_v;
+	local float k, dist, dot_f, ang, rad, wi, orb_expand;
 
 	drv = dozer.wd_driver;
 	dir_f = dozer.wd_aim_dir;
@@ -872,20 +1170,49 @@ void(entity dozer, float dt) WD_MagnetTick =
 		makevectors ('0 1 0' * dozer.angles_y);
 		dir_f = v_forward;
 	}
-	vcent = dozer.origin + dir_f * 165 + '0 0 54';
+	// Always keep floating katamari ball DIRECTLY IN FRONT of the Will Dozer blade (never above roof!)
+	fwd_flat = dir_f;
+	fwd_flat_z = 0;
+	if (vlen (fwd_flat) < 0.1)
+	{
+		makevectors ('0 1 0' * dozer.angles_y);
+		fwd_flat = v_forward;
+		fwd_flat_z = 0;
+	}
+	fwd_flat = normalize (fwd_flat);
+	rgt_flat_x = 0 - fwd_flat_y;
+	rgt_flat_y = fwd_flat_x;
+	rgt_flat_z = 0;
+
+	orb_expand = min (44, dozer.wd_orb_count * 1.4);
+	vcent = dozer.origin + fwd_flat * (152 + orb_expand) + '0 0 66';
 	dozer.wd_vortex_pos = vcent;
 
-	// Visual vortex particles
-	if (wd_fx_vortex >= 0 && time >= dozer.wd_fx_t)
+	// Kirby airflow suction cone: visible wind streamlines flowing straight INTO the blade!
+	if (time >= dozer.wd_fx_t)
 	{
-		dozer.wd_fx_t = time + 0.06;
-		pointparticles (wd_fx_vortex, vcent, dir_f * -180, 1);
+		dozer.wd_fx_t = time + 0.05;
+		if (wd_fx_vortex >= 0)
+			pointparticles (wd_fx_vortex, dozer.origin + fwd_flat * 116 + '0 0 42', fwd_flat * -260, 1);
+		if (wd_fx_kirby_wind >= 0)
+		{
+			wi = 0;
+			while (wi < 6)
+			{
+				wind_p = dozer.origin + fwd_flat * (210 + random () * 240)
+					+ rgt_flat * ((random () - 0.5) * 200)
+					+ '0 0 1' * (48 + random () * 96);
+				wind_v = normalize ((dozer.origin + fwd_flat * 116 + '0 0 58') - wind_p) * (560 + random () * 240);
+				pointparticles (wd_fx_kirby_wind, wind_p, wind_v, 1);
+				wi = wi + 1;
+			}
+		}
 	}
 
 	// Magnet loop sound
 	if (time >= dozer.wd_mag_snd_t)
 	{
-		sound7 (dozer, CHAN_ITEM, "will_dozer/sfx_mag_loop.wav", 0.85, 0.35, 100);
+		sound7 (dozer, CHAN_ITEM, "will_dozer/sfx_mag_loop.wav", 0.90, 0.35, 100);
 		dozer.wd_mag_snd_t = time + 0.78;
 	}
 
@@ -915,12 +1242,12 @@ void(entity dozer, float dt) WD_MagnetTick =
 					}
 					to_t = e.origin - dozer.origin;
 					dist = vlen (to_t);
-					if (dist < 260)
+					if (dist < 280)
 						dot_f = 1.0;
 					else
-						dot_f = normalize (to_t) * dir_f;
+						dot_f = normalize (to_t) * fwd_flat;
 
-					if (dot_f >= 0.20)
+					if (dot_f >= 0.10)
 					{
 						e.wd_orb_next = cand;
 						e.wd_orb_kind = k;
@@ -942,9 +1269,12 @@ void(entity dozer, float dt) WD_MagnetTick =
 			if (!bm_wasfreed (cur))
 			{
 				dist = vlen (vcent - cur.origin);
-				if (dist < 220 || k == WD_ORB_PROJ)
+				if (dist < 235 || k == WD_ORB_PROJ)
 				{
-					WD_CaptureIntoOrbit (dozer, cur, k);
+					if (k == WD_ORB_ITEM)
+						WD_CapturePickupClone (dozer, cur);
+					else
+						WD_CaptureIntoOrbit (dozer, cur, k);
 					if (k == WD_ORB_ACTOR || k == WD_ORB_VEH)
 						WD_Say (dozer, 1, FALSE);
 				}
@@ -955,16 +1285,21 @@ void(entity dozer, float dt) WD_MagnetTick =
 					if (k == WD_ORB_ACTOR)
 					{
 						cur.flags = cur.flags - (cur.flags & FL_ONGROUND);
-						cur.velocity = cur.velocity * 0.6 + to_t * 560 + '0 0 110';
-						if (wd_fx_suck >= 0 && random () < 0.35)
-							pointparticles (wd_fx_suck, cur.origin + '0 0 24', to_t * 240, 1);
+						cur.velocity = cur.velocity * 0.55 + to_t * 620 + '0 0 110';
+						if (wd_fx_suck >= 0 && random () < 0.45)
+							pointparticles (wd_fx_suck, cur.origin + '0 0 24', to_t * 280, 1);
+					}
+					else if (k == WD_ORB_ITEM)
+					{
+						setorigin (cur, cur.origin + to_t * min (dist, 560 * dt));
+						if (wd_fx_suck >= 0 && random () < 0.45)
+							pointparticles (wd_fx_suck, cur.origin + '0 0 16', to_t * 280, 1);
 					}
 					else if (k == WD_ORB_VEH)
 					{
-						// Pull heavy vehicles quickly toward the blade
-						setorigin (cur, cur.origin + to_t * min (dist, 420 * dt) + '0 0 12' * dt);
-						if (wd_fx_suck >= 0 && random () < 0.35)
-							pointparticles (wd_fx_suck, cur.origin + '0 0 32', to_t * 240, 1);
+						setorigin (cur, cur.origin + to_t * min (dist, 460 * dt) + '0 0 12' * dt);
+						if (wd_fx_suck >= 0 && random () < 0.45)
+							pointparticles (wd_fx_suck, cur.origin + '0 0 32', to_t * 280, 1);
 					}
 				}
 			}
@@ -972,7 +1307,7 @@ void(entity dozer, float dt) WD_MagnetTick =
 		}
 	}
 
-	// Spin all captured entities in front of the blade
+	// Spin all captured entities in one glowing Katamari ball IN FRONT of the blade!
 	cur = dozer.wd_orb_head;
 	while (cur != world)
 	{
@@ -983,14 +1318,13 @@ void(entity dozer, float dt) WD_MagnetTick =
 		}
 		else
 		{
-			cur.wd_orb_ang = WD_NormYaw (cur.wd_orb_ang + dt * (220 + cur.wd_orb_idx * 18));
+			cur.wd_orb_ang = WD_NormYaw (cur.wd_orb_ang + dt * (240 + cur.wd_orb_idx * 16));
 			ang = cur.wd_orb_ang;
-			rad = cur.wd_orb_rad;
-			makevectors (vectoangles (dir_f));
-			opos = vcent + v_right * (WD_Cos (ang) * rad) + v_up * (WD_Sin (ang) * (rad * 0.55) + cur.wd_orb_z * 0.35);
+			rad = min (52, cur.wd_orb_rad * 0.62);
+			opos = vcent + rgt_flat * (WD_Cos (ang) * rad) + fwd_flat * (WD_Sin (ang) * (rad * 0.45)) + '0 0 1' * (WD_Sin (ang * 1.3) * 24 + cur.wd_orb_z * 0.25);
 			setorigin (cur, opos);
-			cur.angles_y = WD_NormYaw (cur.angles_y + dt * 340);
-			if (cur.wd_orb_kind == WD_ORB_PROJ || cur.wd_orb_kind == WD_ORB_VEH)
+			cur.angles_y = WD_NormYaw (cur.angles_y + dt * 360);
+			if (cur.wd_orb_kind == WD_ORB_PROJ || cur.wd_orb_kind == WD_ORB_VEH || cur.wd_orb_kind == WD_ORB_ITEM)
 				cur.nextthink = time + 20;
 		}
 		cur = nxt;
@@ -1004,22 +1338,28 @@ void(entity dozer, vector test_org, vector step_vec) WD_CheckGroundAt =
 	local float avg_z, rise, z_fl, z_fr, z_rl, z_rr;
 	local vector p_fl, p_fr, p_rl, p_rr, fwd, rgt;
 
+	if (dozer.wd_vz > 0)
+	{
+		dozer.wd_air = TRUE;
+		return;
+	}
+
 	makevectors ('0 1 0' * dozer.angles_y);
 	fwd = v_forward;
 	rgt = v_right;
 
-	p_fl = test_org + fwd * 54 - rgt * 44;
-	p_fr = test_org + fwd * 54 + rgt * 44;
-	p_rl = test_org - fwd * 54 - rgt * 44;
-	p_rr = test_org - fwd * 54 + rgt * 44;
+	p_fl = test_org + fwd * 44 - rgt * 34;
+	p_fr = test_org + fwd * 44 + rgt * 34;
+	p_rl = test_org - fwd * 44 - rgt * 34;
+	p_rr = test_org - fwd * 44 + rgt * 34;
 
-	traceline (p_fl + '0 0 36', p_fl - '0 0 42', TRUE, dozer);
+	traceline (p_fl + '0 0 38', p_fl - '0 0 42', TRUE, dozer);
 	z_fl = trace_endpos_z;
-	traceline (p_fr + '0 0 36', p_fr - '0 0 42', TRUE, dozer);
+	traceline (p_fr + '0 0 38', p_fr - '0 0 42', TRUE, dozer);
 	z_fr = trace_endpos_z;
-	traceline (p_rl + '0 0 36', p_rl - '0 0 42', TRUE, dozer);
+	traceline (p_rl + '0 0 38', p_rl - '0 0 42', TRUE, dozer);
 	z_rl = trace_endpos_z;
-	traceline (p_rr + '0 0 36', p_rr - '0 0 42', TRUE, dozer);
+	traceline (p_rr + '0 0 38', p_rr - '0 0 42', TRUE, dozer);
 	z_rr = trace_endpos_z;
 
 	avg_z = (z_fl + z_fr + z_rl + z_rr) * 0.25;
@@ -1027,9 +1367,9 @@ void(entity dozer, vector test_org, vector step_vec) WD_CheckGroundAt =
 	dozer.wd_air = (test_org_z - avg_z > 10);
 	if (!dozer.wd_air)
 	{
-		dozer.origin_z = WD_Approach (test_org_z, avg_z, 18);
+		dozer.origin_z = WD_Approach (test_org_z, avg_z, 22);
 		setorigin (dozer, dozer.origin);
-		dozer.angles_x = WD_Approach (WD_NormAng (dozer.angles_x), bound (-28, WD_RiseAngle (rise, 108), 28), 6);
+		dozer.angles_x = WD_Approach (WD_NormAng (dozer.angles_x), bound (-28, WD_RiseAngle (rise, 88), 28), 6);
 		dozer.angles_z = 0;
 	}
 };
@@ -1071,61 +1411,138 @@ void(entity dozer, entity hit, float spd) WD_RamHit =
 	sound7 (hit, CHAN_AUTO, "will_dozer/sfx_mag_suck1.wav", 0.9, 0.5, 78);
 };
 
+void(entity dozer) WD_CheckEnvPads =
+{
+	local entity pad, e;
+	local vector pv;
+
+	if (time < dozer.wd_pad_t)
+		return;
+
+	if (skypad_present && skypad_head != world)
+	{
+		pad = skypad_head;
+		while (pad != world)
+		{
+			if (!(dozer.absmax_x < pad.absmin_x || dozer.absmin_x > pad.absmax_x
+				|| dozer.absmax_y < pad.absmin_y || dozer.absmin_y > pad.absmax_y
+				|| dozer.absmax_z < pad.absmin_z - 16 || dozer.absmin_z > pad.absmax_z + 16))
+			{
+				SkyPad_LaunchWillDozer (pad, dozer);
+				return;
+			}
+			pad = pad.skypad_next;
+		}
+	}
+
+	e = findradius (dozer.origin + '0 0 28', 110);
+	while (e != world)
+	{
+		if (e.classname == "trigger_push" && e.solid != SOLID_NOT)
+		{
+			if (!(dozer.absmax_x < e.absmin_x || dozer.absmin_x > e.absmax_x
+				|| dozer.absmax_y < e.absmin_y || dozer.absmin_y > e.absmax_y
+				|| dozer.absmax_z < e.absmin_z || dozer.absmin_z > e.absmax_z))
+			{
+				dozer.wd_pad_t = time + 0.45;
+				pv = (e.speed * e.movedir) * 10;
+				dozer.wd_ext_vel_x = pv_x;
+				dozer.wd_ext_vel_y = pv_y;
+				dozer.wd_ext_vel_z = 0;
+				dozer.wd_vz = max (dozer.wd_vz, max (420, pv_z));
+				dozer.wd_air = TRUE;
+				setorigin (dozer, dozer.origin + '0 0 8');
+				if (!(e.spawnflags & 1))
+					sound7 (dozer, CHAN_AUTO, "ambience/windfly.wav", 0.78, ATTN_NORM, SNDSPD);
+				return;
+			}
+		}
+		e = e.chain;
+	}
+};
+
 void(entity dozer, float dt) WD_MoveHull =
 {
-	local vector fwd, move, start, end, step_start, step_end, nrm;
-	local float spd;
+	local vector fwd, move, start, end, step_start, step_end, nrm, hmin, hmax;
+	local float spd, tries;
+	local entity hit;
 
+	hmin = '-36 -36 8';
+	hmax = '36 36 88';
 	makevectors ('0 1 0' * dozer.angles_y);
 	fwd = v_forward;
 	spd = dozer.wd_fwd_spd;
-	move = fwd * (spd * dt);
+	move = (fwd * spd + dozer.wd_ext_vel) * dt;
+	dozer.wd_ext_vel = dozer.wd_ext_vel * (1.0 - min (0.95, (dozer.wd_air ? 0.42 : 3.6) * dt));
+
+	// Escape tiny corner clips cleanly before sweeping
+	tracebox (dozer.origin, hmin, hmax, dozer.origin, FALSE, dozer);
+	if (trace_startsolid)
+	{
+		tracebox (dozer.origin + '0 0 18', hmin, hmax, dozer.origin + '0 0 18', TRUE, dozer);
+		if (!trace_startsolid)
+			setorigin (dozer, trace_endpos);
+	}
 
 	if (vlen (move) > 0.05)
 	{
 		start = dozer.origin;
 		end = start + move;
-		tracebox (start, '-64 -64 4', '64 64 120', end, FALSE, dozer);
+		tracebox (start, hmin, hmax, end, FALSE, dozer);
 		if (trace_fraction >= 0.99)
 		{
 			setorigin (dozer, trace_endpos);
 		}
 		else
 		{
-			if (trace_ent != world && trace_ent.takedamage && fabs (spd) > 130)
-				WD_RamHit (dozer, trace_ent, fabs (spd));
-
-			// Try stepping up curbs/stairs up to 24u
-			step_start = start + '0 0 24';
-			step_end = end + '0 0 24';
-			tracebox (step_start, '-64 -64 4', '64 64 120', step_end, FALSE, dozer);
-			if (trace_fraction > 0.35)
+			hit = trace_ent;
+			if (hit != world)
 			{
-				tracebox (trace_endpos, '-64 -64 4', '64 64 120', trace_endpos - '0 0 26', FALSE, dozer);
+				BakoCity_OnRam (dozer, hit, max (fabs (spd), 220));
+				if (hit.takedamage && fabs (spd) > 120)
+					WD_RamHit (dozer, hit, fabs (spd));
+			}
+
+			// Try stepping up curbs, stairs & rubble up to 38u
+			step_start = start + '0 0 38';
+			step_end = end + '0 0 38';
+			tracebox (step_start, hmin, hmax, step_end, FALSE, dozer);
+			if (trace_fraction > 0.45 && !trace_startsolid)
+			{
+				tracebox (trace_endpos, hmin, hmax, trace_endpos - '0 0 40', FALSE, dozer);
 				setorigin (dozer, trace_endpos);
 			}
 			else
 			{
-				// Slide along wall normal
-				nrm = trace_plane_normal;
-				nrm_z = 0;
-				if (vlen (nrm) > 0.1)
+				// Clean 2-pass wall-normal slide so tracks never snag on corners or doorways
+				tries = 0;
+				while (tries < 2 && vlen (move) > 0.05)
 				{
+					nrm = trace_plane_normal;
+					nrm_z = 0;
+					if (vlen (nrm) < 0.05)
+						break;
 					nrm = normalize (nrm);
 					move = move - nrm * (move * nrm);
-					tracebox (start, '-64 -64 4', '64 64 120', start + move, FALSE, dozer);
+					tracebox (dozer.origin, hmin, hmax, dozer.origin + move, FALSE, dozer);
 					setorigin (dozer, trace_endpos);
+					if (trace_fraction >= 0.98)
+						break;
+					if (trace_ent != world)
+						BakoCity_OnRam (dozer, trace_ent, max (fabs (spd), 220));
+					tries = tries + 1;
 				}
-				dozer.wd_fwd_spd = dozer.wd_fwd_spd * 0.72;
+				dozer.wd_fwd_spd = dozer.wd_fwd_spd * 0.85;
 			}
 		}
 	}
 
+	WD_CheckEnvPads (dozer);
 	WD_CheckGroundAt (dozer, dozer.origin, move);
 	if (dozer.wd_air)
 	{
 		dozer.wd_vz = dozer.wd_vz - 800 * dt;
-		tracebox (dozer.origin, '-64 -64 0', '64 64 120', dozer.origin + '0 0 1' * (dozer.wd_vz * dt), TRUE, dozer);
+		tracebox (dozer.origin, hmin - '0 0 8', hmax, dozer.origin + '0 0 1' * (dozer.wd_vz * dt), TRUE, dozer);
 		setorigin (dozer, trace_endpos);
 		if (trace_fraction < 1 && dozer.wd_vz < 0)
 		{
@@ -1163,9 +1580,11 @@ void(entity p, entity dozer) WD_UpdateDozerCam =
 
 	back_dir = -v_forward;
 	cam_des = pivot + back_dir * dist + '0 0 1' * up_h;
-	traceline (pivot, cam_des, TRUE, dozer);
+	tracebox (pivot, '-6 -6 -6', '6 6 18', cam_des, TRUE, dozer);
 	if (trace_fraction < 1.0)
 		cam_des = trace_endpos + normalize (pivot - trace_endpos) * 16;
+	if (pointcontents (cam_des + '0 0 10') == CONTENT_SOLID)
+		cam_des_z = cam_des_z - 18;
 
 	WD_EnsureCamera (p);
 	if (p.wd_cam != world)
@@ -1176,13 +1595,13 @@ void(entity p, entity dozer) WD_UpdateDozerCam =
 		p.wd_cam.angles_z = 0;
 	}
 
-	// Trace forward from camera for exact 3D launch aim target
+	// Trace forward from camera for exact 3D launch aim target (supports upward/downward aiming cleanly)
 	traceline (cam_des, cam_des + v_forward * 4096, FALSE, dozer);
 	aim_pt = trace_endpos;
-	if (trace_ent == p)
-		aim_pt = cam_des + v_forward * 1024;
+	if (trace_ent == p || vlen (aim_pt - cam_des) < 220)
+		aim_pt = cam_des + v_forward * 2048;
 	dozer.wd_aim_end = aim_pt;
-	dozer.wd_aim_dir = normalize (aim_pt - (dozer.origin + v_forward * 145 + '0 0 54'));
+	dozer.wd_aim_dir = normalize (aim_pt - (dozer.origin + '0 0 64' + v_forward * 135));
 };
 
 void(entity p) WD_UpdateOnFootCam =
@@ -1337,7 +1756,7 @@ void(entity p, entity dozer) WD_EnterDozer =
 	if (!p.wd_hint_shown)
 	{
 		p.wd_hint_shown = TRUE;
-		centerprint (p, "WILL DOZER!\nHold FIRE (M1): Magnetize EVERYTHING  |  Release: LAUNCH!\nW/S: Drive  A/D: Turn  SPACE: Horn/Boost  K: Cam  H: Exit");
+		centerprint (p, "WILL DOZER!\nHold FIRE (M1): Kirby Suck EVERYTHING  |  Release: LAUNCH!\nW/S: Drive  A/D: Turn  SPACE: Jump  SHIFT: Boost+Horn  K: Cam  H: Exit");
 	}
 };
 
@@ -1568,6 +1987,7 @@ void(entity p) WD_EnterWillOnFoot =
 
 	p.wd_onfoot = TRUE;
 	p.wd_btn_lock = TRUE;
+	p.wd_trans_t = time + 0.85;
 	p.health = max (p.health, 250);
 	p.armorvalue = max (p.armorvalue, 150);
 	p.armortype = 0.8;
@@ -1578,7 +1998,8 @@ void(entity p) WD_EnterWillOnFoot =
 	vis.owner = p;
 	vis.movetype = MOVETYPE_NONE;
 	vis.solid = SOLID_NOT;
-	vis.scale = 0.37;
+	vis.scale = 0.50;
+	vis.effects = EF_FULLBRIGHT;
 	setmodel (vis, "progs/will_player.spr32");
 	setsize (vis, '0 0 0', '0 0 0');
 	setorigin (vis, p.origin - '0 0 24');
@@ -1608,12 +2029,16 @@ void() WD_PowerupTouch =
 	WD_EnterWillOnFoot (other);
 	if (self.wd_temp)
 	{
+		if (self.wd_aura != world && !bm_wasfreed (self.wd_aura))
+			remove (self.wd_aura);
 		remove (self);
 		return;
 	}
 	self.wd_respawn_at = time + autocvar_wd_respawn;
 	self.solid = SOLID_NOT;
 	self.effects = self.effects | EF_NODRAW;
+	if (self.wd_aura != world && !bm_wasfreed (self.wd_aura))
+		self.wd_aura.effects = self.wd_aura.effects | EF_NODRAW;
 	self.nextthink = time + 0.5;
 };
 
@@ -1632,6 +2057,11 @@ void() WD_PowerupThink =
 		self.wd_respawn_at = 0;
 		self.solid = SOLID_TRIGGER;
 		self.effects = self.effects - (self.effects & EF_NODRAW);
+		if (self.wd_aura != world && !bm_wasfreed (self.wd_aura))
+		{
+			self.wd_aura.effects = self.wd_aura.effects - (self.wd_aura.effects & EF_NODRAW);
+			setorigin (self.wd_aura, self.wd_home_org);
+		}
 		setorigin (self, self.wd_home_org);
 		self.angles_y = self.wd_home_yaw;
 		sound (self, CHAN_AUTO, "items/itembk2.wav", 0.9, ATTN_NORM);
@@ -1676,17 +2106,20 @@ void() WD_PowerupThink =
 		}
 	}
 
+	if (self.wd_aura != world && !bm_wasfreed (self.wd_aura))
+		setorigin (self.wd_aura, self.origin);
+
 	if (wd_fx_sparkle >= 0 && time >= self.wd_fx_t)
 	{
-		self.wd_fx_t = time + 0.28;
-		pointparticles (wd_fx_sparkle, self.origin + '0 0 28', '0 0 28', 1);
+		self.wd_fx_t = time + 0.16;
+		pointparticles (wd_fx_sparkle, self.origin + '0 0 42', '0 0 36', 1);
 	}
 	self.nextthink = time + 0.10;
 };
 
 entity(vector org, float yaw, float is_temp) WD_SpawnPowerupAt =
 {
-	local entity w;
+	local entity w, au;
 
 	WD_Precache ();
 	w = spawn ();
@@ -1695,15 +2128,32 @@ entity(vector org, float yaw, float is_temp) WD_SpawnPowerupAt =
 	w.wd_temp = is_temp;
 	w.solid = SOLID_TRIGGER;
 	w.movetype = MOVETYPE_TOSS;
-	w.scale = 0.37;
+	w.scale = 0.58;
+	w.effects = EF_FULLBRIGHT;
+	w.pflags = PFLAGS_FULLDYNAMIC | PFLAGS_NOSHADOW;
+	w.light_lev = 120;
+	w.color = '1.0 0.82 0.25';
 	setmodel (w, "progs/will_player.spr32");
-	setsize (w, '-22 -22 0', '22 22 58');
+	setsize (w, '-28 -28 0', '28 28 88');
 	w.angles = '0 0 0';
 	w.angles_y = WD_NormYaw (yaw);
 	setorigin (w, org + '0 0 8');
 	droptofloor ();
 	w.wd_home_org = w.origin;
 	w.wd_home_yaw = w.angles_y;
+
+	au = spawn ();
+	au.classname = "will_aura";
+	au.owner = w;
+	au.solid = SOLID_NOT;
+	au.movetype = MOVETYPE_NOCLIP;
+	au.scale = 1.35;
+	au.effects = EF_FULLBRIGHT | EF_ADDITIVE;
+	au.avelocity = '0 135 0';
+	setmodel (au, "progs/will_aura.md3");
+	setsize (au, '0 0 0', '0 0 0');
+	setorigin (au, w.origin);
+	w.wd_aura = au;
 
 	w.customizeentityforclient = WD_WillSpriteCustomize;
 	w.touch = WD_PowerupTouch;
@@ -1743,7 +2193,7 @@ float() WD_Frame =
 			WD_Reset (self);
 			return FALSE;
 		}
-		if (self.impulse == 86)
+		if (self.impulse == 86 || (self.impulse == 183 && autocvar_sv_cheats))
 		{
 			self.impulse = 0;
 			WD_SummonDozer (self);
@@ -1811,8 +2261,25 @@ float() WD_Frame =
 	thr = bound (-1, self.movement_x / 160, 1);
 	steer = bound (-1, self.movement_y / 160, 1);
 
-	// SPACE = Horn + Turbo Ram Boost!
+	// SPACE (button2) = Hydraulic Tank Jump!
 	if (self.button2)
+	{
+		if (!self.wd_jump_held && !dozer.wd_air)
+		{
+			self.wd_jump_held = TRUE;
+			dozer.wd_vz = 475;
+			dozer.wd_air = TRUE;
+			setorigin (dozer, dozer.origin + '0 0 6');
+			sound7 (dozer, CHAN_AUTO, "will_dozer/sfx_dozer_jump.wav", 1.0, 0.35, 100);
+		}
+	}
+	else
+	{
+		self.wd_jump_held = FALSE;
+	}
+
+	// SHIFT (button4) = Horn + Turbo Ram Boost!
+	if (self.button4)
 	{
 		if (time >= dozer.wd_horn_t)
 		{
@@ -1926,7 +2393,14 @@ void() WD_TickYeetedActors =
 			}
 		}
 
-		if (victim != world || (e.flags & FL_ONGROUND) || spd < 220)
+		if (time < e.wd_yeet_born + 0.24)
+		{
+			prev = e;
+			e = nxt;
+			continue;
+		}
+
+		if (victim != world || (e.flags & FL_ONGROUND) || spd < 180)
 		{
 			atk = e.wd_yeeted_by;
 			if (atk == world || bm_wasfreed (atk))
@@ -1940,10 +2414,15 @@ void() WD_TickYeetedActors =
 
 			inf = spawn ();
 			inf.classname = "wd_yeet_splat";
+			inf.wd_launch_dozer = atk.wd_dozer;
+			inf.wd_launch_atk = atk;
+			inf.wd_launch_safe_t = time + 0.35;
 			setorigin (inf, e.origin);
 			wd_inflicting = 1;
-			T_Damage (e, inf, atk, 120);
-			T_RadiusDamage (inf, atk, 140, atk);
+			if (victim != world)
+				T_Damage (victim, inf, atk, 95);
+			T_Damage (e, inf, atk, 35);
+			T_RadiusDamage (inf, atk, 90, e);
 			wd_inflicting = 0;
 			WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
 			WriteByte (MSG_BROADCAST, TE_EXPLOSION);

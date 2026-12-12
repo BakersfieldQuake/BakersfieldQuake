@@ -141,10 +141,13 @@ void() funcbreakable_use =
 	}
 	if ((self.classtype == CT_FUNCBREAK))
 	{
+		if (self.mdl == "" || self.mdl == string_null)
+			self.mdl = self.model;
 		self.waitmin = TRUE;
 		self.use = SUB_Null;
+		self.touch = SUB_Null;
 		self.takedamage = 0;
-		self.model = "";
+		setmodel(self, "");
 		self.solid = 0;
 		self.movetype = 0;
 		self.oldorigin = (self.attachment.origin - (self.size * 0.5));
@@ -320,7 +323,8 @@ void() funcbreakable_use =
 	}
 	else
 	{
-		setsize(self, VEC_ORIGIN, VEC_ORIGIN);
+		if (self.style != BTYPE_GLASS)
+			setsize(self, VEC_ORIGIN, VEC_ORIGIN);
 		if ((self.spawnflags & BREAK_EXPLOSION))
 		{
 			if ((self.spawnflags & BREAK_SLIME))
@@ -406,6 +410,13 @@ void() funcbreakable_death =
 	}
 	else
 	{
+		if (!self.activate)
+		{
+			if (self.dmg_inflictor != world)
+				self.activate = self.dmg_inflictor;
+			else if (self.enemy != world)
+				self.activate = self.enemy;
+		}
 		funcbreakable_use();
 	}
 };

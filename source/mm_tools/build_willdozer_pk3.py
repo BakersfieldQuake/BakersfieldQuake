@@ -28,9 +28,13 @@ HERE = Path(__file__).resolve().parent
 WD_DIR = HERE / "will_dozer"
 VOICE_SRC_DIR = WD_DIR / "assets" / "sound" / "will_dozer"
 
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 if str(WD_DIR) not in sys.path:
     sys.path.insert(0, str(WD_DIR))
 
+import build_bakersfieldish_pk3  # noqa: E402
+import build_city_props  # noqa: E402
 import build_will_audio  # noqa: E402
 import build_will_dozer_md3  # noqa: E402
 import build_will_sprite  # noqa: E402
@@ -51,9 +55,12 @@ def _build_staged_pk3(out_pk3: Path) -> bytes:
         for wav in voice_wavs:
             shutil.copy2(wav, stage_snd / wav.name)
 
-        # Build sprite, realistic AO-baked 3D Will Dozer MD3, and deterministic SFX
+        # Build sprite, realistic AO-baked 3D Will Dozer MD3, glow aura, city props, glass/boulder debris & deterministic SFX
         build_will_sprite.build_sprite(stage / "progs" / "will_player.spr32")
         build_will_dozer_md3.build_md3(stage)
+        build_city_props.build_all(stage)
+        build_bakersfieldish_pk3.build_textures(stage / "progs")
+        build_bakersfieldish_pk3.build_models(stage / "progs")
         build_will_audio.synth_sfx(stage_snd)
 
         entries: list[tuple[str, Path]] = []

@@ -158,7 +158,9 @@ float(entity shooter, entity e) Cyrax_IsValidTarget =
 	if (e == world || bm_wasfreed (e))
 		return FALSE;
 
-	// Redirect a flying Winged John pilot entity to the bird itself
+	// Redirect a flying Winged John pilot or Will Dozer hull to the rider/driver
+	if (e.classname == "misc_will_dozer" && e.wd_driver != world)
+		e = e.wd_driver;
 	if (e.classname == "player" && e.jb_vehicle != world)
 		e = e.jb_vehicle;
 
@@ -708,6 +710,10 @@ void(entity shooter, entity targ, vector hit_org) Cyrax_Capture =
 	if (!Cyrax_IsValidTarget (shooter, targ))
 		return;
 
+	if (targ.classname == "misc_will_dozer" && targ.wd_driver != world)
+		targ = targ.wd_driver;
+	if (targ.classname == "player" && targ.wd_dozer != world)
+		WD_LeaveDozer (targ.wd_dozer, targ, FALSE);
 	if (targ.classname == "player" && targ.jb_vehicle != world)
 		targ = targ.jb_vehicle;
 
@@ -874,6 +880,8 @@ void() Cyrax_NetTouch =
 
 	shooter = self.owner;
 	targ = other;
+	if (targ.classname == "misc_will_dozer" && targ.wd_driver != world)
+		targ = targ.wd_driver;
 	if (targ.classname == "player" && targ.jb_vehicle != world)
 		targ = targ.jb_vehicle;
 
@@ -922,6 +930,8 @@ float(entity net) Cyrax_NetProximity =
 	while (head != world)
 	{
 		targ = head;
+		if (targ.classname == "misc_will_dozer" && targ.wd_driver != world)
+			targ = targ.wd_driver;
 		if (targ.classname == "player" && targ.jb_vehicle != world)
 			targ = targ.jb_vehicle;
 		if (!(targ == net.owner && time < net.fg_born + 0.15) && Cyrax_IsValidTarget (net.owner, targ))

@@ -150,6 +150,7 @@ bklan_movers.qc
 traffic_cars.qc
 spruce_tower.qc
 bako_destruct.qc
+bako_city_destruct.qc
 spruce_bus.qc
 lan_props.qc
 babes_folder.qc

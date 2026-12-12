@@ -92,6 +92,13 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 	{
 		return;
 	}
+	if ((inflictor != world) && (inflictor.wd_launch_dozer != world))
+	{
+		if ((targ == inflictor.wd_launch_dozer || (targ.wd_dozer != world && targ.wd_dozer == inflictor.wd_launch_dozer)) && (time < inflictor.wd_launch_safe_t))
+			return;
+		if ((inflictor.wd_launch_atk != world) && (attacker == world || attacker == inflictor.wd_launch_dozer))
+			attacker = inflictor.wd_launch_atk;
+	}
 	if ((targ.cy_trapped_by != world) && !bm_wasfreed (targ.cy_trapped_by))
 	{
 		// Netted targets are shielded from damage until pulled right up close to the caster
@@ -366,6 +373,8 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 				targ.grimrock_helper = -1;
 			}
 		}
+		if (targ.classtype == CT_FUNCBREAK && targ.activate == world)
+			targ.activate = attacker;
 		Killed(targ, attacker);
 		return;
 	}
@@ -498,6 +507,14 @@ void(entity inflictor, entity attacker, float damage, entity ignore) T_RadiusDam
 	{
 		if ((head != ignore))
 		{
+			if ((inflictor != world) && (inflictor.wd_launch_dozer != world) && (time < inflictor.wd_launch_safe_t))
+			{
+				if (head == inflictor.wd_launch_dozer || (head.wd_dozer != world && head.wd_dozer == inflictor.wd_launch_dozer))
+				{
+					head = head.chain;
+					continue;
+				}
+			}
 			if (head.takedamage && (head.bako_group == 0))
 			{
 				if ((inflictor.deathtype == "exploding"))

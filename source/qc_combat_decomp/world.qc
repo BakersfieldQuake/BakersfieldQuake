@@ -176,6 +176,7 @@ void() worldspawn =
 	Q3Pad_Init();		// Quake 3 style jump pads on Bakersfield Downtown (q3pad.qc)
 	MMT_DowntownInit();	// two Mega Man tanks on Bakersfield Downtown (mm_tank.qc)
 	WD_MapInit();		// Will character power-up & Will Dozer (will_dozer.qc)
+	BakoCity_Init();	// Destructible downtown buildings & interiors (bako_city_destruct.qc)
 	precache_sound("demon/dland2.wav");
 	precache_sound("misc/h2ohit1.wav");
 	precache_sound("player/watersplash.wav");

@@ -1,0 +1,494 @@
+/*
+================
+BAKERSFIELD DOWNTOWN DESTRUCTIBLE BUILDINGS & PROCEDURAL INTERIORS (bako_city_destruct.qc)
+
+Works with source/mm_tools/patch_bakersfielddowntown_buildings.py:
+  - Registers modular `func_bako_wall` exterior wall bays carved into solid blocks
+  - Will Dozer rams straight through walls (plus rockets/bombs/heavy weapons blast them)
+  - Massive outward masonry explosion + magnetizable `bako_wall_chunk` boulders (pooled <= 24)
+  - Lazily spawns procedural destructible/magnetizable interior props ONLY on first breach
+  - Automatically restores breached buildings after 180s once vacated, returning to 0 idle props
+================
+*/
+
+.float	bako_city_id;
+.vector	bako_bldg_min;
+.vector	bako_bldg_max;
+.float	bako_wall_broken;
+.entity	bako_city_bldg;
+.entity	bako_wall_next;
+.entity	bako_bldg_next;
+.entity	bako_bldg_walls;
+.entity	bako_bldg_props;
+.entity	bako_prop_next;
+.float	bako_props_spawned;
+.float	bako_restore_t;
+
+entity	bako_city_bldg_head;
+float	bako_city_precached;
+float	bako_city_breached_cnt;
+float	bako_city_chunk_cnt;
+float	bako_city_tick_t;
+
+void() BakoCity_WallTouch;
+void() BakoCity_WallDie;
+
+void() BakoCity_Precache =
+{
+	if (bako_city_precached)
+		return;
+	bako_city_precached = TRUE;
+
+	precache_model ("progs/wd_prop_desk.md3");
+	precache_model ("progs/wd_prop_crate.md3");
+	precache_model ("progs/wd_prop_barrel.md3");
+	precache_model ("progs/wd_prop_chair.md3");
+	precache_model ("progs/wd_prop_vending.md3");
+	precache_model ("progs/bako_boulder1.md3");
+	precache_model ("progs/bako_boulder2.md3");
+	precache_model ("progs/bako_boulder3.md3");
+	precache_model ("progs/bako_boulder4.md3");
+	precache_sound ("will_dozer/sfx_wall_smash.wav");
+	precache_sound ("weapons/r_exp3.wav");
+};
+
+void() BakoCity_Init =
+{
+	bako_city_bldg_head = world;
+	bako_city_breached_cnt = 0;
+	bako_city_chunk_cnt = 0;
+	bako_city_tick_t = 0;
+	BakoCity_Precache ();
+};
+
+entity(float cid, vector rmin, vector rmax) BakoCity_GetOrCreateBldg =
+{
+	local entity b;
+
+	b = bako_city_bldg_head;
+	while (b != world)
+	{
+		if (b.bako_city_id == cid)
+			return b;
+		b = b.bako_bldg_next;
+	}
+	b = spawn ();
+	b.classname = "bako_city_bldg";
+	b.bako_city_id = cid;
+	b.bako_bldg_min = rmin;
+	b.bako_bldg_max = rmax;
+	b.movetype = MOVETYPE_NONE;
+	b.solid = SOLID_NOT;
+	b.bako_bldg_next = bako_city_bldg_head;
+	bako_city_bldg_head = b;
+	return b;
+};
+
+void() BakoCity_ChunkThink =
+{
+	local float age;
+
+	age = time - self.bako_boulder_born;
+	if (age >= self.bako_boulder_life || pointcontents (self.origin) == CONTENT_SKY)
+	{
+		if (bako_city_chunk_cnt > 0)
+			bako_city_chunk_cnt = bako_city_chunk_cnt - 1;
+		remove (self);
+		return;
+	}
+	if (age > self.bako_boulder_life - 0.8)
+		self.alpha = max (0.05, (self.bako_boulder_life - age) / 0.8);
+	if ((self.flags & FL_ONGROUND) || vlen (self.velocity) < 35)
+		self.avelocity = self.avelocity * 0.45;
+	self.nextthink = time + 0.12;
+};
+
+void(vector org, vector vel) BakoCity_SpawnChunk =
+{
+	local entity c, e, oldest;
+	local float r;
+
+	if (bako_city_chunk_cnt >= 22)
+	{
+		oldest = world;
+		e = find (world, classname, "bako_wall_chunk");
+		while (e != world)
+		{
+			if (e.wd_orb_owner == world && (oldest == world || e.bako_boulder_born < oldest.bako_boulder_born))
+				oldest = e;
+			e = find (e, classname, "bako_wall_chunk");
+		}
+		if (oldest != world)
+		{
+			if (bako_city_chunk_cnt > 0)
+				bako_city_chunk_cnt = bako_city_chunk_cnt - 1;
+			remove (oldest);
+		}
+	}
+
+	c = spawn ();
+	c.classname = "bako_wall_chunk";
+	c.solid = SOLID_BBOX;
+	c.movetype = MOVETYPE_BOUNCE;
+	c.bouncefactor = 0.42;
+	c.takedamage = DAMAGE_NO;
+	r = floor (random () * 4);
+	if (r < 1) setmodel (c, "progs/bako_boulder1.md3");
+	else if (r < 2) setmodel (c, "progs/bako_boulder2.md3");
+	else if (r < 3) setmodel (c, "progs/bako_boulder3.md3");
+	else setmodel (c, "progs/bako_boulder4.md3");
+	c.scale = 0.75 + random () * 0.65;
+	setsize (c, '-10 -10 -8', '10 10 12');
+	setorigin (c, org);
+	c.velocity = vel;
+	c.angles = vectoangles (vel);
+	c.avelocity_x = (random () - 0.5) * 420;
+	c.avelocity_y = (random () - 0.5) * 420;
+	c.avelocity_z = (random () - 0.5) * 420;
+	c.bako_boulder_born = time;
+	c.bako_boulder_life = 4.5 + random () * 2.5;
+	c.think = BakoCity_ChunkThink;
+	c.nextthink = time + 0.15;
+	bako_city_chunk_cnt = bako_city_chunk_cnt + 1;
+};
+
+void() BakoCity_PropDie =
+{
+	local float fx;
+
+	fx = particleeffectnum ("wd_wall_smash");
+	if (fx >= 0)
+		pointparticles (fx, self.origin + '0 0 18', '0 0 120', 1);
+	sound7 (self, CHAN_AUTO, "weapons/r_exp3.wav", 0.55, ATTN_NORM, 125);
+	self.solid = SOLID_NOT;
+	self.takedamage = 0;
+	self.touch = SUB_Null;
+	self.think = SUB_Null;
+	self.nextthink = 0;
+	setmodel (self, "");
+};
+
+void(entity bldg) BakoCity_SpawnInteriorProps =
+{
+	local vector rmin, rmax, porg;
+	local float w, d, area, target_n, i, kind;
+	local entity pr, lt;
+
+	if (!bldg || bm_wasfreed (bldg) || bldg.bako_props_spawned)
+		return;
+
+	bldg.bako_props_spawned = TRUE;
+	bako_city_breached_cnt = bako_city_breached_cnt + 1;
+
+	rmin = bldg.bako_bldg_min;
+	rmax = bldg.bako_bldg_max;
+	w = max (64, (rmax_x - rmin_x) - 112);
+	d = max (64, (rmax_y - rmin_y) - 112);
+	area = w * d;
+	target_n = bound (5, floor (area / 180000) + 4, 9);
+
+	// 1 cheap non-shadow indoor ceiling warm light so room props read cleanly
+	lt = spawn ();
+	lt.classname = "wd_prop_light";
+	lt.movetype = MOVETYPE_NONE;
+	lt.solid = SOLID_NOT;
+	setmodel (lt, "progs/null.spr");
+	setsize (lt, '0 0 0', '0 0 0');
+	setorigin (lt, (rmin + rmax) * 0.5 + '0 0 42');
+	lt.pflags = PFLAGS_FULLDYNAMIC | PFLAGS_NOSHADOW;
+	lt.light_lev = 290;
+	lt.color = '1.00 0.88 0.68';
+	lt.bako_prop_next = bldg.bako_bldg_props;
+	bldg.bako_bldg_props = lt;
+
+	i = 0;
+	while (i < target_n)
+	{
+		porg_x = rmin_x + 56 + random () * w;
+		porg_y = rmin_y + 56 + random () * d;
+		porg_z = rmin_z + 12;
+
+		pr = spawn ();
+		pr.classname = "wd_prop";
+		pr.solid = SOLID_BBOX;
+		pr.movetype = MOVETYPE_TOSS;
+		pr.takedamage = DAMAGE_YES;
+		pr.health = 40;
+		pr.max_health = 40;
+		pr.th_die = BakoCity_PropDie;
+		kind = floor (random () * 5);
+		if (kind < 1)
+		{
+			setmodel (pr, "progs/wd_prop_desk.md3");
+			setsize (pr, '-20 -34 0', '20 34 32');
+		}
+		else if (kind < 2)
+		{
+			setmodel (pr, "progs/wd_prop_crate.md3");
+			setsize (pr, '-18 -18 0', '18 18 36');
+		}
+		else if (kind < 3)
+		{
+			setmodel (pr, "progs/wd_prop_barrel.md3");
+			setsize (pr, '-15 -15 0', '15 15 40');
+		}
+		else if (kind < 4)
+		{
+			setmodel (pr, "progs/wd_prop_chair.md3");
+			setsize (pr, '-12 -12 0', '12 12 38');
+		}
+		else
+		{
+			setmodel (pr, "progs/wd_prop_vending.md3");
+			setsize (pr, '-16 -20 0', '16 20 74');
+		}
+		pr.angles = '0 0 0';
+		pr.angles_y = random () * 360;
+		setorigin (pr, porg);
+		droptofloor ();
+		pr.bako_prop_next = bldg.bako_bldg_props;
+		bldg.bako_bldg_props = pr;
+		i = i + 1;
+	}
+};
+
+void(entity wall, vector blast_org, vector out_dir) BakoCity_BreakWall =
+{
+	local vector ctr, span, sdir, cpos, cvel;
+	local float fx, i, n_chunks;
+	local entity bldg;
+
+	if (!wall || bm_wasfreed (wall) || wall.bako_wall_broken)
+		return;
+
+	wall.bako_wall_broken = TRUE;
+	wall.solid = SOLID_NOT;
+	wall.takedamage = 0;
+	wall.touch = SUB_Null;
+	setmodel (wall, "");
+
+	ctr = (wall.absmin + wall.absmax) * 0.5;
+	span = wall.absmax - wall.absmin;
+	sdir = out_dir;
+	if (vlen (sdir) < 0.1)
+	{
+		sdir = ctr - blast_org;
+		sdir_z = 0;
+		if (vlen (sdir) < 0.1)
+			sdir = (span_x < span_y) ? '1 0 0' : '0 1 0';
+		else
+			sdir = normalize (sdir);
+	}
+
+	fx = particleeffectnum ("wd_wall_smash");
+	if (fx >= 0)
+	{
+		pointparticles (fx, ctr, sdir * 260 + '0 0 90', 2);
+		pointparticles (fx, ctr + '0 0 32', -sdir * 180 + '0 0 80', 1);
+	}
+	WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
+	WriteByte (MSG_BROADCAST, TE_EXPLOSION);
+	WriteCoord (MSG_BROADCAST, ctr_x);
+	WriteCoord (MSG_BROADCAST, ctr_y);
+	WriteCoord (MSG_BROADCAST, ctr_z);
+	sound7 (wall, CHAN_AUTO, "will_dozer/sfx_wall_smash.wav", 1.0, 0.25, 92 + random () * 16);
+
+	n_chunks = 9;
+	i = 0;
+	while (i < n_chunks)
+	{
+		cpos_x = wall.absmin_x + (0.15 + random () * 0.70) * max (8, span_x);
+		cpos_y = wall.absmin_y + (0.15 + random () * 0.70) * max (8, span_y);
+		cpos_z = wall.absmin_z + max (20, (0.15 + random () * 0.70) * max (24, span_z));
+		cvel_x = sdir_x * (180 + random () * 360) + (random () - 0.5) * 420;
+		cvel_y = sdir_y * (180 + random () * 360) + (random () - 0.5) * 420;
+		cvel_z = 110 + random () * 290;
+		BakoCity_SpawnChunk (cpos, cvel);
+		i = i + 1;
+	}
+
+	bldg = wall.bako_city_bldg;
+	if (bldg != world && !bm_wasfreed (bldg))
+	{
+		bldg.bako_restore_t = max (bldg.bako_restore_t, time + 180.0);
+		if (!bldg.bako_props_spawned)
+			BakoCity_SpawnInteriorProps (bldg);
+	}
+};
+
+void(entity dozer, entity hit, float spd) BakoCity_OnRam =
+{
+	local vector fwd;
+
+	if (!hit || bm_wasfreed (hit))
+		return;
+	makevectors ('0 1 0' * dozer.angles_y);
+	fwd = v_forward;
+
+	if (hit.classname == "func_bako_wall" && !hit.bako_wall_broken)
+	{
+		BakoCity_BreakWall (hit, dozer.origin, fwd);
+		return;
+	}
+	if (hit.classname == "wd_prop" || hit.classname == "lan_prop" || hit.classname == "lol_prop"
+		|| hit.classname == "misc_explobox" || hit.classname == "misc_explobox2")
+	{
+		T_Damage (hit, dozer, (dozer.wd_driver != world) ? dozer.wd_driver : dozer, 250);
+	}
+};
+
+void(entity inflictor, entity attacker, float damage) BakoCity_WallPain =
+{
+	// Sparks & dust when shot before collapsing
+};
+
+void() BakoCity_WallDie =
+{
+	local entity atk;
+	local vector org;
+
+	atk = self.enemy;
+	if (self.dmg_inflictor != world)
+		org = self.dmg_inflictor.origin;
+	else if (atk != world)
+		org = atk.origin;
+	else
+		org = (self.absmin + self.absmax) * 0.5;
+	BakoCity_BreakWall (self, org, '0 0 0');
+};
+
+void() BakoCity_WallTouch =
+{
+	local vector dir;
+
+	if (self.bako_wall_broken || other == world)
+		return;
+	if (other.classname == "misc_will_dozer")
+	{
+		makevectors ('0 1 0' * other.angles_y);
+		BakoCity_BreakWall (self, other.origin, v_forward);
+		return;
+	}
+	if (other.classname == "player" && other.wd_dozer != world)
+	{
+		makevectors ('0 1 0' * other.wd_dozer.angles_y);
+		BakoCity_BreakWall (self, other.wd_dozer.origin, v_forward);
+		return;
+	}
+	if (other.classname == "misc_mm_tank" || (other.veh_kind > 0 && vlen (other.velocity) > 160))
+	{
+		dir = normalize (other.velocity);
+		BakoCity_BreakWall (self, other.origin, dir);
+	}
+};
+
+void() func_bako_wall =
+{
+	local entity bldg;
+
+	BakoCity_Precache ();
+	if (self.mdl == "" || self.mdl == string_null)
+		self.mdl = self.model;
+	self.solid = SOLID_BSP;
+	self.movetype = MOVETYPE_PUSH;
+	setmodel (self, self.model);
+	setorigin (self, self.origin);
+	setsize (self, self.mins, self.maxs);
+	self.takedamage = DAMAGE_AIM;
+	if (self.health <= 0)
+		self.health = 160;
+	self.max_health = self.health;
+	self.th_pain = BakoCity_WallPain;
+	self.th_die = BakoCity_WallDie;
+	self.touch = BakoCity_WallTouch;
+	self.bako_wall_broken = FALSE;
+
+	bldg = BakoCity_GetOrCreateBldg (self.bako_city_id, self.bako_bldg_min, self.bako_bldg_max);
+	self.bako_city_bldg = bldg;
+	self.bako_wall_next = bldg.bako_bldg_walls;
+	bldg.bako_bldg_walls = self;
+};
+
+float(entity bldg) BakoCity_IsOccupied =
+{
+	local entity p, d;
+	local vector mn, mx;
+
+	mn = bldg.bako_bldg_min - '64 64 24';
+	mx = bldg.bako_bldg_max + '64 64 48';
+	p = bm_player_head;
+	while (p != world)
+	{
+		if (p.health > 0 && p.absmax_x > mn_x && p.absmin_x < mx_x && p.absmax_y > mn_y && p.absmin_y < mx_y && p.absmax_z > mn_z && p.absmin_z < mx_z)
+			return TRUE;
+		p = p.bm_player_next;
+	}
+	d = wd_dozer_head;
+	while (d != world && !bm_wasfreed (d))
+	{
+		if (d.absmax_x > mn_x && d.absmin_x < mx_x && d.absmax_y > mn_y && d.absmin_y < mx_y && d.absmax_z > mn_z && d.absmin_z < mx_z)
+			return TRUE;
+		d = d.wd_list_next;
+	}
+	return FALSE;
+};
+
+void(entity bldg) BakoCity_RestoreBldg =
+{
+	local entity w, pr, nxt;
+
+	if (BakoCity_IsOccupied (bldg))
+	{
+		bldg.bako_restore_t = time + 6.0;
+		return;
+	}
+
+	w = bldg.bako_bldg_walls;
+	while (w != world)
+	{
+		if (!bm_wasfreed (w) && w.bako_wall_broken)
+		{
+			w.bako_wall_broken = FALSE;
+			w.solid = SOLID_BSP;
+			w.movetype = MOVETYPE_PUSH;
+			setmodel (w, w.mdl);
+			setsize (w, w.mins, w.maxs);
+			w.takedamage = DAMAGE_AIM;
+			w.health = w.max_health;
+			w.touch = BakoCity_WallTouch;
+		}
+		w = w.bako_wall_next;
+	}
+
+	pr = bldg.bako_bldg_props;
+	bldg.bako_bldg_props = world;
+	while (pr != world)
+	{
+		nxt = pr.bako_prop_next;
+		if (!bm_wasfreed (pr) && pr.wd_orb_owner == world)
+			remove (pr);
+		pr = nxt;
+	}
+
+	bldg.bako_props_spawned = FALSE;
+	bldg.bako_restore_t = 0;
+	if (bako_city_breached_cnt > 0)
+		bako_city_breached_cnt = bako_city_breached_cnt - 1;
+};
+
+void() BakoCity_Frame =
+{
+	local entity b;
+
+	if (bako_city_breached_cnt <= 0 || time < bako_city_tick_t)
+		return;
+	bako_city_tick_t = time + 1.0;
+
+	b = bako_city_bldg_head;
+	while (b != world)
+	{
+		if (b.bako_props_spawned && b.bako_restore_t > 0 && time >= b.bako_restore_t)
+			BakoCity_RestoreBldg (b);
+		b = b.bako_bldg_next;
+	}
+};
