@@ -355,7 +355,7 @@ float(float kind) Veh_MaxHP =
 	if (kind == VEH_TRUCK)
 		return 300;
 	if (kind == VEH_VAN)
-		return 320;
+		return 700;
 	if (kind == VEH_GTCAR)
 		return 250;
 	if (kind == VEH_SEDAN)
@@ -1744,7 +1744,7 @@ void() Veh_Think =
 			if (!self.veh_temp && autocvar_veh_respawn > 0)
 			{
 				self.think = Veh_TryRespawn;
-				self.nextthink = time + ((autocvar_bm_kartmode > 0) ? 3.0 : min (autocvar_veh_respawn, 15));
+				self.nextthink = time + ((autocvar_bm_kartmode > 0) ? 3.0 : (Veh_IsKart (self.veh_kind) ? 6.0 : min (autocvar_veh_respawn, 15)));
 				return;
 			}
 			if (self.gk_spawned)
@@ -2296,11 +2296,57 @@ vector(vector org) GK_FloorAt =
 	return org;
 };
 
-// Ensure every deathmatch map has at least 2 go-karts, choosing random cleared ammo-box locations first (then DM spawns)
+float(vector pos, float kind) GK_SpawnAtCorner =
+{
+	local entity k, e;
+	local vector fl;
+
+	fl = GK_FloorAt (pos);
+	if (pointcontents (fl + '0 0 16') != CONTENT_EMPTY)
+		return FALSE;
+	if (!GK_SpotClear (fl + '0 0 4'))
+		return FALSE;
+	e = nextent (world);
+	while (e != world)
+	{
+		if ((e.veh_kind > 0 || e.classname == "info_skypad") && vlen (e.origin - fl) < 120)
+			return FALSE;
+		e = nextent (e);
+	}
+	k = spawn ();
+	k.classname = "misc_gokart";
+	k.angles = '0 0 0';
+	k.angles_y = floor (random () * 360);
+	setorigin (k, fl);
+	Veh_InitEntity (k, kind);
+	return TRUE;
+};
+
+float(float cx, float cy, float kind_base) GK_SpawnIntersectionKarts =
+{
+	local float placed, t;
+	local vector cand;
+
+	placed = 0;
+	t = 0;
+	while (t < 4 && placed < 2)
+	{
+		if (t == 0)      cand = cx * '1 0 0' + cy * '0 1 0' + '210 210 64';
+		else if (t == 1) cand = cx * '1 0 0' + cy * '0 1 0' + '-210 -210 64';
+		else if (t == 2) cand = cx * '1 0 0' + cy * '0 1 0' + '210 -210 64';
+		else             cand = cx * '1 0 0' + cy * '0 1 0' + '-210 210 64';
+		if (GK_SpawnAtCorner (cand, VEH_GOKART_1 + ((kind_base + placed) - 6 * floor ((kind_base + placed) / 6))))
+			placed = placed + 1;
+		t = t + 1;
+	}
+	return placed;
+};
+
+// Place 1-2 go-karts at every major Downtown intersection corner, and ensure at least 6 on other DM maps
 void() GK_MapSpawn =
 {
 	local entity e, nx, k;
-	local float existing, need, total, idx, pick, tries, placed, ok;
+	local float existing, need, total, idx, pick, tries, placed, ok, ix, iy, cx, cy, kidx;
 	local vector pos, first_pos;
 
 	if (gk_map_spawned)
@@ -2310,6 +2356,28 @@ void() GK_MapSpawn =
 	if (!deathmatch || cvar ("bm_menu_bg") > 0)
 		return;
 
+	Vehicles_Precache ();
+	if (mapname == "bakersfielddowntown" || mapname == "bakersfielddowntown_lite")
+	{
+		// 16 major intersections (G / H / Eye / Chester x 18th / 19th / 20th / 21st)
+		kidx = 0;
+		for (ix = 0; ix < 4; ix = ix + 1)
+		{
+			if (ix == 0)      cx = -13020;
+			else if (ix == 1) cx = -8556;
+			else if (ix == 2) cx = -4428;
+			else              cx = -216;
+			for (iy = 0; iy < 4; iy = iy + 1)
+			{
+				if (iy == 0)      cy = -6300;
+				else if (iy == 1) cy = -2268;
+				else if (iy == 2) cy = 1764;
+				else              cy = 5928;
+				kidx = kidx + GK_SpawnIntersectionKarts (cx, cy, kidx);
+			}
+		}
+	}
+
 	existing = 0;
 	e = nextent (world);
 	while (e != world)
@@ -2318,10 +2386,9 @@ void() GK_MapSpawn =
 			existing = existing + 1;
 		e = nextent (e);
 	}
-	need = 2 - existing;
+	need = 6 - existing;
 	if (need > 0)
 	{
-		Vehicles_Precache ();
 		placed = 0;
 		first_pos = '0 0 0';
 

@@ -736,6 +736,20 @@ void() JBM_CanTouch =
 	traceline (spot1, spot2, FALSE, self);
 	self.origin = trace_endpos;
 	org = self.origin;
+	if (other.classname == "misc_vehicle_johnbird" && other.health > 0)
+	{
+		fg_inflicting = FG_JOHNBOMB;
+		T_Damage (other, self, self.lastvictim, self.dmg * 2.5);
+		fg_inflicting = 0;
+		if (other.jb_pilot != world)
+		{
+			JBM_Spray (other.jb_pilot);
+			JB_ApplyStickySlow (other.jb_pilot, JBM_CAN_SLOW * 1.5);
+		}
+		JBM_Snd (self, "johnbomb/can_clank.wav", 1, ATTN_NORM, 0.9 + random () * 0.2);
+		JBM_CanDie ();
+		return;
+	}
 	if (other.health)
 	{
 		if (self.lastvictim == other && self.cnt > 1)
@@ -1333,16 +1347,32 @@ void() JBM_TornadoThink =
 		u = jbm_fx_tornado_deep;
 		if (u > 0)
 			pointparticles (u, self.origin + '0 0 8', '0 0 60', 2);
-		// grab everyone near enough who can see it
+		// grab everyone near enough who can see it (including flying John Birds: yank pilot out of flight!)
 		e = findradius (self.origin + '0 0 40', JBM_TOR_R * (1 + 0.45 * cr));
 		while (e)
 		{
 			if (e.classname == "player" && e.health > 0 && !e.deadflag && e.jbm_tor_ent != self && !e.bm_obs
-				&& !Veh_Driving (e) && e.veh_ride == world && !MMTank_Driving (e) && !JohnBird_Flying (e) && !RocketRider_Flying (e) && !FD_Flying (e) && !EricCannon_Active (e))
+				&& !Veh_Driving (e) && e.veh_ride == world && !MMTank_Driving (e) && !RocketRider_Flying (e) && !FD_Flying (e) && !EricCannon_Active (e))
 			{
-				traceline (self.origin + '0 0 48', e.origin, TRUE, self);
+				local vector check_org;
+				check_org = JohnBird_Flying (e) ? (e.jb_vehicle.origin + '0 0 24') : e.origin;
+				traceline (self.origin + '0 0 48', check_org, TRUE, self);
 				if (trace_fraction >= 1)
 				{
+					if (JohnBird_Flying (e))
+					{
+						local entity bird;
+						bird = e.jb_vehicle;
+						if (bird != world && !bm_wasfreed (bird))
+						{
+							fg_inflicting = FG_JOHNBOMB;
+							T_Damage (bird, self, JBM_Attacker (self.owner), 45);
+							fg_inflicting = 0;
+							if (e.jb_vehicle == bird && !bm_wasfreed (bird))
+								JB_Leave (bird, bird.origin + '0 0 20', '0 0 80', FALSE);
+						}
+						JBM_Spray (e);
+					}
 					e.jbm_tor_ent = self;
 					e.jbm_tor_ang = vectoyaw (e.origin - self.origin);
 					e.jbm_tor_r = vlen ((e.origin - self.origin) - '0 0 1' * (e.origin_z - self.origin_z));
@@ -1856,7 +1886,7 @@ void(entity seq, float pitch) JBM_Crazy =
 	if (n >= JBM_CRAZY_N)
 		n = 0;
 	seq.jbm_crazy_last = n;
-	sound7 (from, CHAN_AUTO, JBM_CrazySound (n), 0.75, ATTN_NORM * 0.3, SNDSPD * pitch);
+	sound7 (from, CHAN_AUTO, JBM_CrazySound (n), 0.75, ATTN_NORM * 0.75, SNDSPD * pitch);
 };
 
 // the end: the swollen head goes off with a Rocket Launcher explosion and it rains money
@@ -1904,7 +1934,7 @@ void(entity seq, entity head) JBM_Finale =
 		sound7 (seq, CHAN_AUTO, "weapons/explodedist.wav", 0.3, 0.4, SNDSPD);
 	}
 	sound7 (seq, CHAN_BODY, "johnbomb/hello_ghost.wav", 1, ATTN_NORM * JBM_BIG_ATTN, SNDSPD);
-	JBM_Snd (seq, "kyle/cash_register.wav", 1, ATTN_NORM * 0.4, 1);
+	JBM_Snd (seq, "kyle/cash_register.wav", 1, ATTN_NORM * 0.80, 1);
 
 	expl = spawn ();
 	expl.classname = "jbm_rocket_exp";
@@ -1991,7 +2021,7 @@ void() JBM_SeqThink =
 		if (time >= self.jbm_next && t < JBM_FLOAT_AT - 0.6)		// nothing talks over FLOATING
 		{
 			self.jbm_next = time + 1.15 + random () * 0.5;
-			sound7 (self, CHAN_VOICE, JBM_VoiceLine (), 0.75, ATTN_NORM * 0.5, SNDSPD * (0.95 + random () * 0.1));
+			sound7 (self, CHAN_VOICE, JBM_VoiceLine (), 0.75, ATTN_NORM * 0.85, SNDSPD * (0.95 + random () * 0.1));
 		}
 		if (t >= JBM_P1)
 		{
@@ -2004,7 +2034,7 @@ void() JBM_SeqThink =
 			if (head != world && !bm_wasfreed (head))
 				head.jbm_cres_t = self.jbm_cres_t;
 			self.jbm_swell_t = self.jbm_end_t - JBM_SWELL;
-			sound7 (self, CHAN_BODY, "johnbomb/tornado.wav", 0.55, ATTN_NORM * 0.4, SNDSPD);
+			sound7 (self, CHAN_BODY, "johnbomb/tornado.wav", 0.55, ATTN_NORM * 0.80, SNDSPD);
 			if (self.jbm_boom_snd == 3)		// the blast already had the slow talk
 				sound7 (self, CHAN_AUTO, "johnbomb/explode.wav", 1, ATTN_NORM * JBM_BIG_ATTN, SNDSPD);
 			else
@@ -2085,7 +2115,7 @@ void() JBM_Detonate =
 	if (fx > 0)
 		pointparticles (fx, org + '0 0 20', '0 0 0', 1);
 	sendParticle ("grenade_explosion_nodebris", org + '0 0 16', VEC_ORIGIN, 1, 0);
-	sound7 (seq, CHAN_WEAPON, "johnbomb/boom.wav", 0.7, ATTN_NORM * 0.5, SNDSPD);
+	sound7 (seq, CHAN_WEAPON, "johnbomb/boom.wav", 0.7, ATTN_NORM * 0.85, SNDSPD);
 	// one of four blast sounds, drawn per bomb
 	seq.jbm_boom_snd = floor (random () * 4);
 	if (seq.jbm_boom_snd == 1)
@@ -2097,7 +2127,7 @@ void() JBM_Detonate =
 	else
 		sound7 (seq, CHAN_AUTO, "johnbomb/explode.wav", 1, ATTN_NORM * JBM_BIG_ATTN, SNDSPD);
 	dprint ("jbm: blast sound ", ftos (seq.jbm_boom_snd), "\n");
-	sound7 (self, CHAN_ITEM, "johnbomb/quake.wav", 0.6, ATTN_NORM * 0.4, SNDSPD);
+	sound7 (self, CHAN_ITEM, "johnbomb/quake.wav", 0.6, ATTN_NORM * 0.80, SNDSPD);
 	fg_inflicting = FG_JOHNBOMB;
 	T_RadiusDamage (self, att, JBM_BLAST_DMG, world);
 	fg_inflicting = 0;

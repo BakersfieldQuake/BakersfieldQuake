@@ -1405,9 +1405,9 @@ void(entity jb, vector exit_pos, vector exit_vel, float exploding) JB_Leave =
 		if (!exploding && jb.jb_temp && jb.jb_summoner == p)
 		{
 			if (p.ud_boost >= 0.5)
-				p.jb_cooldown_t = max (p.jb_cooldown_t, time + 4.0);
+				p.jb_cooldown_t = max (p.jb_cooldown_t, time + 3.0);
 			else
-				p.jb_cooldown_t = max (p.jb_cooldown_t, time + 6.0);
+				p.jb_cooldown_t = max (p.jb_cooldown_t, time + 4.0);
 		}
 		yaw = p.v_angle_y;
 		JB_ReleasePlayer (p, exit_pos, exit_vel, yaw);
@@ -2635,12 +2635,12 @@ void() JB_Die =
 		if (self.jb_temp)
 		{
 			if (pilot.ud_boost >= 0.5)
-				pilot.jb_cooldown_t = time + 12.0;
+				pilot.jb_cooldown_t = time + 10.0;
 			else
-				pilot.jb_cooldown_t = time + 25.0;
+				pilot.jb_cooldown_t = time + 20.0;
 		}
 		else
-			pilot.jb_cooldown_t = time + 6.0;
+			pilot.jb_cooldown_t = time + 4.0;
 		eject_vel = self.velocity * 0.45 + '0 0 240';
 		JB_Leave (self, JB_FindExitPos (self, pilot), eject_vel, TRUE);
 	}
@@ -2707,7 +2707,7 @@ void() JB_DieBlast =
 		self.effects = self.effects | EF_NODRAW;
 		self.velocity = '0 0 0';
 		self.think = JB_Respawn;
-		self.nextthink = time + 22;
+		self.nextthink = time + 15;
 	}
 };
 

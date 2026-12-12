@@ -942,9 +942,9 @@ void(entity v, float imp, vector at) Veh_Crash =
 		Veh_AddShake (driver, bound (2.2, imp / 145, 9.5), bound (0.20, imp / 1200, 0.52));
 	if (v.veh_kind == VEH_VAN)
 	{
-		if (imp > 650 && driver != world)
-			Veh_JoltDriver (v, driver, min (45, (imp - 650) * 0.055));
-		dmg = (imp - 300) * 0.10;
+		if (imp > 850 && driver != world)
+			Veh_JoltDriver (v, driver, min (30, (imp - 850) * 0.04));
+		dmg = (imp - 450) * 0.05;
 	}
 	else
 	{
@@ -2580,7 +2580,7 @@ float() Veh_DriveFrame =
 					living = TRUE;
 				Veh_RamHit (v, vd_hitent, imp);
 			}
-			if (!living && (imp >= 1150 || (imp >= 520 && v.veh_state == VEH_STATE_FIRE)))
+			if (!living && ((v.veh_kind != VEH_VAN && (imp >= 1150 || (imp >= 520 && v.veh_state == VEH_STATE_FIRE))) || (v.veh_kind == VEH_VAN && v.veh_state == VEH_STATE_FIRE && imp >= 1100)))
 			{
 				// Catastrophic high-speed wall crash fireball!
 				Veh_Crash (v, imp, vd_hitpos);
@@ -2639,7 +2639,7 @@ float() Veh_DriveFrame =
 				Veh_Crash (v, jam_spd * 0.85, v.origin + '0 0 28');
 				if (self.veh_van != v)
 					return TRUE;
-				if (jam_spd >= 1000 || (jam_spd >= 480 && v.veh_state == VEH_STATE_FIRE))
+				if ((v.veh_kind != VEH_VAN && (jam_spd >= 1000 || (jam_spd >= 480 && v.veh_state == VEH_STATE_FIRE))) || (v.veh_kind == VEH_VAN && v.veh_state == VEH_STATE_FIRE && jam_spd >= 950))
 				{
 					local entity oldself3;
 					v.veh_igniter = self;
@@ -2693,7 +2693,7 @@ float() Veh_DriveFrame =
 			if (imp > 580)
 			{
 				Veh_Crash (v, imp * 0.65, org1);		// only massive drops hurt
-				if (v.veh_state != VEH_STATE_WRECK && (imp > 1550 || (imp > 850 && v.veh_state == VEH_STATE_FIRE)))
+				if (v.veh_state != VEH_STATE_WRECK && ((v.veh_kind != VEH_VAN && (imp > 1550 || (imp > 850 && v.veh_state == VEH_STATE_FIRE))) || (v.veh_kind == VEH_VAN && v.veh_state == VEH_STATE_FIRE && imp > 1550)))
 				{
 					local entity oldself2;
 					v.veh_igniter = self;

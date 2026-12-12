@@ -497,11 +497,35 @@ def build_all_sounds(bakersfield_pk3: Path, foreloco_pk3: Path | None = None) ->
             "sound/flyvehicles/will_crash.wav": synth_will_crash(),
         }
 
-        # Curated voice / horn clips from bakersfield.pk3 (normalized & loudness-leveled)
+        # Curated voice / horn clips from bakersfield.pk3 + flying_vehicles/sfx (normalized & loudness-leveled)
         if "sound/eric_cannon/canislupusfantasy2.wav" in z_bako.namelist():
             sfx["sound/flyvehicles/eric_voice1.wav"] = _norm_lim(_load_pk3_wav_mono(z_bako, "sound/eric_cannon/canislupusfantasy2.wav"), 0.90)
         if "sound/eric_cannon/doppler_scream.wav" in z_bako.namelist():
             sfx["sound/flyvehicles/eric_voice2.wav"] = _norm_lim(_load_pk3_wav_mono(z_bako, "sound/eric_cannon/doppler_scream.wav"), 0.88)
+        sfx_dir = HERE / "sfx"
+        for idx, fname in (
+            (3, "CanisLupusFantasy.wav"),
+            (4, "canislupusfantasyooooo.wav"),
+            (5, "heyericwhatsup.wav"),
+            (6, "internet.wav"),
+        ):
+            fpath = sfx_dir / fname
+            if fpath.is_file():
+                with wave.open(str(fpath), "rb") as w:
+                    sr, ch, sw, nf = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
+                    raw = w.readframes(nf)
+                if sw == 1:
+                    arr = (np.frombuffer(raw, dtype=np.uint8).astype(np.float64) - 128.0) / 128.0
+                elif sw == 2:
+                    arr = np.frombuffer(raw, dtype="<i2").astype(np.float64) / 32768.0
+                else:
+                    raise ValueError(f"Unsupported sample width {sw} in {fpath}")
+                if ch > 1:
+                    arr = arr.reshape(-1, ch).mean(axis=1)
+                if sr != SR and len(arr) > 1:
+                    new_len = max(1, int(round(len(arr) * (SR / float(sr)))))
+                    arr = np.interp(np.linspace(0.0, 1.0, new_len), np.linspace(0.0, 1.0, len(arr)), arr)
+                sfx[f"sound/flyvehicles/eric_voice{idx}.wav"] = _norm_lim(arr, 0.90)
         if "sound/friends/megamayan.wav" in z_bako.namelist():
             sfx["sound/flyvehicles/will_horn.wav"] = _norm_lim(_load_pk3_wav_mono(z_bako, "sound/friends/megamayan.wav"), 0.90)
         elif "sound/weapons/megahorn.wav" in z_bako.namelist():

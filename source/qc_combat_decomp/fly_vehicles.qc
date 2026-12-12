@@ -61,6 +61,10 @@ void() FlyVeh_Precache =
 	precache_sound ("flyvehicles/eric_flip.wav");
 	precache_sound ("flyvehicles/eric_voice1.wav");
 	precache_sound ("flyvehicles/eric_voice2.wav");
+	precache_sound ("flyvehicles/eric_voice3.wav");
+	precache_sound ("flyvehicles/eric_voice4.wav");
+	precache_sound ("flyvehicles/eric_voice5.wav");
+	precache_sound ("flyvehicles/eric_voice6.wav");
 	precache_sound ("flyvehicles/eric_crash.wav");
 
 	// Will Riding Mega Man SFX
@@ -197,19 +201,46 @@ void(entity fv, float vol, float pitch_pct) FV_PlayCycleSfx =
 	sound7 (fv, CHAN_BODY, s, vol, 0.65, pitch_pct);
 };
 
+string(entity fv) FV_PickEricVoice =
+{
+	local float idx;
+
+	// Cycle across Canis Lupus & internet lag clips without repeating back-to-back
+	idx = floor (random () * 6);
+	if (idx == fv.fv_voice_idx)
+		idx = idx + 1;
+	if (idx >= 6)
+		idx = 0;
+	fv.fv_voice_idx = idx;
+	if (idx == 0) return "flyvehicles/eric_voice1.wav";	// canislupusfantasy2
+	if (idx == 1) return "flyvehicles/eric_voice3.wav";	// CanisLupusFantasy
+	if (idx == 2) return "flyvehicles/eric_voice4.wav";	// canislupusfantasyooooo
+	if (idx == 3) return "flyvehicles/eric_voice5.wav";	// heyericwhatsup
+	if (idx == 4) return "flyvehicles/eric_voice6.wav";	// internet (fed up with internet lag)
+	return "flyvehicles/eric_voice2.wav";				// doppler_scream
+};
+
 void(entity fv) FV_PlayHornOrVoice =
 {
 	local string s;
 
 	if (fv.fv_kind == FV_PLANE)
+	{
 		s = "flyvehicles/plane_horn.wav";
+		fv.fv_voice_t = time + 18.0 + random () * 14.0;
+	}
 	else if (fv.fv_kind == FV_ERIC)
-		s = (random () < 0.6) ? "flyvehicles/eric_voice1.wav" : "flyvehicles/eric_voice2.wav";
+	{
+		s = FV_PickEricVoice (fv);
+		fv.fv_voice_t = time + 6.0 + random () * 4.0;
+	}
 	else
+	{
 		s = "flyvehicles/will_horn.wav";
+		fv.fv_voice_t = time + 18.0 + random () * 14.0;
+	}
 
 	sound (fv, CHAN_VOICE, s, 1, 0.50);
-	fv.fv_voice_t = time + 18.0 + random () * 14.0;
 };
 
 vector(entity fv, vector ofs) FV_LocalToWorld =
@@ -427,7 +458,7 @@ void(entity fv) FV_Park =
 	fv.angles_z = 0;
 	fv.skin = (fv.health <= FV_LOW_HP) ? 1 : 0;
 	fv.frame = 60;
-	setsize (fv, '-28 -36 -2', '28 36 58');
+	setsize (fv, FV_HULL_MIN, FV_HULL_MAX);
 
 	start = fv.origin + '0 0 24';
 	endp = fv.origin - '0 0 120';
@@ -642,14 +673,17 @@ void(entity p, entity fv) FV_Enter =
 	fv.movetype = MOVETYPE_NONE;
 	fv.solid = SOLID_BBOX;
 	fv.takedamage = DAMAGE_AIM;
-	setsize (fv, '-28 -36 -4', '28 36 58');
-	setorigin (fv, fv.origin + '0 0 14');
+	setsize (fv, FV_HULL_MIN, FV_HULL_MAX);
+	tracebox (fv.origin, fv.mins, fv.maxs, fv.origin + '0 0 14', TRUE, fv);
+	if (!trace_startsolid && !trace_allsolid && trace_fraction >= 1)
+		setorigin (fv, fv.origin + '0 0 14');
+	fv.fv_last_safe_org = fv.origin;
 	fv.velocity = '0 0 160';
 	fv.angles_x = 0;
 	fv.angles_y = p.v_angle_y;
 	fv.angles_z = 0;
 	fv.fv_flap_t = time + 0.14;
-	fv.fv_voice_t = time + 1.2;
+	fv.fv_voice_t = (fv.fv_kind == FV_ERIC) ? (time + 2.2 + random () * 1.5) : (time + 1.2);
 	fv.fv_swoop_until = 0;
 
 	p.movetype = MOVETYPE_NONE;
@@ -728,6 +762,53 @@ void(entity fv, entity pilot, entity hit) FV_CheckSwoopRam =
 	fv_inflicting = 0;
 };
 
+float(entity fv) FV_Depenetrate =
+{
+	local float r, a;
+	local vector cand, dir;
+
+	for (r = 8; r <= 64; r = r + 14)
+	{
+		cand = fv.origin + '0 0 1' * r;
+		tracebox (cand, fv.mins, fv.maxs, cand, TRUE, fv);
+		if (!trace_startsolid && !trace_allsolid)
+		{
+			setorigin (fv, cand);
+			return TRUE;
+		}
+		cand = fv.origin - '0 0 1' * r;
+		tracebox (cand, fv.mins, fv.maxs, cand, TRUE, fv);
+		if (!trace_startsolid && !trace_allsolid)
+		{
+			setorigin (fv, cand);
+			return TRUE;
+		}
+		for (a = 0; a < 360; a = a + 45)
+		{
+			dir_x = cos (a * 0.0174533);
+			dir_y = sin (a * 0.0174533);
+			dir_z = 0;
+			cand = fv.origin + dir * r;
+			tracebox (cand, fv.mins, fv.maxs, cand, TRUE, fv);
+			if (!trace_startsolid && !trace_allsolid)
+			{
+				setorigin (fv, cand);
+				return TRUE;
+			}
+		}
+	}
+	if (vlen (fv.fv_last_safe_org) > 0)
+	{
+		tracebox (fv.fv_last_safe_org, fv.mins, fv.maxs, fv.fv_last_safe_org, TRUE, fv);
+		if (!trace_startsolid && !trace_allsolid)
+		{
+			setorigin (fv, fv.fv_last_safe_org);
+			return TRUE;
+		}
+	}
+	return FALSE;
+};
+
 void(entity fv, entity pilot, float dt) FV_SlideMove =
 {
 	local vector start, dest, rem, n1;
@@ -747,11 +828,19 @@ void(entity fv, entity pilot, float dt) FV_SlideMove =
 	tracebox (start, fv.mins, fv.maxs, dest, FALSE, fv);
 	if (trace_allsolid || trace_startsolid)
 	{
-		tracebox (start + '0 0 8', fv.mins, fv.maxs, start + '0 0 8', TRUE, fv);
-		if (!trace_startsolid)
-			setorigin (fv, start + '0 0 8');
-		return;
+		if (FV_Depenetrate (fv))
+		{
+			start = fv.origin;
+			dest = start + fv.velocity * dt;
+			tracebox (start, fv.mins, fv.maxs, dest, FALSE, fv);
+		}
+		if (trace_allsolid || trace_startsolid)
+		{
+			fv.velocity = fv.velocity * 0.25;
+			return;
+		}
 	}
+	fv.fv_last_safe_org = trace_endpos;
 	setorigin (fv, trace_endpos);
 	if (trace_fraction >= 1)
 		return;
@@ -1026,6 +1115,8 @@ float() FlyVeh_Frame =
 			makevectors (self.v_angle);
 			fv.velocity = fv.velocity + v_forward * 240 + '0 0 180';
 			sound7 (fv, CHAN_ITEM, FV_SoundFlip (fv.fv_kind), 0.92, 0.6, 105 + crandom () * 8);
+			if (fv.fv_kind == FV_ERIC && random () < 0.65)
+				FV_PlayHornOrVoice (fv);
 		}
 	}
 	else if (self.impulse >= 161 && self.impulse <= 166 && autocvar_sv_cheats)
@@ -1078,6 +1169,11 @@ float() FlyVeh_Frame =
 			{
 				fv.fv_boost_snd_t = time + 0.75;
 				sound (fv, CHAN_ITEM, FV_SoundBoost (fv.fv_kind), 1, 0.6);
+				if (fv.fv_kind == FV_ERIC && time >= fv.fv_voice_manual_t)
+				{
+					fv.fv_voice_manual_t = time + 2.5;
+					FV_PlayHornOrVoice (fv);
+				}
 			}
 		}
 	}
@@ -1248,6 +1344,11 @@ float() FlyVeh_Frame =
 				fv.fv_ammo_regen_t = time + FV_AMMO_RECHARGE_DELAY + FV_AMMO_RECHARGE_TIME;
 				shot_spd = max (1580, (fv.velocity * aim_dir) + 950);
 				FV_LaunchProjectile (fv, self, muz, aim_dir, shot_spd, 28);
+				if (fv.fv_kind == FV_ERIC && random () < 0.25 && time >= fv.fv_voice_manual_t)
+				{
+					fv.fv_voice_manual_t = time + 3.0;
+					FV_PlayHornOrVoice (fv);
+				}
 				if (fv.fv_ammo <= 0)
 					fv.fv_dry_snd_t = time + 0.50;
 			}
@@ -1573,7 +1674,7 @@ void() FV_Die =
 	self.fv_blast_pilot = pilot;
 	if (pilot != world)
 	{
-		pilot.fv_cooldown_t = time + (self.fv_temp ? 10.0 : 5.0);
+		pilot.fv_cooldown_t = time + (self.fv_temp ? 5.0 : 3.0);
 		eject_vel = self.velocity * 0.45 + '0 0 240';
 		FV_Leave (self, FV_FindExitPos (self, pilot), eject_vel, TRUE);
 	}
@@ -1672,7 +1773,7 @@ void() FV_DieBlast =
 		self.effects = self.effects | EF_NODRAW;
 		self.velocity = '0 0 0';
 		self.think = FV_Respawn;
-		self.nextthink = time + 22;
+		self.nextthink = time + 12;
 	}
 };
 
@@ -1917,7 +2018,7 @@ float(float kind) FlyVeh_SummonKind =
 		return FALSE;
 	}
 
-	tracebox (self.origin + '0 0 8', '-16 -16 -4', '16 16 54', self.origin + '0 0 18', FALSE, self);
+	tracebox (self.origin + '0 0 12', FV_HULL_MIN, FV_HULL_MAX, self.origin + '0 0 18', FALSE, self);
 	if (trace_startsolid || trace_allsolid || trace_fraction < 1)
 	{
 		sprint (self, "Need open headroom to summon flying vehicle!\n");
@@ -1974,7 +2075,7 @@ void() FlyVeh_Impulse =
 		fv = FV_SpawnVehicle (kind, org, self.v_angle_y, TRUE);
 		fv.fv_summoner = self;
 		fv.movetype = MOVETYPE_NONE;
-		setsize (fv, '-28 -36 -4', '28 36 58');
+		setsize (fv, FV_HULL_MIN, FV_HULL_MAX);
 		fv.fv_spawn_org = org;
 		fv.fv_ai = TRUE;
 		fv.fv_ai_strafe = 1;

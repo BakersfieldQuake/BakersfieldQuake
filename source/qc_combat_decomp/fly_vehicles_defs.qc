@@ -120,6 +120,11 @@ float	fv_inflicting;
 .float	fv_spin_cd;
 .float	fv_cam_pull;
 .float	fv_bump_t;
+.vector	fv_last_safe_org;
+.float	fv_voice_idx;
+
+vector	FV_HULL_MIN		= '-22 -22 -2';
+vector	FV_HULL_MAX		= '22 22 52';
 
 void(entity pad, entity fv) SkyPad_LaunchFlyVeh;
 
