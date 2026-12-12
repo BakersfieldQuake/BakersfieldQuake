@@ -828,6 +828,13 @@ void() trigger_push_touch =
 {
 	if (other.movetype == MOVETYPE_PUSH)
 		return;
+	if (other.classname == "megaman")
+	{
+		MM_LaunchOnPushPad (other, self);
+		if (self.spawnflags & PUSH_ONCE)
+			BM_PushRemove (self);
+		return;
+	}
 	if (((other.classname == "grenade") || ((self.spawnflags & PUSH_ALL) && (other.classname != "missile"))))
 	{
 		if ((self.spawnflags & ADD_VEL))

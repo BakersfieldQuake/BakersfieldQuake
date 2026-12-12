@@ -368,11 +368,11 @@ void() MM_WheelThink =
 
 	if (self.mm_state == 0)
 	{
-		// Airborne elastic bounce phase: spin tread via self.frame, keep angles_x = 0
-		self.angles_x = 0;
+		// Advance wheel spin frame smoothly (<= 0.95 frame/tick so MD3 lerp never collapses the tread)
 		self.mm_dist = self.mm_dist + 13;
-		f = self.mm_dist / MM_WHEEL_FRAME;
-		self.frame = floor (f - 16 * floor (f / 16));
+		self.mm_wheel_f = self.mm_wheel_f + 0.92;
+		self.mm_wheel_f = self.mm_wheel_f - 16 * floor (self.mm_wheel_f / 16);
+		self.frame = floor (self.mm_wheel_f);
 
 		if (vlen (self.velocity) > 40)
 			self.mm_roll_yaw = vectoyaw (self.velocity);
@@ -442,10 +442,11 @@ void() MM_WheelThink =
 			return;
 		}
 
-		// Advance wheel spin frame from distance rolled
+		// Advance wheel spin frame smoothly from speed (<= 0.95 frame/tick so MD3 lerp never collapses)
 		self.mm_dist = self.mm_dist + step;
-		f = self.mm_dist / MM_WHEEL_FRAME;
-		self.frame = floor (f - 16 * floor (f / 16));
+		self.mm_wheel_f = self.mm_wheel_f + min (0.95, step / MM_WHEEL_FRAME);
+		self.mm_wheel_f = self.mm_wheel_f - 16 * floor (self.mm_wheel_f / 16);
+		self.frame = floor (self.mm_wheel_f);
 
 		// Banked gyroscopic curvature: leaning wheel steers smoothly into an arc
 		self.mm_roll_yaw = MM_NormYaw (self.mm_roll_yaw - self.mm_lean * 0.16);
@@ -815,13 +816,101 @@ void() MegaMan_Dud =
 #endif
 };
 
+void(float delta_frames) MegaMan_AdvanceWheels =
+{
+	local float step;
+
+	step = delta_frames;
+	if (step > 0.95)
+		step = 0.95;
+	if (step < 0)
+		step = 0;
+	self.mm_wheel_f = self.mm_wheel_f + step;
+	self.mm_wheel_f = self.mm_wheel_f - 16 * floor (self.mm_wheel_f / 16);
+	self.frame = floor (self.mm_wheel_f);
+};
+
 void() MegaMan_SpinWheels =
 {
-	local float f;
-
-	f = self.mm_dist / MM_WHEEL_FRAME;
-	self.frame = floor (f - 16 * floor (f / 16));
+	MegaMan_AdvanceWheels (0.95);
 };
+
+// Launch a Mega Man projectile off any trigger_push jump pad or trigger_kart_boost pad
+void(entity mm, entity pad) MM_LaunchOnPushPad =
+{
+	local vector hdir, vel;
+	local float spd, is_flat_boost;
+
+	if (!mm || !pad || time < mm.skypad_cool_t)
+		return;
+	mm.skypad_cool_t = time + 0.35;
+	mm.skypad_steer_t = time + 0.55;
+	mm.mm_state = 0;
+	mm.movetype = MOVETYPE_TOSS;
+	mm.flags = mm.flags - (mm.flags & FL_ONGROUND);
+	setorigin (mm, mm.origin + '0 0 4');
+
+	spd = pad.speed;
+	if (!spd)
+		spd = 1000;
+	is_flat_boost = (pad.classname == "trigger_kart_boost" || (fabs (pad.movedir_z) < 0.25 && vlen (pad.movedir) > 0.1));
+	if (is_flat_boost)
+	{
+		hdir = pad.movedir;
+		hdir_z = 0;
+		if (vlen (hdir) > 0.05)
+			hdir = normalize (hdir);
+		else
+		{
+			makevectors ('0 1 0' * mm.angles_y);
+			hdir = v_forward;
+		}
+		vel = hdir * 900 + '0 0 260';
+	}
+	else if (pad.spawnflags & 16)	// ADD_VEL
+		vel = mm.velocity + spd * pad.movedir * 5;
+	else
+		vel = spd * pad.movedir * 10;
+
+	if (vel_z < 240 && pad.movedir_z >= 0)
+		vel_z = 260;
+	mm.velocity = vel;
+	hdir = vel;
+	hdir_z = 0;
+	if (vlen (hdir) > 20)
+		mm.angles_y = vectoyaw (hdir);
+	mm.angles_x = -20;
+	if (!(pad.spawnflags & 8))		// NO_SOUND
+		sound7 (mm, CHAN_AUTO, "ambience/windfly.wav", 0.55, ATTN_NORM, SNDSPD * (0.95 + random () * 0.12));
+};
+
+#ifdef COMBATPLUS
+void() MM_CheckJumpPads =
+{
+	local entity e;
+	local vector bmin, bmax;
+
+	if (time < self.skypad_cool_t)
+		return;
+	bmin = self.origin + self.mins - '4 4 6';
+	bmax = self.origin + self.maxs + '4 4 6';
+	e = bm_push_head;
+	while (e != world)
+	{
+		if (!bm_wasfreed (e))
+		{
+			if (bmin_x <= e.absmax_x && bmax_x >= e.absmin_x && bmin_y <= e.absmax_y && bmax_y >= e.absmin_y && bmin_z <= e.absmax_z && bmax_z >= e.absmin_z)
+			{
+				MM_LaunchOnPushPad (self, e);
+				if (e.spawnflags & 1)	// PUSH_ONCE
+					BM_PushRemove (e);
+				return;
+			}
+		}
+		e = e.bm_push_next;
+	}
+};
+#endif
 
 // somebody it should go for (and may go off on): another player in deathmatch (never the owner, never a teammate
 // under teamplay, never an invisible Rob Dob pilot), a monster otherwise. self = the Mega Man.
@@ -1238,10 +1327,13 @@ void() MegaMan_Think =
 
 	if (self.mm_state == 0)
 	{
-		// in the air; wheels spin while it flies
+		// in the air; wheels spin smoothly while it flies
 		self.mm_dist = self.mm_dist + 10;
-		MegaMan_SpinWheels ();
+		MegaMan_AdvanceWheels (0.65);
 
+#ifdef COMBATPLUS
+		MM_CheckJumpPads ();
+#endif
 		// wedged in a wall (fired point blank): just blow up there, like a rocket would
 		if (self.origin == self.mm_lastorg && !(self.flags & FL_ONGROUND))
 			self.mm_stuck = self.mm_stuck + 1;
@@ -1288,6 +1380,11 @@ void() MegaMan_Think =
 	}
 
 	// driving
+#ifdef COMBATPLUS
+	MM_CheckJumpPads ();
+	if (self.mm_state == 0)
+		return;
+#endif
 	self.angles_x = 0;
 	self.angles_z = 0;
 	pitch = 100;
@@ -1421,9 +1518,6 @@ void() MegaMan_Touch =
 // shot down on the way: deferred to next tick so T_RadiusDamage never clobbers a caller's findradius .chain!
 void() MegaMan_ShotPop =
 {
-	mm_inflicting = TRUE;
-	T_RadiusDamage (self, self.owner, 30, world);
-	mm_inflicting = FALSE;
 	MegaMan_Dud ();
 };
 
@@ -1507,7 +1601,7 @@ void() MegaMan_Launch =
 	mm.angles_y = self.v_angle_y;
 
 	mm.effects = 0;				// normal scene lighting (no intense blue glow)
-	mm.takedamage = DAMAGE_YES;		// you can shoot him down
+	mm.takedamage = DAMAGE_AIM;		// any player can shoot him down cleanly
 	mm.health = MM_HEALTH;
 	mm.th_die = MegaMan_Shot;
 	mm.touch = MegaMan_Touch;
@@ -1520,7 +1614,7 @@ void() MegaMan_Launch =
 	// start in front of the player, but not inside a wall
 	traceline (self.origin + '0 0 12', self.origin + '0 0 8' + v_forward * 38 + v_right * 8, TRUE, self);
 	setorigin (mm, trace_endpos);
-	PC_Register (mm, PC_KIND_HEAVY, 28);
+	PC_Register (mm, PC_KIND_LIGHT, 28);
 #ifdef COMBATPLUS
 	Underdog_BlueShell (mm);
 #endif

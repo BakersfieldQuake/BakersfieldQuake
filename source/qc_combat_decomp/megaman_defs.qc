@@ -50,9 +50,11 @@ void() MegaMan_Attack;
 void() MegaMan_Select;
 void(entity p) MegaMan_Give;
 void() MegaMan_ViewFrame;
+void(entity mm, entity pad) MM_LaunchOnPushPad;
 
 .float	mm_state;
 .float	mm_dist;		// distance rolled so far; picks the wheel-spin frame (16 per revolution)
+.float	mm_wheel_f;		// smooth wheel frame accumulator (<= 1 frame/tick so r_lerpmodels never collapses)
 .float	mm_born;
 .float	mm_stuck;		// consecutive ticks airborne without moving
 .vector	mm_lastorg;
@@ -98,7 +100,7 @@ float	MM_SEEK_RANGE	= 4000;		// how far it can sense an enemy (the whole map): i
 float	MM_LEAP_RANGE	= 300;		// leaps at enemies this close
 float	MM_PROXIMITY	= 40;		// detonate this close to an enemy
 float	MM_DRIVE_LEN	= 3.42;		// length of the driving sound; it restarts as it ends
-float	MM_HEALTH		= 40;		// how much shooting it takes to stop him
+float	MM_HEALTH		= 1;		// pops in 1 hit when shot down by another player
 float	MM_MAX_AMMO		= 6;
 float	MM_REGEN_TIME	= 1.5;		// seconds per Mega Man recharged
 

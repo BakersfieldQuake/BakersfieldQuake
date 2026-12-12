@@ -21566,18 +21566,18 @@ airfriction 0.6
 
 effect mm_tank_bar_trail
 notunderwater
-trailspacing 18
+trailspacing 8
 count 1
 type smoke
 tex 0 7
-color 0x262220 0x584638
-size 4.2 7.0
-sizeincrease 5
-alpha 36 58 145
-originjitter 3 3 3
+color 0x3a3632 0x726a62
+size 4.5 7.5
+sizeincrease 7
+alpha 85 130 175
+originjitter 2.5 2.5 2.5
 velocitymultiplier 0.08
-velocityjitter 20 20 20
-gravity -0.04
+velocityjitter 18 18 18
+gravity -0.05
 airfriction 1.35
 
 effect mm_tank_bar_trail
