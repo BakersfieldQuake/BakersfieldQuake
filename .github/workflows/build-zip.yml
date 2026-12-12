@@ -249,6 +249,9 @@ jobs:
       - name: Apply item, vehicle, cannon, and indoor powerup audit to bakersfielddowntown.bsp
         run: python -I repo/source/mm_tools/patch_bakersfielddowntown_audit.py out/BAKOQUAKE/BakersfieldQuake/maps/bakersfielddowntown.bsp
 
+      - name: Restore 173 func_breakable glass windows in bakersfielddowntown.bsp
+        run: python -I repo/source/mm_tools/patch_bakersfielddowntown_glass.py out/BAKOQUAKE/BakersfieldQuake/maps/bakersfielddowntown.bsp --check-idempotent
+
       - name: Cache ericw-tools
         id: cache_ericw
         uses: actions/cache/restore@v6
@@ -1363,6 +1366,9 @@ jobs:
                   errors.append(f"bakersfielddowntown.bsp expected 18 misc_lan_quakedesk LAN desks, found {n_qdesk_cls}")
               if l0_txt.count('"classname" "item_powerup_foreloco"') > 0:
                   errors.append("bakersfielddowntown.bsp still contains removed item_powerup_foreloco spawns")
+              n_glass = l0_txt.count('"classname" "func_breakable"')
+              if n_glass < 173:
+                  errors.append(f"bakersfielddowntown.bsp expected >=173 func_breakable glass windows, found {n_glass}")
 
           pr_bsp = os.path.join(root, "BakersfieldQuake", "maps", "practice.bsp")
           pr_lit = os.path.join(root, "BakersfieldQuake", "maps", "practice.lit")
