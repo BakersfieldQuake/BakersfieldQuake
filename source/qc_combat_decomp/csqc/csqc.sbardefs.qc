@@ -723,8 +723,8 @@ void() DrawScoreboard =
 	row_h = 12;
 	fsz = (BM_GetUIFont() > 0) ? 5.6 : 5.2;
 	row_max = min(cnt, 16);
-	bw = min(500, cw - 24);
-	bh = 56 + max(1, row_max) * row_h + 24;
+	bw = min(340, cw - 24);
+	bh = 50 + max(1, row_max) * row_h + 6;
 	if (bh > ch - 20)
 		bh = ch - 20;
 	x0 = (cw - bw) * 0.5;
@@ -742,33 +742,36 @@ void() DrawScoreboard =
 
 	hdr = "BAKERSFIELD QUAKE";
 	if (world.message != "")
-		hdr = strcat("BAKERSFIELD QUAKE  -  ", strdecolorize(world.message));
-	BM_SBText(x0 + 10, y0 + 5, hdr, fsz + 0.8, '0.98 0.80 0.30', 0.98);
+	{
+		hdr = strdecolorize(world.message);
+		if (strlen(hdr) > 22)
+			hdr = strcat(substring(hdr, 0, 21), ".");
+	}
+	BM_SBText(x0 + 8, y0 + 5, hdr, fsz + 0.5, '0.98 0.80 0.30', 0.98);
 
 	if (ctf)
-		sub = strcat("Capture Limit ", ftos(frag_limit), "  |  Red ", ftos(RED_CAPS), " - Blue ", ftos(BLUE_CAPS));
+		sub = strcat("Cap ", ftos(frag_limit), " | R ", ftos(RED_CAPS), "-", ftos(BLUE_CAPS), " B");
 	else if (frag_limit > 0)
-		sub = strcat("Frag Limit ", ftos(frag_limit), "  |  Players: ", ftos(cnt));
+		sub = strcat("Frag Limit ", ftos(frag_limit), " | ", ftos(cnt), "P");
 	else
-		sub = strcat("Free Play  |  Players: ", ftos(cnt));
-	BM_SBTextRight(x0 + bw - 10, y0 + 6, sub, fsz - 0.3, '0.88 0.86 0.80', 0.94);
+		sub = strcat("Players: ", ftos(cnt));
+	BM_SBTextRight(x0 + bw - 8, y0 + 6, sub, fsz - 0.3, '0.88 0.86 0.80', 0.94);
 
 	// Column headers
 	y = y0 + 27;
 	drawfill((x0 + 6) * '1 0 0' + (y - 1) * '0 1 0', (bw - 12) * '1 0 0' + '0 10 0', '0.12 0.10 0.09', 0.85, DRAWFLAG_NORMAL);
-	BM_SBText(x0 + 10, y + 1, "#", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBText(x0 + 28, y + 1, "PLAYER", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBTextRight(x0 + bw - 210, y + 1, "KILLS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBTextRight(x0 + bw - 166, y + 1, "DEATHS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBTextRight(x0 + bw - 126, y + 1, "FRAGS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBTextRight(x0 + bw - 92, y + 1, "PING", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBText(x0 + bw - 82, y + 1, "STATUS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBText(x0 + 8, y + 1, "#", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBText(x0 + 22, y + 1, "PLAYER", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBTextRight(x0 + bw - 144, y + 1, "KILLS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBTextRight(x0 + bw - 106, y + 1, "DEATHS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBTextRight(x0 + bw - 72, y + 1, "FRAGS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	BM_SBText(x0 + bw - 64, y + 1, "STATUS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
 
 	y = y + 12;
 	my_slot = player_localnum;
 	if (cnt == 0)
 	{
-		BM_SBText(x0 + 16, y + 2, "Waiting for players...", fsz, '0.75 0.75 0.75', 0.85);
+		BM_SBText(x0 + 14, y + 2, "Waiting for players...", fsz, '0.75 0.75 0.75', 0.85);
 	}
 	else
 	{
@@ -780,19 +783,14 @@ void() DrawScoreboard =
 			if (pname == "")
 				pname = strcat("Player ", ftos(slot + 1));
 			pname = strdecolorize(pname);
-			if (strlen(pname) > 22)
-				pname = strcat(substring(pname, 0, 21), ".");
+			if (strlen(pname) > 16)
+				pname = strcat(substring(pname, 0, 15), ".");
 
 			fr = bm_sc_frags[slot];
 			kl = bm_sc_kills[slot];
 			dth = bm_sc_deaths[slot];
 			bst = bm_sc_boost[slot];
 			flg = bm_sc_flags[slot];
-			s_ping = getplayerkeyvalue(slot, "ping");
-			if ((flg & 2) || s_ping == "" || s_ping == "0")
-				s_ping = (flg & 2) ? "BOT" : "0ms";
-			else
-				s_ping = strcat(s_ping, "ms");
 
 			if (is_me)
 				drawfill((x0 + 6) * '1 0 0' + (y - 1) * '0 1 0', (bw - 12) * '1 0 0' + (row_h - 1) * '0 1 0', '0.52 0.22 0.08', 0.45, DRAWFLAG_NORMAL);
@@ -804,12 +802,11 @@ void() DrawScoreboard =
 			s_deaths = ftos(dth);
 			s_frags = ftos(fr);
 
-			BM_SBText(x0 + 10, y + 1, ftos(i + 1), fsz, '0.78 0.74 0.65', 0.90);
-			BM_SBText(x0 + 28, y + 1, pname, fsz, row_col, 0.96);
-			BM_SBTextRight(x0 + bw - 210, y + 1, s_kills, fsz, '0.55 0.95 0.62', 0.95);
-			BM_SBTextRight(x0 + bw - 166, y + 1, s_deaths, fsz, '0.98 0.52 0.48', 0.95);
-			BM_SBTextRight(x0 + bw - 126, y + 1, s_frags, fsz, '1 0.85 0.35', 0.98);
-			BM_SBTextRight(x0 + bw - 92, y + 1, s_ping, fsz - 0.5, '0.75 0.78 0.82', 0.86);
+			BM_SBText(x0 + 8, y + 1, ftos(i + 1), fsz, '0.78 0.74 0.65', 0.90);
+			BM_SBText(x0 + 22, y + 1, pname, fsz, row_col, 0.96);
+			BM_SBTextRight(x0 + bw - 144, y + 1, s_kills, fsz, '0.55 0.95 0.62', 0.95);
+			BM_SBTextRight(x0 + bw - 106, y + 1, s_deaths, fsz, '0.98 0.52 0.48', 0.95);
+			BM_SBTextRight(x0 + bw - 72, y + 1, s_frags, fsz, '1 0.85 0.35', 0.98);
 
 			s_stat = "-";
 			st_col = '0.50 0.52 0.56';
@@ -821,9 +818,9 @@ void() DrawScoreboard =
 			else if (bst > 0)
 			{
 				if (flg & 8)
-					s_stat = strcat("LAST ST +", ftos(bst), "%");
+					s_stat = strcat("LAST +", ftos(bst), "%");
 				else
-					s_stat = strcat("UNDERDOG +", ftos(bst), "%");
+					s_stat = strcat("UD +", ftos(bst), "%");
 				st_col = '0.32 0.95 0.52';
 			}
 			else if (flg & 4)
@@ -831,17 +828,11 @@ void() DrawScoreboard =
 				s_stat = "HOT";
 				st_col = '0.98 0.45 0.28';
 			}
-			BM_SBText(x0 + bw - 82, y + 1, s_stat, fsz - 0.5, st_col, 0.96);
+			BM_SBText(x0 + bw - 64, y + 1, s_stat, fsz - 0.5, st_col, 0.96);
 
 			y = y + row_h;
 		}
 	}
-
-	// Footer explaining Underdog Boost and First-Place Balloon rules cleanly
-	y = y0 + bh - 21;
-	drawfill((x0 + 6) * '1 0 0' + (y - 3) * '0 1 0', (bw - 12) * '1 0 0' + '0 1 0', '0.45 0.34 0.16', 0.65, DRAWFLAG_NORMAL);
-	BM_SBText(x0 + 10, y, "UNDERDOG BOOST: Trailing players spawn with bonus HP/Armor + faster reloads (up to +100%).", fsz - 0.9, '0.68 0.92 0.75', 0.90);
-	BM_SBText(x0 + 10, y + 9, "1ST PLACE BALLOON: Floats 650u above a dominant leader (>=8 frags & 1.75x 2nd, or +8 gap) so all can spot them.", fsz - 0.9, '0.98 0.84 0.45', 0.90);
 };
 
 string(float hp, float it_flags) Sbar_SimpleFacePic =

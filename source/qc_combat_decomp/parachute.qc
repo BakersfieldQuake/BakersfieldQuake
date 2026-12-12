@@ -407,7 +407,7 @@ float(entity p, vector sky_org, float yaw, vector vel0) Para_StartFootDrop =
 	setorigin (p, sky_org);
 	setsize (p, VEC_HULL_MIN, VEC_HULL_MAX);
 	p.velocity = vel0;
-	p.movetype = MOVETYPE_FLY;
+	p.movetype = (p.ishuman == 1) ? MOVETYPE_FLY : MOVETYPE_NONE;
 	p.solid = SOLID_SLIDEBOX;
 	p.flags = p.flags - (p.flags & FL_ONGROUND);
 	p.gravity = 1;
@@ -471,6 +471,8 @@ void(entity p) Para_FootLand =
 	p.jump_flag = 0;
 	p.movetype = MOVETYPE_WALK;
 	p.gravity = 1;
+	p.velocity_z = max (p.velocity_z, -120);
+	p.flags = p.flags - (p.flags & FL_ONGROUND);
 	p.effects = p.effects - (p.effects & EF_NODRAW);
 	p.alpha = 1;
 	p.attack_finished = time + 0.15;
@@ -488,31 +490,71 @@ void(entity p) Para_FootLand =
 		centerprint (p, "");
 };
 
-// Called by FrikBot frame loop so parachuting bots steer smoothly toward the fight
+// Called by FrikBot frame loop & Para_Frame so parachuting bots steer round walls and never hang in the sky
 void() Para_BotSteer =
 {
-	local vector dir, tgt;
-	local float want_yaw, d;
+	local vector dir, tgt, fwd, cand;
+	local float want_yaw, d, off, best_yaw, best_f, f, gdist;
 
 	if (!self.para_on && self.veh_van == world && self.mmt_tank == world)
 		return;
 	tgt = Para_CombatTarget (self, world);
 	if (vlen (tgt - self.origin) < 120)
-		tgt = self.para_bot_tgt;
+	{
+		if (vlen (self.para_bot_tgt) > 16)
+			tgt = self.para_bot_tgt;
+	}
 	dir = tgt - self.origin;
 	dir_z = 0;
 	if (vlen (dir) > 16)
-	{
 		want_yaw = Para_NormYaw (vectoyaw (dir));
-		d = Para_AngDelta (self.v_angle_y, want_yaw);
-		self.v_angle_y = Para_NormYaw (self.v_angle_y + bound (-160 * frametime, d, 160 * frametime));
+	else
+		want_yaw = self.v_angle_y;
+
+	// Steer clear of tall Downtown buildings ahead instead of pressing into facades
+	makevectors ('0 1 0' * want_yaw);
+	tracebox (self.origin, VEC_HULL_MIN, VEC_HULL_MAX, self.origin + v_forward * 180, TRUE, self);
+	if (trace_fraction < 1 || trace_startsolid)
+	{
+		best_yaw = want_yaw;
+		best_f = trace_fraction;
+		for (off = 35; off <= 140; off = off + 35)
+		{
+			makevectors ('0 1 0' * (want_yaw + off));
+			tracebox (self.origin, VEC_HULL_MIN, VEC_HULL_MAX, self.origin + v_forward * 180, TRUE, self);
+			f = trace_fraction;
+			if (!trace_startsolid && f > best_f)
+			{
+				best_f = f;
+				best_yaw = want_yaw + off;
+			}
+			makevectors ('0 1 0' * (want_yaw - off));
+			tracebox (self.origin, VEC_HULL_MIN, VEC_HULL_MAX, self.origin + v_forward * 180, TRUE, self);
+			f = trace_fraction;
+			if (!trace_startsolid && f > best_f)
+			{
+				best_f = f;
+				best_yaw = want_yaw - off;
+			}
+		}
+		want_yaw = Para_NormYaw (best_yaw);
 	}
+
+	d = Para_AngDelta (self.v_angle_y, want_yaw);
+	self.v_angle_y = Para_NormYaw (self.v_angle_y + bound (-180 * frametime, d, 180 * frametime));
 	self.v_angle_x = 18;
 	self.movement_x = 400;
 	self.movement_y = 0;
 	self.movement_z = 0;
 	self.button0 = 0;
+	// Cut chute to dive down fast when high up over the fight or lingering > 6s
 	self.button2 = 0;
+	if (self.para_on && self.para_state == PARA_GLIDE && time > self.para_spawn_t + 3.0)
+	{
+		gdist = Para_GroundDistHull (self, '-16 -16 -24', '16 16 32');
+		if (gdist > 300 && (vlen (dir) < 900 || time > self.para_spawn_t + 6.0))
+			self.button2 = 1;
+	}
 };
 
 // Check ground proximity for auto-redeploy or landing
@@ -546,7 +588,7 @@ float() Para_Frame =
 	if (self.ishuman != 1)
 		Para_BotSteer ();
 
-	self.movetype = MOVETYPE_FLY;
+	self.movetype = (self.ishuman == 1) ? MOVETYPE_FLY : MOVETYPE_NONE;
 	self.solid = SOLID_SLIDEBOX;
 	self.effects = self.effects | EF_NODRAW;
 	self.alpha = 0.01;
@@ -677,6 +719,15 @@ float() Para_Frame =
 	self.angles = '0 0 0';
 	self.angles_y = self.para_yaw;
 	self.button0 = 0;
+
+	if (self.ishuman != 1)
+	{
+		if (Para_AirSlideMove (self, VEC_HULL_MIN, VEC_HULL_MAX, 0, dt) && time > self.para_spawn_t + 0.25)
+		{
+			Para_FootLand (self);
+			return FALSE;
+		}
+	}
 
 	Para_SyncVisuals (self);
 	return TRUE;
@@ -1032,6 +1083,7 @@ float(entity p, entity ground_spot, float veh_kind) Para_StartVehDrop =
 	v.gk_spawned = TRUE;
 
 	Veh_Enter (p, v);
+	p.para_bot_tgt = Para_CombatTarget (p, ground_spot);
 	p.veh_camera = 1;
 	p.veh_cam_dist = is_van ? 385 : 225;
 	p.para_carve_spd = 0;
@@ -1236,6 +1288,7 @@ float(entity p, entity ground_spot) Para_StartTankDrop =
 		return FALSE;
 
 	MMT_Enter (p, tank);
+	p.para_bot_tgt = Para_CombatTarget (p, ground_spot);
 	p.mmt_cam_mode = 1;		// wide chase camera so tank + canopy + Downtown fit cleanly
 	p.para_carve_spd = 0;
 	tank.mmt_para_on = TRUE;

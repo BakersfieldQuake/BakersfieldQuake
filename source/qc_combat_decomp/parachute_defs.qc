@@ -11,7 +11,7 @@ float	PARA_NONE	= 0;
 float	PARA_GLIDE	= 1;
 float	PARA_DIVE	= 2;
 
-float	PARA_MAX_AIR	= 40;					// seconds: a sky drop that has not landed by then drops its chute and falls
+float	PARA_MAX_AIR	= 18;					// seconds: a sky drop that has not landed by then drops its chute and lands
 float	PARA_CHUTE_CHAN	= 6;					// dedicated sound channel for canopy open/cut & wind rush
 
 float	para_precached;
@@ -58,6 +58,8 @@ float	para_fx_smoke;
 
 // Public API
 void() Para_Precache;
+float(entity ent, vector mins, vector maxs) Para_GroundDistHull;
+float(entity v, vector mins, vector maxs, float zofs, float dt) Para_AirSlideMove;
 float(entity p) Para_Active;
 float() Para_IsDowntown;
 void(entity p) Para_Reset;
