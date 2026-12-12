@@ -642,6 +642,10 @@ void() BM_Stats =
 	clientstat (157, 2, tw_st_step);		// Dual Wield flash bitmask + active cascade step
 	clientstat (158, 2, bm_st_hitsnd);		// Unreliable CSQC hit-sound counter (hitsound.qc / proj_collide.qc)
 	clientstat (160, 2, bm_st_balloon);		// 1 while local player wears the First-Place Balloon
+	clientstat (161, 2, wd_st_mode);
+	clientstat (162, 2, wd_st_hp);
+	clientstat (163, 2, wd_st_count);
+	clientstat (164, 2, wd_st_flags);
 	KC_Stats ();
 };
 
@@ -1166,6 +1170,17 @@ void(string s) SV_ParseClientCommand =
 		sprint (self, strcat ("Mega Man Tank boom pool mask=", ftos (floor (autocvar_mm_tank_boom_mask)), " (packs: ", MMT_BoomMaskSummary (autocvar_mm_tank_boom_mask), ")\n"));
 		return;
 	}
+	if (n >= 1 && (strtolower (argv (0)) == "will" || strtolower (argv (0)) == "willdozer"))
+	{
+		if (!autocvar_sv_cheats)
+		{
+			sprint (self, "Will Dozer test cmds need sv_cheats 1\n");
+			return;
+		}
+		self.impulse = (strtolower (argv (0)) == "will") ? 182 : 183;
+		WD_Impulse ();
+		return;
+	}
 	if (BakoDestruct_ClientCmd (self, n))
 		return;
 	clientcommand (self, s);
@@ -1242,6 +1257,7 @@ void() BM_StartFrame =
 	Soi6_Tick ();
 	RocketRider_MapTick ();
 	MMTank_StartFrame ();
+	WD_StartFrame ();
 	TW_MapSpawn ();
 	GK_MapSpawn ();
 	if (autocvar_bm_kartmode != bm_kartmode_prev)
@@ -1439,7 +1455,7 @@ void() BM_TestImpulses =
 // the client's own movement guess is wrong by a whole ping and each correction snaps you back (bm_nopredict 0 puts it back)
 void() BM_PredictFrame =
 {
-	if (autocvar_bm_nopredict && (self.para_on || self.jp_on || self.veh_ride != world || self.mmt_tank != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || time < self.gk_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
+	if (autocvar_bm_nopredict && (self.para_on || self.jp_on || self.veh_ride != world || self.mmt_tank != world || self.wd_dozer != world || self.wd_orb_owner != world || self.wd_yeeted_by != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || time < self.gk_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
 		self.disableclientprediction = 1;
 	else
 		self.disableclientprediction = 0;

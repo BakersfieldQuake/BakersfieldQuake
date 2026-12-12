@@ -1248,6 +1248,11 @@ void() BotAI =
 		{
 			self.target1 = world;
 		}
+		if (self.wd_orb_owner != world || self.wd_yeeted_by != world)
+		{
+			self.keys = 0;
+			return;
+		}
 		if (self.para_on)
 		{
 			Para_BotSteer();

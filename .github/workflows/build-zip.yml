@@ -567,8 +567,15 @@ jobs:
           path: pk3cache/zz_babesfolder.pk3
           key: zz_babesfolder-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/babes_folder/build_babes_folder_pk3.py', 'repo/source/mm_tools/md3lib.py') }}
 
+      - name: Cache zz_willdozer.pk3
+        id: cache_willdozer
+        uses: actions/cache/restore@v6
+        with:
+          path: pk3cache/zz_willdozer.pk3
+          key: zz_willdozer-numpy2.5.4-pillow13.0.0-${{ hashFiles('repo/source/mm_tools/build_willdozer_pk3.py', 'repo/source/mm_tools/will_dozer/build_*.py', 'repo/source/mm_tools/will_dozer/ref/**', 'repo/source/mm_tools/will_dozer/assets/sound/will_dozer/v_*.wav', 'repo/source/mm_tools/md3lib.py', 'repo/source/mm_tools/mmw_geometry.py', 'repo/source/mm_tools/menufont/assets/DroidSans-Bold.ttf') }}
+
       - name: Install pk3 build dependencies
-        if: steps.cache_bakovan.outputs.cache-hit != 'true' || steps.cache_karts.outputs.cache-hit != 'true' || steps.cache_minimap.outputs.cache-hit != 'true' || steps.cache_pinklady.outputs.cache-hit != 'true' || steps.cache_kyle.outputs.cache-hit != 'true' || steps.cache_rocketrider.outputs.cache-hit != 'true' || steps.cache_parachute.outputs.cache-hit != 'true' || steps.cache_johnbird.outputs.cache-hit != 'true' || steps.cache_flyvehicles.outputs.cache-hit != 'true' || steps.cache_dn3shotgun.outputs.cache-hit != 'true' || steps.cache_dn3chaingun.outputs.cache-hit != 'true' || steps.cache_triple_wheeled.outputs.cache-hit != 'true' || steps.cache_dn3fx.outputs.cache-hit != 'true' || steps.cache_loading.outputs.cache-hit != 'true' || steps.cache_player_deaths.outputs.cache-hit != 'true' || steps.cache_robdrone.outputs.cache-hit != 'true' || steps.cache_jumppads.outputs.cache-hit != 'true' || steps.cache_m4.outputs.cache-hit != 'true' || steps.cache_netsend_sentry.outputs.cache-hit != 'true' || steps.cache_cyrax.outputs.cache-hit != 'true' || steps.cache_practice.outputs.cache-hit != 'true' || steps.cache_balloon.outputs.cache-hit != 'true' || steps.cache_babesfolder.outputs.cache-hit != 'true'
+        if: steps.cache_bakovan.outputs.cache-hit != 'true' || steps.cache_karts.outputs.cache-hit != 'true' || steps.cache_minimap.outputs.cache-hit != 'true' || steps.cache_pinklady.outputs.cache-hit != 'true' || steps.cache_kyle.outputs.cache-hit != 'true' || steps.cache_rocketrider.outputs.cache-hit != 'true' || steps.cache_parachute.outputs.cache-hit != 'true' || steps.cache_johnbird.outputs.cache-hit != 'true' || steps.cache_flyvehicles.outputs.cache-hit != 'true' || steps.cache_dn3shotgun.outputs.cache-hit != 'true' || steps.cache_dn3chaingun.outputs.cache-hit != 'true' || steps.cache_triple_wheeled.outputs.cache-hit != 'true' || steps.cache_dn3fx.outputs.cache-hit != 'true' || steps.cache_loading.outputs.cache-hit != 'true' || steps.cache_player_deaths.outputs.cache-hit != 'true' || steps.cache_robdrone.outputs.cache-hit != 'true' || steps.cache_jumppads.outputs.cache-hit != 'true' || steps.cache_m4.outputs.cache-hit != 'true' || steps.cache_netsend_sentry.outputs.cache-hit != 'true' || steps.cache_cyrax.outputs.cache-hit != 'true' || steps.cache_practice.outputs.cache-hit != 'true' || steps.cache_balloon.outputs.cache-hit != 'true' || steps.cache_babesfolder.outputs.cache-hit != 'true' || steps.cache_willdozer.outputs.cache-hit != 'true'
         run: python -m pip install --quiet numpy==2.5.4 pillow==13.0.0   # pinned: a pillow change alters PNG bytes and the pk3 hash
 
       - name: Build zz_bakovan.pk3
@@ -1028,6 +1035,19 @@ jobs:
           path: pk3cache/zz_babesfolder.pk3
           key: ${{ steps.cache_babesfolder.outputs.cache-primary-key }}
 
+      - name: Build zz_willdozer.pk3
+        if: steps.cache_willdozer.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p pk3cache
+          python -I repo/source/mm_tools/build_willdozer_pk3.py pk3cache/zz_willdozer.pk3 --verify-repro
+
+      - name: Save zz_willdozer.pk3 cache
+        if: steps.cache_willdozer.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: pk3cache/zz_willdozer.pk3
+          key: ${{ steps.cache_willdozer.outputs.cache-primary-key }}
+
       - name: Fetch zz_netsend_disk.pk3
         # THE DISK viewmodel for the NetSend gun (set A "Frisbee Pro", picked by vote 2026-11-26) and its thrown disk.
         # Its frames are keyed from videos that are not in the repo, so the pk3 is built locally
@@ -1059,7 +1079,7 @@ jobs:
 
       - name: Add overlay pk3s to the package
         run: |
-          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_flyvehicles.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_grenade.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 out/BAKOQUAKE/BakersfieldQuake/
+          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_flyvehicles.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_grenade.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 pk3cache/zz_willdozer.pk3 out/BAKOQUAKE/BakersfieldQuake/
           sha256sum pk3cache/*.pk3
 
       - name: Cache fteqcc
@@ -1537,6 +1557,11 @@ jobs:
               ("zz_babesfolder.pk3", ("progs/babes_folder.md3", "progs/babes_folder_voxel.md3",
                                       "progs/babes_folder_plus.md3", "progs/babes_folder_atlas.png",
                                       "scripts/babes_folder.shader")),
+              ("zz_willdozer.pk3", ("progs/will_dozer.md3", "progs/will_player.spr32",
+                                    "progs/wd_body.png", "progs/wd_tracks.png", "progs/wd_blade.png",
+                                    "progs/wd_glass.png", "progs/wd_will.png", "progs/wd_flag.png",
+                                    "progs/wd_magnet_fx.png", "scripts/will_dozer.shader",
+                                    "sound/will_dozer/v_chicken_milk.wav", "sound/will_dozer/sfx_mag_launch.wav")),
               ("zz_johnbomb.pk3", ("progs/v_johnbomb_c.md3", "progs/jbm_head.spr32", "progs/jbm_lit.spr32",
                                    "progs/paycheck_rider_hd.spr32", "progs/jbm_can.md3", "progs/jbm_tornado.md3",
                                    "scripts/johnbombvm_c.shader", "sound/johnbomb/boom.wav",
@@ -1711,7 +1736,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           gh release create "$tag" "${assets[@]}" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "${flags[@]}" \
             --title "$tag" \
-            --notes "Playable packages, built by the Build release packages workflow from ${BASE} + repo ${GITHUB_SHA::7} (progs.dat, menu.dat, csprogs.dat, configs, zz_bakovan.pk3, zz_karts.pk3, zz_gunnomip.pk3, zz_minimap.pk3, zz_pinklady.pk3, zz_kyle.pk3, zz_wewcannon.pk3, zz_rocketrider.pk3, zz_johnbird.pk3, zz_quakedesk.pk3, zz_player_deaths.pk3, zz_robdrone.pk3, zz_jumppads.pk3, zz_hitsound.pk3, zz_flyby.pk3, zz_levelshots.pk3, zz_m4.pk3, zz_netsend_disk.pk3, zz_netsend_sentry.pk3, zz_cyrax.pk3, zz_hats.pk3, zz_gunwheel.pk3, bakersfielddowntown.bsp, bklan6.bsp, soicowboy_bkk.bsp, spruce.bsp). Windows/Linux/macOS engine from ${ENGINE_REPO}@${ENGINE}. <!-- mac-inputs: ${MAC_INPUTS} -->
+            --notes "Playable packages, built by the Build release packages workflow from ${BASE} + repo ${GITHUB_SHA::7} (progs.dat, menu.dat, csprogs.dat, configs, zz_bakovan.pk3, zz_karts.pk3, zz_gunnomip.pk3, zz_minimap.pk3, zz_pinklady.pk3, zz_kyle.pk3, zz_wewcannon.pk3, zz_rocketrider.pk3, zz_johnbird.pk3, zz_quakedesk.pk3, zz_player_deaths.pk3, zz_robdrone.pk3, zz_jumppads.pk3, zz_hitsound.pk3, zz_flyby.pk3, zz_levelshots.pk3, zz_m4.pk3, zz_netsend_disk.pk3, zz_netsend_sentry.pk3, zz_cyrax.pk3, zz_hats.pk3, zz_gunwheel.pk3, zz_willdozer.pk3, bakersfielddowntown.bsp, bklan6.bsp, soicowboy_bkk.bsp, spruce.bsp). Windows/Linux/macOS engine from ${ENGINE_REPO}@${ENGINE}. <!-- mac-inputs: ${MAC_INPUTS} -->
 
           Already installed? Play and Start Server (Windows, Linux) and the macOS app verify all game assets on launch and prompt to update whenever files changed or are missing (GitHub with VPS fallback).
 

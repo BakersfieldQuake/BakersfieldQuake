@@ -450,7 +450,7 @@ float(float brange) BM_BotWeaponSwitch =
 		return FALSE;
 
 	// Never interrupt active charge/windup/flight states or Cyrax net stun
-	if (self.cy_trapped_by != world || self.cy_charging > 0 || self.cy_hold_targ != world || self.cy_bonk_phase > 0
+	if (self.cy_trapped_by != world || self.wd_orb_owner != world || self.wd_yeeted_by != world || self.cy_charging > 0 || self.cy_hold_targ != world || self.cy_bonk_phase > 0
 		|| self.jbm_state > 0 || self.jbm_threw_t > 0
 		|| self.fd_head != world || self.wc_charging > 0 || self.dk_charging > 0 || self.gj_shaking > 0 || self.rh_charging > 0 || self.ky_locking > 0)
 		return TRUE;
@@ -2072,7 +2072,7 @@ void() BM_BotBirdTakeoff =
 		return;
 	if (self.health <= 0 || self.jb_vehicle != world || self.veh_ride != world || self.veh_van != world
 		|| self.mmt_tank != world || self.rr_vehicle != world || self.fd_head != world || self.para_on
-		|| EricCannon_Active (self) || self.cy_trapped_by != world || self.cy_hold_targ != world
+		|| EricCannon_Active (self) || self.cy_trapped_by != world || self.wd_orb_owner != world || self.wd_yeeted_by != world || self.cy_hold_targ != world
 		|| self.cy_charging || self.wc_charging || self.dk_charging || self.jbm_state || self.hm_state == 1
 		|| !(self.flags & FL_ONGROUND) || time < self.jb_cooldown_t)
 	{
@@ -2274,7 +2274,7 @@ void() BM_BotPostAI =
 	local vector d, open_dir;
 	local float dz, xydist, s, fl;
 
-	if (self.health <= 0 || self.cy_trapped_by != world)
+	if (self.health <= 0 || self.cy_trapped_by != world || self.wd_orb_owner != world || self.wd_yeeted_by != world)
 		return;
 
 	self.bm_bot_veh_end = 0;

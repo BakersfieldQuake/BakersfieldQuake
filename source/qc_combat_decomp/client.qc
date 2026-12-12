@@ -1092,6 +1092,7 @@ void() execute_changelevel =
 		RocketRider_ClientGone();
 		EricCannon_ClientGone();
 		MMTank_ClientGone();
+		WD_ClientGone();
 		FD_Reset(e);
 		e = find(e, classname, "player");
 	}
@@ -2099,6 +2100,7 @@ void() PutClientInServer =
 	TW_Reset(self);		// clear B. Triple Wheeled state (triple_wheeled.qc)
 	EricCannon_Reset(self);	// restore camera/body if respawning after Eric Deason Cannon blast
 	MMTank_Reset(self);	// restore camera/body if respawning after Mega Man Tank death
+	WD_Reset(self);		// restore camera/body if respawning after Will / Will Dozer death
 	JohnBird_Reset(self);	// clear sticky slow / burning / CSQC stats on spawn
 	FlyVeh_Reset(self);	// restore camera/body if respawning after custom flying vehicle death
 	RocketRider_Reset(self);	// restore camera/body if respawning after Rocket Rider death
@@ -2997,6 +2999,8 @@ float(entity p) CL_InVehicleHidden =
 		return TRUE;
 	if (p.para_on)
 		return TRUE;
+	if (WD_Hidden(p))
+		return TRUE;
 	return FALSE;
 };
 
@@ -3063,7 +3067,7 @@ void() PlayerPreThink =
 			self.PLR_SNDSPD = 100;
 		}
 	}
-	if ((autocvar_coop_life_pool && (self.health > 0)) && !Veh_Driving(self) && (self.veh_ride == world) && !JohnBird_Flying(self) && !FlyVeh_Flying(self) && !RocketRider_Flying(self) && !MMTank_Driving(self) && !EricCannon_Active(self) && !FD_Flying(self) && !Para_Active(self))
+	if ((autocvar_coop_life_pool && (self.health > 0)) && !Veh_Driving(self) && (self.veh_ride == world) && !JohnBird_Flying(self) && !FlyVeh_Flying(self) && !RocketRider_Flying(self) && !MMTank_Driving(self) && !WD_Active(self) && !EricCannon_Active(self) && !FD_Flying(self) && !Para_Active(self))
 	{
 		self.clientcamera = self;
 	}
@@ -4302,6 +4306,7 @@ void() ClientDisconnect =
 	RocketRider_ClientGone();	// a flying Rocket Rider pilot who drops leaves it parked (rocket_rider.qc)
 	EricCannon_ClientGone();	// a rider who drops leaves Eric Deason Cannon reset (eric_cannon.qc)
 	MMTank_ClientGone();	// a driver who drops leaves Mega Man Tank parked (mm_tank.qc)
+	WD_ClientGone();		// a driver who drops leaves Will Dozer parked (will_dozer.qc)
 	Underdog_ClearFx(self);		// the leader's glow / beacon / x-ray would stay behind
 	Underdog_Reset(self);		// bots reuse their slot: the next one must not inherit this streak
 	PC_ResetPlayer(self);
@@ -4663,6 +4668,30 @@ void(entity targ, entity attacker) ClientObituary =
 						rnum = 999999;
 						deathstring = " was flattened under ";
 						deathstring2 = "'s Mega Man Tank!\n";
+					}
+					if ((wd_inflicting == 1))
+					{
+						rnum = 999999;
+						deathstring = " got launched into orbit by ";
+						deathstring2 = "'s WILL DOZER magnet!\n";
+					}
+					if ((wd_inflicting == 2))
+					{
+						rnum = 999999;
+						deathstring = " was pulverized by a flying vehicle from ";
+						deathstring2 = "'s WILL DOZER!\n";
+					}
+					if ((wd_inflicting == 3))
+					{
+						rnum = 999999;
+						deathstring = " got bulldozed over chicken butter by ";
+						deathstring2 = "'s WILL DOZER!\n";
+					}
+					if ((wd_inflicting == 4))
+					{
+						rnum = 999999;
+						deathstring = " ate magnetized bullets spat back by ";
+						deathstring2 = "'s WILL DOZER!\n";
 					}
 					if (fg_inflicting)
 					{

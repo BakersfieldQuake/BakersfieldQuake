@@ -43,6 +43,7 @@ babes_folder_defs.qc
 bicycles_defs.qc
 eric_cannon_defs.qc
 mm_tank_defs.qc
+will_dozer_defs.qc
 bm_minimap_defs.qc
 bm_killcam_defs.qc
 proj_collide_defs.qc
@@ -155,6 +156,7 @@ babes_folder.qc
 bicycles.qc
 eric_cannon.qc
 mm_tank.qc
+will_dozer.qc
 veh_unstick.qc
 bm_reload.qc
 bm_gunwheel.qc

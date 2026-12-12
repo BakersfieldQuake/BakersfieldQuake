@@ -135,6 +135,19 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 			return;
 		}
 	}
+	if (((targ.wd_dozer != world) && (targ.wd_dozer.wd_state != WD_STATE_WRECK)))
+	{
+		if ((targ.wd_dozer.wd_driver == targ))
+		{
+			T_Damage(targ.wd_dozer, inflictor, attacker, damage);
+			return;
+		}
+	}
+	if ((targ.classname == "misc_will_dozer"))
+	{
+		if (WD_CheckMagnetAbsorb (targ, attacker, inflictor, damage))
+			return;
+	}
 	if (((targ.classname == "misc_mm_tank") && (inflictor != world) && (inflictor != attacker)))
 	{
 		if (((targ.mmt_blast_infl == inflictor) && (targ.mmt_blast_t == time)))

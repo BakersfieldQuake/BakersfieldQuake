@@ -1,0 +1,144 @@
+#ifndef COMBATPLUS
+#define COMBATPLUS
+#endif
+/*
+================
+WILL DOZER - Definitions & Entity Fields (Combat+)
+
+  1. Standing Will Power-Up (`misc_will_powerup`):
+     - High-res 16-direction HD sprite (`progs/will_player.spr32`).
+     - Talks random nonsense ("Chicken milk", "duck butter", "Terminator sushi") as players approach.
+     - Touching him transforms you into Will in 3rd-person (`wd_onfoot = TRUE`).
+     - Click FIRE (M1) or press H while on foot as Will to slam-spawn the 3D Will Dozer!
+  2. Playable 3D Will Dozer (`misc_will_dozer`):
+     - Exaggerated cartoon yellow bulldozer (`progs/will_dozer.md3`) with 3D Will inside & WILL DOZER flag.
+     - Tank skid-steer controls: W/S drive/reverse, A/D turn tracks, Mouse orbits 3rd-person cam & aims.
+     - Hold M1: Magnetic Absorption vortex sucks bullets, rockets, projectiles, vehicles, & players!
+     - Release M1: Launches EVERYTHING absorbed directly forward at high speed!
+     - SPACE: Horn blast + turbo ram surge. K: Wide/close 3rd-person cam. H: Exit/enter Dozer.
+================
+*/
+
+float	WD_STATE_IDLE		= 0;
+float	WD_STATE_FIRE		= 1;
+float	WD_STATE_WRECK		= 2;
+
+float	WD_ORB_NONE			= 0;
+float	WD_ORB_PROJ			= 1;
+float	WD_ORB_BULLET		= 2;
+float	WD_ORB_VEH			= 3;
+float	WD_ORB_ACTOR		= 4;
+
+float	WD_MAX_ORBIT		= 20;
+float	WD_MAX_BULLETS		= 80;
+
+var float	autocvar_wd_hp			= 900;
+var float	autocvar_wd_respawn		= 45;
+var float	autocvar_wd_speed		= 320;
+var float	autocvar_wd_rev			= 200;
+var float	autocvar_wd_turn		= 128;
+var float	autocvar_wd_mag_range	= 700;
+
+float	wd_precached;
+float	wd_spawn_scanned;
+float	wd_inflicting;		// 1=yeeted player/proj, 2=launched vehicle, 3=ram/wreck, 4=magnet bullet
+float	wd_fx_vortex, wd_fx_suck, wd_fx_launch, wd_fx_exhaust, wd_fx_sparkle;
+
+// Linked list of active Will Dozers & Will power-ups
+entity	wd_dozer_head;
+entity	wd_yeet_head;
+
+// Player fields
+.float	wd_onfoot;			// TRUE while player is transformed into Will on foot
+.entity	wd_vis;				// 16-direction Will sprite entity attached to player
+.entity	wd_cam;				// 3rd-person camera entity (for Will on foot or Dozer)
+.entity	wd_dozer;			// Currently driven Will Dozer
+.entity	wd_my_temp;			// Per-player cheat-spawned Will / Dozer
+.float	wd_cam_mode;		// 0=standard 3rd-person, 1=wide 3rd-person
+.float	wd_notarget;		// Tracks if we added FL_NOTARGET while driving
+.float	wd_btn_lock;		// Prevents M1 held across transformation from triggering immediately
+.float	wd_voice_until;		// Next timestamp when Will can speak without cutting off a line
+.float	wd_hint_shown;
+.float	wd_cam_yaw;
+.float	wd_cam_pitch;
+.float	wd_oldmove;
+.float	wd_oldsolid;
+.float	wd_saved_spd;
+
+// CSQC stats (161..164)
+.float	wd_st_mode;			// 0=off, 1=Will on foot, 2=Will Dozer, 3=MAGNET ON, 4=CAUGHT IN MAGNET!
+.float	wd_st_hp;
+.float	wd_st_count;
+.float	wd_st_flags;
+
+// Power-up & Will Dozer entity fields
+.float	wd_state;			// WD_STATE_*
+.float	wd_temp;			// TRUE if cheat-spawned (no map respawn)
+.float	wd_respawn_at;		// > 0 when power-up is waiting to respawn
+.vector	wd_home_org;
+.float	wd_home_yaw;
+.entity	wd_driver;
+.entity	wd_summoner;
+.entity	wd_list_next;
+.float	wd_fwd_spd;
+.float	wd_yawrate;
+.float	wd_vz;
+.float	wd_air;
+.float	wd_anim;
+.float	wd_eng_t;
+.float	wd_eng_mode;		// 1=idle, 2=drive
+.float	wd_horn_t;
+.float	wd_boost_t;
+.float	wd_smoke_t;
+.float	wd_fx_t;
+.float	wd_mag_on;			// TRUE while M1 held
+.float	wd_mag_snd_t;
+.float	wd_launch_anim_end;
+.float	wd_bullet_bank;
+.float	wd_orb_count;
+.entity	wd_orb_head;
+.vector	wd_aim_dir;
+.vector	wd_aim_end;
+.vector	wd_vortex_pos;
+.float	wd_prompt_t;
+.entity	wd_prompt_ent;
+.float	wd_bail_safe_t;
+.float	wd_wreck_t;
+.float	wd_prox_t;
+
+// Absorbed/orbiting & yeeted entity fields
+.entity	wd_orb_owner;		// Dozer currently holding this entity
+.entity	wd_orb_next;
+.float	wd_orb_kind;
+.float	wd_orb_idx;
+.float	wd_orb_ang;
+.float	wd_orb_rad;
+.float	wd_orb_z;
+.float	wd_saved_move;
+.float	wd_saved_solid;
+.float	wd_saved_takedmg;
+.float	wd_saved_scale;
+.void()	wd_saved_touch;
+.void()	wd_saved_think;
+.float	wd_saved_nextthink;
+.entity	wd_saved_owner;
+
+.entity	wd_yeeted_by;		// Player who launched this actor/vehicle
+.float	wd_yeet_t;			// Active high-speed impact window
+.entity	wd_yeet_next;
+.float	wd_hit_t;
+
+void() WD_Precache;
+void() WD_MapInit;
+void() WD_StartFrame;
+float() WD_Frame;
+float(entity p) WD_Active;
+float(entity p) WD_Hidden;
+float() WD_TryEnterKey;
+void() WD_Impulse;
+void(entity p) WD_Reset;
+void() WD_ClientGone;
+float(entity dozer, entity attacker, entity inflictor, float damage) WD_CheckMagnetAbsorb;
+void(entity dozer, float forced) WD_Wreck;
+void() misc_will_powerup;
+void() misc_will_dozer;

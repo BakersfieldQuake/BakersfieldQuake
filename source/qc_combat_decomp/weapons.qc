@@ -6561,6 +6561,7 @@ void() W_WeaponFrame =
 	Practice_PlayerFrame();
 	BM_LifeFrame();
 	BM_TestImpulses();
+	WD_Impulse();
 	MegaMan_ViewFrame();
 	FunGun_ViewFrame();
 	Milky_PlayerFrame();	// breadcrumbs for the ladies, sliding on milk (milky.qc)
@@ -6614,6 +6615,10 @@ void() W_WeaponFrame =
 	if (MMTank_DriveFrame())
 	{
 		return;	// driving the Mega Man Tank (mm_tank.qc)
+	}
+	if (WD_Frame())
+	{
+		return;	// walking as Will or driving the Will Dozer (will_dozer.qc)
 	}
 	if (Para_Frame())
 	{
