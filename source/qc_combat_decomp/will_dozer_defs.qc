@@ -6,15 +6,15 @@
 WILL DOZER - Definitions & Entity Fields (Combat+)
 
   1. Standing Will Power-Up (`misc_will_powerup`):
-     - High-res 16-direction HD sprite (`progs/will_player.spr32`).
+     - Animated 3D model (`progs/will_player.md3`).
      - Talks random nonsense ("Chicken milk", "duck butter", "Terminator sushi") as players approach.
      - Touching him transforms you into Will in 3rd-person (`wd_onfoot = TRUE`).
      - Click FIRE (M1) or press H while on foot as Will to slam-spawn the 3D Will Dozer!
   2. Playable 3D Will Dozer (`misc_will_dozer`):
      - Exaggerated cartoon yellow bulldozer (`progs/will_dozer.md3`) with 3D Will inside & WILL DOZER flag.
      - Tank skid-steer controls: W/S drive/reverse, A/D turn tracks, Mouse orbits 3rd-person cam & aims.
-     - Hold M1: Magnetic Absorption vortex sucks bullets, rockets, projectiles, vehicles, & players!
-     - Release M1: Launches EVERYTHING absorbed directly forward at high speed!
+     - Hold M1: Pull nearby cargo onto the front plate and latch it in place.
+     - Release M1: Reverse polarity to fling cargo without detonating it.
      - SPACE: Horn blast + turbo ram surge. K: Wide/close 3rd-person cam. H: Exit/enter Dozer.
 ================
 */
@@ -39,13 +39,13 @@ var float	autocvar_wd_speed		= 320;
 var float	autocvar_wd_rev			= 200;
 var float	autocvar_wd_turn		= 128;
 var float	autocvar_wd_mag_range	= 700;
+var float	autocvar_wd_launch		= 2200;	// speed of everything the magnet fires
 
 float	wd_precached;
 float	wd_spawn_scanned;
 float	wd_inflicting;		// 1=yeeted player/proj, 2=launched vehicle, 3=ram/wreck, 4=magnet bullet
 float	wd_fx_vortex, wd_fx_suck, wd_fx_launch, wd_fx_exhaust, wd_fx_sparkle;
 float	wd_fx_kirby_wind, wd_fx_wall_smash;
-float	wd_salvo_seq;
 
 // Linked list of active Will Dozers & Will power-ups
 entity	wd_dozer_head;
@@ -53,7 +53,7 @@ entity	wd_yeet_head;
 
 // Player fields
 .float	wd_onfoot;			// TRUE while player is transformed into Will on foot
-.entity	wd_vis;				// 16-direction Will sprite entity attached to player
+.entity	wd_vis;				// Animated Will mesh entity attached to player
 .entity	wd_cam;				// 3rd-person camera entity (for Will on foot or Dozer)
 .entity	wd_dozer;			// Currently driven Will Dozer
 .entity	wd_my_temp;			// Per-player cheat-spawned Will / Dozer
@@ -61,7 +61,7 @@ entity	wd_yeet_head;
 .float	wd_notarget;		// Tracks if we added FL_NOTARGET while driving
 .float	wd_btn_lock;		// Prevents M1 held across transformation from triggering immediately
 .float	wd_voice_until;		// Next timestamp when Will can speak without cutting off a line
-.float	wd_trans_t;			// Transformation golden spin sequence expiry
+.float	wd_trans_t;			// Transformation spin sequence expiry
 .entity	wd_aura;			// Glowing aura MD3 child attached to Will power-up
 .float	wd_jump_held;		// Edge-trigger latch for SPACE jump
 .float	wd_pad_t;			// Jump pad / skypad re-trigger cooldown
@@ -114,14 +114,21 @@ entity	wd_yeet_head;
 .float	wd_wreck_t;
 .float	wd_prox_t;
 
-// Absorbed/orbiting & yeeted entity fields
+// Magnet pull, latch and flight state
 .entity	wd_orb_owner;		// Dozer currently holding this entity
 .entity	wd_orb_next;
 .float	wd_orb_kind;
 .float	wd_orb_idx;
-.float	wd_orb_ang;
-.float	wd_orb_rad;
-.float	wd_orb_z;
+.vector wd_pull_start;
+.float wd_pull_time;
+.float wd_pull_duration;
+.float wd_latched;
+.float wd_attach_yaw;
+.float wd_chunk_time;
+.float wd_slot_gap;
+.vector wd_rest_angles;
+.vector wd_saved_spin;
+.float wd_mag_camera;
 .float	wd_saved_move;
 .float	wd_saved_solid;
 .float	wd_saved_takedmg;
@@ -132,15 +139,16 @@ entity	wd_yeet_head;
 .entity	wd_saved_owner;
 
 .entity	wd_yeeted_by;		// Player who launched this actor/vehicle
-.float	wd_yeet_t;			// Active high-speed impact window
-.float	wd_yeet_born;		// Timestamp when launched (prevents muzzle instant-kill)
+.float	wd_yeet_t;			// Landing timeout
+.float	wd_yeet_born;		// Time released
 .entity	wd_yeet_next;
 .float	wd_hit_t;
 .entity	wd_launch_atk;		// Credited attacker when e.owner is set to dozer for muzzle collision skip
 .entity	wd_launch_dozer;	// Launching Will Dozer immune to self-hit/splash during safety window
 .float	wd_launch_safe_t;
-.float	wd_launch_salvo;	// Non-zero salvo ID so sibling launched objects skip each other briefly
-.string	wd_item_cn;
+.float	wd_dmg;				// damage this fired object still has to deal (0 = spent)
+.vector	wd_prev;			// centre last frame, for the swept hit test
+.float	wd_saved_gravity;
 
 void() WD_Precache;
 void() WD_MapInit;

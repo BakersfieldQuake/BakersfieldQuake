@@ -7,7 +7,7 @@ Stages all generated assets inside a temporary directory cleanly (leaving no gen
 binaries in the repo tree), combines them with the curated Will voice WAVs under
 source/mm_tools/will_dozer/assets/sound/will_dozer/v_*.wav, and packs a deterministic
 zip overlay:
-  - progs/will_player.spr32
+  - progs/will_player.md3 and progs/will_player.png
   - progs/will_dozer.md3
   - progs/will_dozer.md3_{0,1}.skin
   - progs/wd_*.png
@@ -37,7 +37,7 @@ import build_bakersfieldish_pk3  # noqa: E402
 import build_city_props  # noqa: E402
 import build_will_audio  # noqa: E402
 import build_will_dozer_md3  # noqa: E402
-import build_will_sprite  # noqa: E402
+import build_will_player  # noqa: E402
 
 STORE_EXTS = {".png", ".jpg", ".jpeg", ".ogg"}
 
@@ -55,8 +55,8 @@ def _build_staged_pk3(out_pk3: Path) -> bytes:
         for wav in voice_wavs:
             shutil.copy2(wav, stage_snd / wav.name)
 
-        # Build sprite, realistic AO-baked 3D Will Dozer MD3, glow aura, city props, glass/boulder debris & deterministic SFX
-        build_will_sprite.build_sprite(stage / "progs" / "will_player.spr32")
+        # Build Will, realistic AO-baked 3D Will Dozer MD3, glow aura, city props, glass/boulder debris & deterministic SFX
+        build_will_player.build_player(stage / "progs")
         build_will_dozer_md3.build_md3(stage)
         build_city_props.build_all(stage)
         build_bakersfieldish_pk3.build_textures(stage / "progs")

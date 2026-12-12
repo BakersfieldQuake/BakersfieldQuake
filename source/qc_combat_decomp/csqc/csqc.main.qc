@@ -596,6 +596,8 @@ void(float w, float h) CSQC_UpdateView =
 			}
 		}
 	}
+	if (!kc_on && !inMenu && !bm_intro)
+		WD_CameraView();
 	renderscene();
 	if (char_open > 0)
 	{

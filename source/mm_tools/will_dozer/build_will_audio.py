@@ -278,18 +278,24 @@ def synth_sfx(out_dir: Path = OUT_DIR) -> None:
         suck = (0.65 * np.sin(ph_sk) + 0.25 * np.sin(ph_sk * 2.0)) * woosh_env + 0.75 * gulp
         write_wav(out_dir / f"sfx_mag_suck{idx}.wav", apply_fade(soft_limit(suck, 1.5, 0.88), 2, 12))
 
-    # 9. Massive comedic Kirby Spit / Dozer Cannon Launch + spring boing (1.10s)
-    n_ln = int(SR * 1.10)
-    tln = np.arange(n_ln) / SR
-    f_drop = 480.0 * np.exp(-tln * 11.5) + 46.0
-    ph_drop = 2 * math.pi * np.cumsum(f_drop) / SR
-    boom = np.sin(ph_drop) * np.exp(-tln * 3.1) * 1.25
-    blast_n = rng.standard_normal(n_ln) * np.exp(-tln * 6.5) * 0.75
-    twang_f = 230.0 + 68.0 * np.sin(2 * math.pi * 28.0 * tln) * np.exp(-tln * 1.8)
-    ph_tw = 2 * math.pi * np.cumsum(twang_f) / SR
-    twang = np.sin(ph_tw) * np.exp(-np.maximum(0.0, tln - 0.08) * 3.8) * (tln >= 0.08) * 0.42
-    launch = soft_limit(boom + blast_n + twang, drive=2.1, ceiling=0.92)
-    write_wav(out_dir / "sfx_mag_launch.wav", apply_fade(launch, 2, 30))
+    # Two-stage steel latch: a sharp pawl click, then a heavy resonant ka-CHUNK.
+    t = np.arange(int(.38*SR))/SR
+    hit = np.maximum(t-.042, 0)
+    clank = np.sin(2*math.pi*1180*t)*np.exp(-105*t)
+    for hz,level,decay in [(79,1.35,15),(197,.78,24),(675,.38,16),(1342,.21,12)]:
+        clank += level*np.sin(2*math.pi*hz*hit)*np.exp(-decay*hit)
+    noise = np.random.default_rng(928).standard_normal(len(t))
+    clank += noise*(.4*np.exp(-120*t)+.8*(t>.042)*np.exp(-100*hit))
+    write_wav(out_dir / "sfx_mag_chunk.wav", apply_fade(soft_limit(clank,1.95,.96),1,22))
+
+    # A rubbery two-note nose honk slides into a wobbling spring on polarity reversal.
+    t = np.arange(int(SR*.91))/SR
+    f = 155+330*np.exp(-13*t)+82*np.sin(2*math.pi*(12*t-4*t*t))*np.exp(-2.5*t)
+    phase = 2*math.pi*np.cumsum(f)/SR
+    boing = np.sin(phase)+.35*np.sin(phase*2)+.17*np.sin(phase*3)
+    honk = np.tanh(2*np.sin(phase*1.49))*np.exp(-((t-.16)/.10)**2)
+    launch = (boing+.85*honk)*np.exp(-2.9*t)
+    write_wav(out_dir / "sfx_mag_launch.wav", apply_fade(soft_limit(launch,1.65,.94),3,50))
 
     # 10. Dozer catastrophic wreck explosion + metallic spring/clang (1.45s)
     n_wk = int(SR * 1.45)
@@ -320,7 +326,7 @@ def synth_sfx(out_dir: Path = OUT_DIR) -> None:
     crumble = rng.standard_normal(n_sm) * (np.exp(-tsm * 3.8) * 0.90 + 0.35 * np.exp(-np.maximum(0.0, tsm - 0.22) * 5.0) * (tsm >= 0.22))
     smash = 0.85 * np.sin(ph_sm) * np.exp(-tsm * 3.0) + crumble
     write_wav(out_dir / "sfx_wall_smash.wav", apply_fade(soft_limit(smash, 2.0, 0.92), 2, 35))
-    print("Synthesized 14 deterministic Will Dozer SFX WAVs.")
+    print("Synthesized 15 deterministic Will Dozer SFX WAVs.")
 
 
 if __name__ == "__main__":
