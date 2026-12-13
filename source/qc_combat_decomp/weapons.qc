@@ -286,9 +286,9 @@ void() HIP_LaserTouch =
 		}
 		else
 		{
-			if ((self.dmg < 21))
+			if ((self.dmg < 26))
 			{
-				self.dmg = 21;		// 1.5x bank-shot trick-kill bonus on wall ricochet!
+				self.dmg = 26;		// ~1.5x bank-shot trick-kill bonus on wall ricochet!
 			}
 			self.velocity = (oldvel + (2 * trace_plane_normal));
 			self.velocity = normalize(self.velocity);
@@ -342,8 +342,8 @@ void(vector org, vector vec, float light) HIP_LaunchLaser =
 	setorigin(newmis, org);
 	newmis.effects = EF_FULLBRIGHT;
 	newmis.traileffectnum = particleeffectnum("ccc_trail");
-	newmis.speed = 1500;
-	newmis.dmg = 14;
+	newmis.speed = 1680;
+	newmis.dmg = 17;
 	newmis.velocity = (vec * newmis.speed);
 	newmis.old_velocity = newmis.velocity;
 	newmis.angles = vectoangles(newmis.velocity);

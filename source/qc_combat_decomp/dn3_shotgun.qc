@@ -50,7 +50,7 @@ float(entity p) DN3SG_IsHidden =
 		return TRUE;
 	if (p.meleeing || p.throwing)
 		return TRUE;
-	if (p.veh_van != world || p.veh_ride != world || p.jb_vehicle != world || p.rr_vehicle != world || MMTank_Driving (p) || FD_Flying (p) || EricCannon_Active (p))
+	if (p.veh_van != world || p.veh_ride != world || p.jb_vehicle != world || p.rr_vehicle != world || MMTank_Driving (p) || FD_Flying (p) || EricCannon_Active (p) || FlyVeh_Flying (p) || WD_Active (p) || JJ_Active (p))
 		return TRUE;
 	return FALSE;
 };
@@ -221,7 +221,7 @@ void() DN3SG_Fire =
 	}
 
 	dir = aim (self, 100000);
-	DN3SG_FirePellets (DN3SG_PELLETS, dir, '0.063 0.063 0', DN3SG_PELLET_DMG);
+	DN3SG_FirePellets (DN3SG_PELLETS, dir, '0.056 0.052 0', DN3SG_PELLET_DMG);
 };
 
 void() DN3SG_StartReload =

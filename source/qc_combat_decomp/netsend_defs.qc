@@ -21,12 +21,12 @@ generic fun gun one (client.qc, through fg_inflicting).
 ================
 */
 
-float	NS_RANGE		= 900;		// it only sends to someone this close, and in its view
-float	NS_DAMAGE		= 8;		// per NET SEND
+float	NS_RANGE		= 1050;		// it only sends to someone this close, and in its view
+float	NS_DAMAGE		= 12;		// per NET SEND
 float	NS_SHOT_GAP		= 7;		// seconds between two NET SENDs (funny popup without HUD spam)
 float	NS_MAX_PCS		= 2;		// PCs one player can have standing at once (oldest pops on #3)
 float	NS_LIFE			= 30;		// battery lifetime (seconds) before a deployed PC powers down & pops
-float	NS_HEALTH		= 40;		// shoot it to bits and it is gone (its owner can have another standing in its place)
+float	NS_HEALTH		= 75;		// shoot it to bits and it is gone (its owner can have another standing in its place)
 float	NS_THROW		= 620;		// the disk's speed when thrown
 // NS_THROW_DELAY (when the hand lets go, after the fire) comes with the held model's frame map: netsend_diskvm.qc
 float	NS_LIFE_DISK	= 8;		// a disk that has not stuck by then is lost (and the magazine gets it back)
@@ -35,8 +35,8 @@ float	NS_AIM			= 12;		// it fires once it faces its target within this many degr
 float	NS_SCAN_ARC		= 60;		// with nobody in sight it sweeps this many degrees each side of where it faced when it landed
 float	NS_SCAN_RATE	= 1.2;		// radians a second of that sweep
 float	NS_LASER_GAP	= 0.09;		// seconds between two 3.5" floppy disk shots (3x faster: 0.10s cadence / 10 discs/sec at 20Hz think, ~30 DPS)
-float	NS_LASER_DMG	= 3;		// per razor floppy hit (1/3 damage at 3x fire rate -> ~30 DPS unchanged)
-float	NS_LASER_SPEED	= 1200;
+float	NS_LASER_DMG	= 5;		// per razor floppy hit (~50 DPS)
+float	NS_LASER_SPEED	= 1450;
 
 .float	ns_state;		// PC: 2 materializing, 3 booting, 4 sending, for good (the disk in the air has none)
 .float	ns_t;			// PC: when the current state began

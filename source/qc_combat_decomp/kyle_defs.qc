@@ -56,11 +56,11 @@ float	KY_COOLDOWN			= 0.65;		// post-throw cooldown before next windup
 
 float	KY_PLANE_SPEED		= 360;		// base torpedo speed vs slow/hovering targets
 float	KY_BIRD_SPEED		= 460;		// minimum torpedo speed vs Winged John Bird (dynamically = bird_speed + 85 u/s!)
-float	KY_RUN_SPEED		= 275;		// brisk readable ground chase speed
-float	KY_HEALTH			= 35;		// shootable HP (blast him -> explodes into money + bouncing 3D scissors!)
+float	KY_RUN_SPEED		= 315;		// brisk readable ground chase speed
+float	KY_HEALTH			= 55;		// shootable HP (blast him -> explodes into money + bouncing 3D scissors!)
 float	KY_LATCH_TIME		= 5.0;		// max latch duration before popping
 float	KY_CHOP_INTERVAL	= 0.45;		// seconds between scissor chops while latched
-float	KY_CHOP_DMG			= 12;		// damage per chop (24 vs Winged John Bird!)
+float	KY_CHOP_DMG			= 16;		// damage per chop (32 vs Winged John Bird!)
 float	KY_SCALE			= 0.50;		// bold, crystal-clear ~80u tall in world
 float	KY_LIFE				= 10.0;		// max lifetime for ground-runner / wander Kyle
 float	KY_MAX_ACTIVE		= 2;		// max simultaneous Kyles per owner

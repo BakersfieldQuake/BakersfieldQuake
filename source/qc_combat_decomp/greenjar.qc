@@ -143,7 +143,7 @@ void() GJ_BalloonPopStep =
 			{
 				nxt = e.chain;
 				if (GJ_IsValidTarget (self, e))
-					T_Damage (e, self, self.owner, 6);
+					T_Damage (e, self, self.owner, 14);
 				e = nxt;
 			}
 			fg_inflicting = 0;
@@ -350,7 +350,7 @@ void(entity m, entity victim) GJ_AttackHit =
 	}
 
 	fg_inflicting = FG_PONG;
-	T_Damage (victim, m, m.owner, 2);
+	T_Damage (victim, m, m.owner, 5);
 	fg_inflicting = 0;
 };
 
@@ -1186,7 +1186,7 @@ void() GJ_Frame =
 
 	busy = (self.health <= 0 || self.deadflag || intermission_running
 		|| FD_Flying (self) || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self)
-		|| EricCannon_Active (self) || MMTank_Driving (self));
+		|| EricCannon_Active (self) || MMTank_Driving (self) || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self));
 	if (busy)
 	{
 		if (self.gj_shaking > 0)

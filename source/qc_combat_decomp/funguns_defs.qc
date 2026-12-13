@@ -130,7 +130,7 @@ float	BN_ZOOM_START	= 5;
 
 // ammo: max, seconds per round recharged
 float	FG_DOB_MAX		= 1;	float	FG_DOB_REGEN	= 12;
-float	FG_PONG_MAX		= 2;	float	FG_PONG_REGEN	= 10;	// two Jars o' Green Guys; 10 s per jar recharge (greenjar.qc)
+float	FG_PONG_MAX		= 2;	float	FG_PONG_REGEN	= 8;	// two Jars o' Green Guys; 8 s per jar recharge (greenjar.qc)
 float	FG_PICKLE_MAX	= 6;	float	FG_PICKLE_REGEN	= 3;
 float	FG_DOOKIE_MAX	= 3;	float	FG_DOOKIE_REGEN	= 6;	// three canisters; 6 s reload (dookie.qc)
 float	FG_WCANNON_MAX	= 2;	float	FG_WCANNON_REGEN	= 12;	// two Wheelmans, 12 s full reload (6 s each)

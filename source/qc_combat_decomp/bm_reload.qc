@@ -43,7 +43,7 @@ float(float s) BM_MagSize =
 		else if (s == BM_GL)	n = 6;		// KTX Clan Arena: 6 grenades
 		else if (s == BM_RL)	n = 5;
 		else if (s == BM_LG)	n = 36;
-		else if (s == BM_LASER)	n = 24;
+		else if (s == BM_LASER)	n = 30;
 		else if (s == BM_MM)	return MM_MAX_AMMO;
 		else return 0;
 		if (autocvar_bm_mag_scale != 1)

@@ -15,12 +15,12 @@
 float	PK_THROW		= 980;		// violent overhand whip-throw speed
 float	PK_FLY			= 5;		// seconds in the air before it gives up and the charge comes back
 float	PK_ARM			= 0.6;		// seconds after it sticks before it can go off
-float	PK_RADIUS		= 105;		// generous trigger radius for fast strafe-jumping Quake players
-float	PK_SAY			= 1.50;		// "pickle surprise" shout before blast (gives players plenty of time to see him)
+float	PK_RADIUS		= 115;		// generous trigger radius for fast strafe-jumping Quake players
+float	PK_SAY			= 1.15;		// "pickle surprise" shout before blast (snappier trap cadence)
 float	PK_SCREAM		= 0.40;		// the 360-degree giant scream & balloon swell right before the blast
 float	PK_INFLATE		= 0.20;		// seconds to swell up and stand on end
 float	PK_ROLL			= 90;		// roll that turns the 3D pickle's face (its +Z side) out of a wall
-float	PK_BLAST		= 125;		// punchy explosion damage at the centre
+float	PK_BLAST		= 140;		// punchy explosion damage at the centre
 float	PK_HEALTH		= 25;		// damage that sets a stuck pickle off
 float	PK_MAX			= 6;		// pickles per player; a seventh removes the oldest
 float	PK_GIBS			= 4;		// pickles thrown by the blast
