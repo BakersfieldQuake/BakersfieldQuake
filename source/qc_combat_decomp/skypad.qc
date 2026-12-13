@@ -772,9 +772,7 @@ void(vector org, vector v_nom) SkyPad_SpawnVisuals =
 	core.effects = EF_FULLBRIGHT | EF_ADDITIVE;
 	core.scale = 1.8;
 	core.alpha = 0.85;
-	core.pflags = PFLAGS_FULLDYNAMIC | PFLAGS_NOSHADOW | PFLAGS_CORONA;
-	core.light_lev = 180;
-	core.color = '1 0 0';		// matches palette 251 glow_color without shadow cubemap pass
+	// Dynamic light removed for 60+ FPS performance (additive sprite still marks the pad clearly)
 	p_z = flz + 18;
 	setorigin (core, p);
 	core.customizeentityforclient = SkyPad_CoreCustomize;

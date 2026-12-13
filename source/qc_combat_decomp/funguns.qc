@@ -787,7 +787,7 @@ void() FunGun_ViewFrame =
 {
 	local float g, t, f, nt, in_veh;
 
-	in_veh = (FD_Flying (self) || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self) || EricCannon_Active (self) || MMTank_Driving (self));
+	in_veh = (FD_Flying (self) || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self) || EricCannon_Active (self) || MMTank_Driving (self) || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self));
 	if (in_veh)
 	{
 		self.ns_throw_at = 0;

@@ -1080,7 +1080,7 @@ void() WC_Frame =
 	}
 	if (!self.wc_charging)
 		return;
-	if (self.health <= 0 || self.weapon != IT_FUNGUN || self.fg_sel != FG_WCANNON || Veh_Driving (self) || self.veh_ride != world || JohnBird_Flying (self) || RocketRider_Flying (self) || MMTank_Driving (self) || EricCannon_Active (self) || FD_Flying (self) || time - self.wc_charging > WC_CHARGE_TIME + 1)
+	if (self.health <= 0 || self.weapon != IT_FUNGUN || self.fg_sel != FG_WCANNON || Veh_Driving (self) || self.veh_ride != world || JohnBird_Flying (self) || RocketRider_Flying (self) || MMTank_Driving (self) || EricCannon_Active (self) || FD_Flying (self) || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self) || time - self.wc_charging > WC_CHARGE_TIME + 1)
 	{
 		self.wc_charging = 0;
 		sound (self, CHAN_WEAPON, "misc/null.wav", 1, ATTN_NONE);

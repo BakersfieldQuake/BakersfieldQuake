@@ -1417,7 +1417,7 @@ void(entity p, entity dozer) WD_EnterDozer =
 	local entity oldself;
 
 	if (p.health <= 0 || p.wd_dozer != world || EricCannon_Active (p) || MMTank_Driving (p)
-		|| p.veh_van != world || p.veh_ride != world || p.jb_vehicle != world || p.rr_vehicle != world || FlyVeh_Flying (p) || FD_Flying (p))
+		|| p.veh_van != world || p.veh_ride != world || p.jb_vehicle != world || p.rr_vehicle != world || FlyVeh_Flying (p) || FD_Flying (p) || JJ_Active (p))
 		return;
 	if (dozer.wd_state == WD_STATE_WRECK || dozer.wd_driver != world)
 		return;
@@ -1683,7 +1683,7 @@ void(entity p) WD_EnterWillOnFoot =
 	if (!p || p.ishuman != 1 || p.health <= 0 || WD_Active (p))
 		return;
 	if (EricCannon_Active (p) || MMTank_Driving (p) || p.veh_van != world || p.veh_ride != world
-		|| p.jb_vehicle != world || p.rr_vehicle != world || FlyVeh_Flying (p) || FD_Flying (p))
+		|| p.jb_vehicle != world || p.rr_vehicle != world || FlyVeh_Flying (p) || FD_Flying (p) || JJ_Active (p))
 		return;
 
 	if (p.para_on)
@@ -1841,9 +1841,6 @@ entity(vector org, float yaw, float is_temp) WD_SpawnPowerupAt =
 	w.solid = SOLID_TRIGGER;
 	w.movetype = MOVETYPE_TOSS;
 	w.scale = 1.16;
-	w.pflags = PFLAGS_FULLDYNAMIC | PFLAGS_NOSHADOW;
-	w.light_lev = 48;
-	w.color = '1.0 0.82 0.25';
 	setmodel (w, "progs/will_player.md3");
 	setsize (w, '-28 -28 0', '28 28 88');
 	w.angles = '0 0 0';

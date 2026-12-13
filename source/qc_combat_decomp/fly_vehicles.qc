@@ -617,7 +617,7 @@ void(entity p, entity fv) FV_Enter =
 	local entity cam, oldself;
 
 	if (p.health <= 0 || p.fv_vehicle != world || p.jb_vehicle != world || p.rr_vehicle != world
-		|| p.veh_van != world || p.veh_ride != world || FD_Flying (p) || EricCannon_Active (p) || MMTank_Driving (p))
+		|| p.veh_van != world || p.veh_ride != world || FD_Flying (p) || EricCannon_Active (p) || MMTank_Driving (p) || WD_Active (p) || JJ_Active (p))
 		return;
 
 	KY_CamDetach (p);
@@ -1425,7 +1425,7 @@ entity(entity fv) FV_AIPickTarget =
 
 	best = world;
 	bd = 2400;
-	e = find (world, classname, "player");
+	e = bm_player_head;
 	while (e != world)
 	{
 		if (e.health > 0 && !e.bm_obs && !(e.flags & FL_NOTARGET))
@@ -1438,7 +1438,7 @@ entity(entity fv) FV_AIPickTarget =
 				best = cand;
 			}
 		}
-		e = find (e, classname, "player");
+		e = e.bm_player_next;
 	}
 	return best;
 };
@@ -1911,7 +1911,7 @@ float() FlyVeh_TryEnterKey =
 	local float df;
 
 	if (self.health <= 0 || self.fv_vehicle != world || self.jb_vehicle != world || self.rr_vehicle != world
-		|| self.veh_van != world || self.veh_ride != world || EricCannon_Active (self) || MMTank_Driving (self) || FD_Flying (self))
+		|| self.veh_van != world || self.veh_ride != world || EricCannon_Active (self) || MMTank_Driving (self) || FD_Flying (self) || WD_Active (self) || JJ_Active (self))
 		return FALSE;
 	fv = FlyVeh_NearParked (self);
 	if (fv == world)

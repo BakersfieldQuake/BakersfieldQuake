@@ -620,7 +620,7 @@ void() DK_Frame =
 	if (self.health <= 0 || self.deadflag || intermission_running
 		|| self.weapon != IT_FUNGUN || self.fg_sel != FG_DOOKIE
 		|| FD_Flying (self) || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self)
-		|| EricCannon_Active (self) || MMTank_Driving (self))
+		|| EricCannon_Active (self) || MMTank_Driving (self) || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self))
 	{
 		sound (self, CHAN_WEAPON, "misc/null.wav", 1, ATTN_NORM);
 		self.dk_charging = 0;

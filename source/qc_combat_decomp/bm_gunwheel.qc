@@ -89,7 +89,7 @@ float() BM_WheelAllowed =
 		return FALSE;
 	if (FD_Flying (self) || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self) || Para_Active (self))
 		return FALSE;
-	if (EricCannon_Active (self) || MMTank_Driving (self))
+	if (EricCannon_Active (self) || MMTank_Driving (self) || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self))
 		return FALSE;
 	if (self.cy_trapped_by != world || Binoc_On (self))
 		return FALSE;

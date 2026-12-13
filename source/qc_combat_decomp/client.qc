@@ -284,7 +284,7 @@ float(entity p, float kind) HeldVwep_ShouldShow =
 		return FALSE;
 	if (p.bm_rl_slot && !p.bm_rl_quiet && p.health > 0 && !M4_ShowsReload(p))
 		return FALSE;
-	if (FD_Flying(p) || Veh_Driving(p) || p.veh_ride != world || JohnBird_Flying(p) || FlyVeh_Flying(p) || RocketRider_Flying(p) || MMTank_Driving(p) || EricCannon_Active(p) || JJ_Active(p) || Para_Active(p))
+	if (FD_Flying(p) || Veh_Driving(p) || p.veh_ride != world || JohnBird_Flying(p) || FlyVeh_Flying(p) || RocketRider_Flying(p) || MMTank_Driving(p) || EricCannon_Active(p) || WD_Active(p) || JJ_Active(p) || Para_Active(p))
 		return FALSE;
 
 	if (kind == HELD_MILKY)

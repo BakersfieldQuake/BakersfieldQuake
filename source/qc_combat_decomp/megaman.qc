@@ -1812,7 +1812,7 @@ void() MegaMan_ViewFrame =
 #ifdef COMBATPLUS
 		if (time - self.mm_launch_t < 0.3 && self.health > 0
 			&& !FD_Flying (self) && !Veh_Driving (self) && !JohnBird_Flying (self) && !RocketRider_Flying (self)
-			&& !EricCannon_Active (self) && !MMTank_Driving (self))
+			&& !EricCannon_Active (self) && !MMTank_Driving (self) && !FlyVeh_Flying (self) && !WD_Active (self) && !JJ_Active (self))
 #else
 		if (time - self.mm_launch_t < 0.3 && self.health > 0)
 #endif
@@ -1832,7 +1832,7 @@ void() MegaMan_ViewFrame =
 #ifdef COMBATPLUS
 	if (self.meleeing == 1 || self.throwing == 1
 		|| FD_Flying (self) || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self)
-		|| EricCannon_Active (self) || MMTank_Driving (self) || Binoc_On (self))
+		|| EricCannon_Active (self) || MMTank_Driving (self) || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self) || Binoc_On (self))
 		return;
 #endif
 

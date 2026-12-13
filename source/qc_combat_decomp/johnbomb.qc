@@ -207,7 +207,7 @@ void() JBM_ItemTouch =
 {
 	if (other.classname != "player" || other.health <= 0 || other.deadflag || other.bm_obs)
 		return;
-	if (Veh_Driving (other) || other.veh_ride != world || MMTank_Driving (other) || JohnBird_Flying (other) || RocketRider_Flying (other) || EricCannon_Active (other) || FD_Flying (other))
+	if (Veh_Driving (other) || other.veh_ride != world || MMTank_Driving (other) || JohnBird_Flying (other) || RocketRider_Flying (other) || EricCannon_Active (other) || FD_Flying (other) || FlyVeh_Flying (other) || WD_Active (other) || JJ_Active (other))
 		return;
 	if (JBM_HasBomb (other))
 		return;		// one at a time
@@ -2266,7 +2266,7 @@ void() JBM_Frame =
 		|| self.weapon != IT_FUNGUN || self.fg_sel != FG_JOHNBOMB
 		|| self.meleeing == 1 || self.throwing == 1 || self.cy_trapped_by != world
 		|| FD_Flying (self) || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self)
-		|| EricCannon_Active (self) || MMTank_Driving (self) || Binoc_On (self));
+		|| EricCannon_Active (self) || MMTank_Driving (self) || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self) || Binoc_On (self));
 	JBVM_Load (JBM_SET);
 	lit_off = jbv_ign_lit / jbv_ign_fps;
 	len = jbv_ign_count / jbv_ign_fps;

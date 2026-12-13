@@ -213,7 +213,7 @@ float(entity p) TW_ViewHidden =
 		return TRUE;
 	if (FD_Flying (p) || Veh_Driving (p) || p.veh_ride != world)
 		return TRUE;
-	if (JohnBird_Flying (p) || RocketRider_Flying (p) || EricCannon_Active (p) || MMTank_Driving (p) || Binoc_On (p))
+	if (JohnBird_Flying (p) || RocketRider_Flying (p) || EricCannon_Active (p) || MMTank_Driving (p) || FlyVeh_Flying (p) || WD_Active (p) || JJ_Active (p) || Binoc_On (p))
 		return TRUE;
 	if (p.cy_trapped_by != world)
 		return TRUE;
@@ -1075,7 +1075,7 @@ void() TW_ItemTouch =
 {
 	if (other.classname != "player" || other.health <= 0 || other.deadflag || other.bm_obs)
 		return;
-	if (Veh_Driving (other) || other.veh_ride != world || MMTank_Driving (other) || JohnBird_Flying (other) || RocketRider_Flying (other) || EricCannon_Active (other) || FD_Flying (other))
+	if (Veh_Driving (other) || other.veh_ride != world || MMTank_Driving (other) || JohnBird_Flying (other) || RocketRider_Flying (other) || EricCannon_Active (other) || FD_Flying (other) || FlyVeh_Flying (other) || WD_Active (other) || JJ_Active (other))
 		return;
 
 	if (deathmatch)

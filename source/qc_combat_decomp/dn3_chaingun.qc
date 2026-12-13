@@ -40,7 +40,7 @@ float(entity p) DN3CG_IsHidden =
 		return TRUE;
 	if (p.meleeing || p.throwing)
 		return TRUE;
-	if (p.veh_van != world || p.veh_ride != world || p.jb_vehicle != world || p.rr_vehicle != world || MMTank_Driving (p) || FD_Flying (p) || EricCannon_Active (p))
+	if (p.veh_van != world || p.veh_ride != world || p.jb_vehicle != world || p.rr_vehicle != world || MMTank_Driving (p) || FD_Flying (p) || EricCannon_Active (p) || FlyVeh_Flying (p) || WD_Active (p) || JJ_Active (p))
 		return TRUE;
 	return FALSE;
 };

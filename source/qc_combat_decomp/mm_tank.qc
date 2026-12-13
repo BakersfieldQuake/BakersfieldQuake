@@ -802,7 +802,7 @@ void(vector boom_org, float max_rad, float max_punch) MMT_ShakePlayers =
 	if (autocvar_effects_explosion_shake == 0)
 		return;
 
-	plyr = find (world, classname, "player");
+	plyr = bm_player_head;
 	while (plyr != world)
 	{
 		dist = vlen (boom_org - plyr.origin);
@@ -816,7 +816,7 @@ void(vector boom_org, float max_rad, float max_punch) MMT_ShakePlayers =
 			else
 				plyr.punchangle_z = 0;
 		}
-		plyr = find (plyr, classname, "player");
+		plyr = plyr.bm_player_next;
 	}
 };
 
@@ -1754,7 +1754,7 @@ void(entity p, entity tank) MMT_Enter =
 	local entity cam, oldself;
 	local float pack;
 
-	if (p.health <= 0 || MMTank_Driving (p) || EricCannon_Active (p) || p.veh_van != world || p.veh_ride != world || p.jb_vehicle != world || p.rr_vehicle != world || FD_Flying (p))
+	if (p.health <= 0 || MMTank_Driving (p) || EricCannon_Active (p) || p.veh_van != world || p.veh_ride != world || p.jb_vehicle != world || p.rr_vehicle != world || FD_Flying (p) || FlyVeh_Flying (p) || WD_Active (p) || JJ_Active (p))
 		return;
 	if (tank.mmt_state == MMT_STATE_WRECK || tank.mmt_driver != world)
 		return;
@@ -1933,32 +1933,35 @@ void(entity tank, entity driver) MMT_CheckPads =
 	bmin = tank.origin + '-104 -104 -4';
 	bmax = tank.origin + '104 104 132';
 
-	e = find (world, classname, "info_skypad");
-	while (e != world)
+	if (skypad_present)
 	{
-		if (MMT_OverlapPad (bmin, bmax, e))
+		e = skypad_head;
+		while (e != world)
 		{
-			SkyPad_RaiseMaxVel ();
-			if (driver != world && driver.ishuman == 1 && !driver.skypad_vel_sent)
+			if (MMT_OverlapPad (bmin, bmax, e))
 			{
-				driver.skypad_vel_sent = TRUE;
-				stuffcmd (driver, "sv_maxvelocity 6500\n");
+				SkyPad_RaiseMaxVel ();
+				if (driver != world && driver.ishuman == 1 && !driver.skypad_vel_sent)
+				{
+					driver.skypad_vel_sent = TRUE;
+					stuffcmd (driver, "sv_maxvelocity 6500\n");
+				}
+				v = SkyPad_CalcVel (tank.origin + '0 0 2', e.pos1, e.height);
+				tank.mmt_pad_cool = time + 0.65;
+				tank.mmt_air = TRUE;
+				tank.mmt_vz = v_z;
+				tank.mmt_air_vel = v;
+				tank.mmt_air_vel_z = 0;
+				tank.mmt_has_air_vel = TRUE;
+				setorigin (tank, tank.origin + '0 0 4');
+				sound7 (tank, CHAN_AUTO, "skypad/launch.wav", 0.85, ATTN_NORM, SNDSPD * (0.96 + random () * 0.08));
+				pointparticles (particleeffectnum ("TE_TELEPORT"), e.origin + '0 0 12', '0 0 0', 1);
+				if (e.message != "" && driver != world && driver.ishuman == 1)
+					sprint (driver, strcat ("Sky Pad -> ", e.message, "\n"));
+				return;
 			}
-			v = SkyPad_CalcVel (tank.origin + '0 0 2', e.pos1, e.height);
-			tank.mmt_pad_cool = time + 0.65;
-			tank.mmt_air = TRUE;
-			tank.mmt_vz = v_z;
-			tank.mmt_air_vel = v;
-			tank.mmt_air_vel_z = 0;
-			tank.mmt_has_air_vel = TRUE;
-			setorigin (tank, tank.origin + '0 0 4');
-			sound7 (tank, CHAN_AUTO, "skypad/launch.wav", 0.85, ATTN_NORM, SNDSPD * (0.96 + random () * 0.08));
-			pointparticles (particleeffectnum ("TE_TELEPORT"), e.origin + '0 0 12', '0 0 0', 1);
-			if (e.message != "" && driver != world && driver.ishuman == 1)
-				sprint (driver, strcat ("Sky Pad -> ", e.message, "\n"));
-			return;
+			e = e.skypad_next;
 		}
-		e = find (e, classname, "info_skypad");
 	}
 
 	e = find (world, classname, "trigger_push");
@@ -2764,7 +2767,7 @@ void() MMTank_NearPrompt =
 {
 	local entity t;
 
-	if (!mmt_has_tanks || self.ishuman != 1 || self.health <= 0 || MMTank_Driving (self) || EricCannon_Active (self) || self.veh_van != world || self.veh_ride != world || self.jb_vehicle != world || self.rr_vehicle != world || self.classname != "player")
+	if (!mmt_has_tanks || self.ishuman != 1 || self.health <= 0 || MMTank_Driving (self) || EricCannon_Active (self) || self.veh_van != world || self.veh_ride != world || self.jb_vehicle != world || self.rr_vehicle != world || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self) || self.classname != "player")
 		return;
 	if (time < self.mmt_prompt_scan_t)
 		return;
@@ -2789,7 +2792,7 @@ float() MMTank_TryEnterKey =
 	local entity t, ec, jb, rr, van;
 	local float dt;
 
-	if (self.health <= 0 || MMTank_Driving (self) || EricCannon_Active (self) || self.veh_van != world || self.veh_ride != world || self.jb_vehicle != world || self.rr_vehicle != world)
+	if (self.health <= 0 || MMTank_Driving (self) || EricCannon_Active (self) || self.veh_van != world || self.veh_ride != world || self.jb_vehicle != world || self.rr_vehicle != world || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self))
 		return FALSE;
 	t = MMTank_NearFree (self);
 	if (t == world)
@@ -2923,7 +2926,7 @@ void() MMTank_Impulse =
 	if (self.impulse == 133)
 	{
 		self.impulse = 0;
-		if (self.health <= 0 || MMTank_Driving (self) || EricCannon_Active (self) || self.veh_van != world || self.veh_ride != world || self.jb_vehicle != world || self.rr_vehicle != world)
+		if (self.health <= 0 || MMTank_Driving (self) || EricCannon_Active (self) || self.veh_van != world || self.veh_ride != world || self.jb_vehicle != world || self.rr_vehicle != world || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self))
 			return;
 		makevectors ('0 1 0' * self.v_angle_y);
 		org = self.origin + v_forward * 140 + '0 0 24';

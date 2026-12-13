@@ -573,15 +573,18 @@ float(entity rr, entity pilot) RR_CheckPads =
 	bmin = rr.origin + '-36 -36 -8';
 	bmax = rr.origin + '36 36 62';
 
-	e = find (world, classname, "info_skypad");
-	while (e != world)
+	if (skypad_present)
 	{
-		if (RR_OverlapPad (bmin, bmax, e))
+		e = skypad_head;
+		while (e != world)
 		{
-			SkyPad_LaunchRocketRider (e, rr);
-			return TRUE;
+			if (RR_OverlapPad (bmin, bmax, e))
+			{
+				SkyPad_LaunchRocketRider (e, rr);
+				return TRUE;
+			}
+			e = e.skypad_next;
 		}
-		e = find (e, classname, "info_skypad");
 	}
 
 	e = find (world, classname, "trigger_push");
@@ -1422,7 +1425,7 @@ void() RocketRider_NearPrompt =
 
 	if (!rr_has_rockets || self.ishuman != 1 || self.health <= 0 || self.rr_vehicle != world
 		|| self.jb_vehicle != world || self.veh_van != world || self.veh_ride != world
-		|| EricCannon_Active (self) || MMTank_Driving (self) || self.classname != "player")
+		|| EricCannon_Active (self) || MMTank_Driving (self) || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self) || self.classname != "player")
 		return;
 	if (time < self.rr_prompt_scan_t)
 		return;
@@ -1448,7 +1451,7 @@ float() RocketRider_TryEnterKey =
 	local float dr;
 
 	if (self.health <= 0 || self.fv_vehicle != world || self.rr_vehicle != world || self.jb_vehicle != world || self.veh_van != world
-		|| self.veh_ride != world || EricCannon_Active (self) || MMTank_Driving (self) || FD_Flying (self))
+		|| self.veh_ride != world || EricCannon_Active (self) || MMTank_Driving (self) || FD_Flying (self) || WD_Active (self) || JJ_Active (self))
 		return FALSE;
 
 	rr = RocketRider_NearParked (self);

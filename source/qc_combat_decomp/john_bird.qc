@@ -1469,7 +1469,7 @@ void(entity p, entity jb) JB_Enter =
 {
 	local entity cam, oldself;
 
-	if (p.health <= 0 || p.jb_vehicle != world || p.rr_vehicle != world || p.veh_van != world || p.veh_ride != world || FD_Flying (p) || EricCannon_Active (p) || MMTank_Driving (p))
+	if (p.health <= 0 || p.jb_vehicle != world || p.rr_vehicle != world || p.veh_van != world || p.veh_ride != world || FD_Flying (p) || EricCannon_Active (p) || MMTank_Driving (p) || FlyVeh_Flying (p) || WD_Active (p) || JJ_Active (p))
 		return;
 	KY_CamDetach (p);
 	DK_ResetPlayer (p);
@@ -2280,7 +2280,7 @@ entity(entity jb) JB_AIPickTarget =
 
 	best = world;
 	bd = 2400;
-	e = find (world, classname, "player");
+	e = bm_player_head;
 	while (e != world)
 	{
 		if (e.health > 0 && !e.bm_obs && !(e.flags & FL_NOTARGET))
@@ -2295,7 +2295,7 @@ entity(entity jb) JB_AIPickTarget =
 				best = cand;
 			}
 		}
-		e = find (e, classname, "player");
+		e = e.bm_player_next;
 	}
 	return best;
 };

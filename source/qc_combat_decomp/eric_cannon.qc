@@ -1672,7 +1672,7 @@ void() EricCannon_Impulse =
 	if (self.impulse == 129)
 	{
 		self.impulse = 0;
-		if (self.health <= 0 || EricCannon_Active (self) || self.veh_van != world || self.veh_ride != world || self.jb_vehicle != world || self.rr_vehicle != world || MMTank_Driving (self) || FD_Flying (self))
+		if (self.health <= 0 || EricCannon_Active (self) || self.veh_van != world || self.veh_ride != world || self.jb_vehicle != world || self.rr_vehicle != world || MMTank_Driving (self) || FD_Flying (self) || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self))
 			return;
 		c = EC_MyTemp (self);
 		if (c != world && c.ec_pilot == world)

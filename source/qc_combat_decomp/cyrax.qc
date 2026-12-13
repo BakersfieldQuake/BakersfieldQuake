@@ -434,7 +434,7 @@ void(entity vm, entity p) Cyrax_UpdateVMVisual =
 		|| p.meleeing == 1 || p.throwing == 1 || p.cy_trapped_by != world || p.cy_bonk_phase > 0
 		|| (p.bm_rl_slot != 0 && !p.bm_rl_quiet)
 		|| FD_Flying (p) || Veh_Driving (p) || JohnBird_Flying (p) || RocketRider_Flying (p)
-		|| EricCannon_Active (p) || MMTank_Driving (p) || Binoc_On (p));
+		|| EricCannon_Active (p) || MMTank_Driving (p) || FlyVeh_Flying (p) || WD_Active (p) || JJ_Active (p) || Binoc_On (p));
 
 	if (hide)
 	{
@@ -1790,7 +1790,7 @@ void() Cyrax_Frame =
 			if (self.health > 0 && !self.deadflag && !intermission_running
 				&& !self.meleeing && !self.throwing && self.cy_trapped_by == world
 				&& !FD_Flying (self) && !Veh_Driving (self) && !JohnBird_Flying (self)
-				&& !RocketRider_Flying (self) && !EricCannon_Active (self) && !MMTank_Driving (self) && !Binoc_On (self))
+				&& !RocketRider_Flying (self) && !EricCannon_Active (self) && !MMTank_Driving (self) && !FlyVeh_Flying (self) && !WD_Active (self) && !JJ_Active (self) && !Binoc_On (self))
 			{
 				Cyrax_StartBonkWindup (self);
 			}
@@ -1804,7 +1804,7 @@ void() Cyrax_Frame =
 			|| self.bm_rl_slot != 0 || self.meleeing == 1 || self.throwing == 1
 			|| self.cy_trapped_by != world || self.cy_hold_targ != world
 			|| FD_Flying (self) || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self)
-			|| EricCannon_Active (self) || MMTank_Driving (self) || Binoc_On (self));
+			|| EricCannon_Active (self) || MMTank_Driving (self) || FlyVeh_Flying (self) || WD_Active (self) || JJ_Active (self) || Binoc_On (self));
 
 		if (busy)
 		{
