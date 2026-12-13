@@ -533,6 +533,39 @@ void(entity pad, entity dozer) SkyPad_LaunchWillDozer =
 		sprint (drv, strcat ("Sky Pad -> ", pad.message, "\n"));
 };
 
+void(entity pad, entity jet) SkyPad_LaunchJessJet =
+{
+	local entity pilot;
+	local vector v;
+
+	if (jet == world || jet.health <= 0)
+		return;
+	if (time < jet.skypad_cool_t)
+		return;
+
+	SkyPad_RaiseMaxVel ();
+	pilot = jet.jj_pilot;
+	if (pilot != world && pilot.ishuman == 1 && !pilot.skypad_vel_sent)
+	{
+		pilot.skypad_vel_sent = TRUE;
+		stuffcmd (pilot, "sv_maxvelocity 6500\n");
+	}
+
+	jet.skypad_cool_t = time + 0.65;
+	jet.flags = jet.flags - (jet.flags & FL_ONGROUND);
+	setorigin (jet, jet.origin + '0 0 8');
+
+	v = SkyPad_CalcVel (jet.origin, pad.pos1, pad.height);
+	jet.velocity = v;
+	if (pilot != world)
+		pilot.skypad_safe_t = time + 10.0;
+
+	sound7 (jet, CHAN_AUTO, "skypad/launch.wav", 0.92, ATTN_NORM, SNDSPD * (0.96 + random () * 0.08));
+	pointparticles (particleeffectnum ("TE_TELEPORT"), pad.origin + '0 0 12', '0 0 0', 1);
+	if (pad.message != "" && pilot != world && pilot.ishuman == 1)
+		sprint (pilot, strcat ("Sky Pad -> ", pad.message, "\n"));
+};
+
 void() SkyPad_Touch =
 {
 	local vector v;
@@ -540,6 +573,16 @@ void() SkyPad_Touch =
 	if (other.classname == "misc_will_dozer")
 	{
 		SkyPad_LaunchWillDozer (self, other);
+		return;
+	}
+	if (JJ_IsVehicle (other))
+	{
+		SkyPad_LaunchJessJet (self, other);
+		return;
+	}
+	if (other.classname == "player" && other.jj_jet != world && !bm_wasfreed (other.jj_jet))
+	{
+		SkyPad_LaunchJessJet (self, other.jj_jet);
 		return;
 	}
 

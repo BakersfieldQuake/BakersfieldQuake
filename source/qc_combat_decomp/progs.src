@@ -44,6 +44,7 @@ bicycles_defs.qc
 eric_cannon_defs.qc
 mm_tank_defs.qc
 will_dozer_defs.qc
+jess_jet_defs.qc
 bm_minimap_defs.qc
 bm_killcam_defs.qc
 proj_collide_defs.qc
@@ -158,6 +159,8 @@ bicycles.qc
 eric_cannon.qc
 mm_tank.qc
 will_dozer.qc
+jess_jet_poses.qc
+jess_jet.qc
 veh_unstick.qc
 bm_reload.qc
 bm_gunwheel.qc

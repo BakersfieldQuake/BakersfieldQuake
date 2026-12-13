@@ -2500,6 +2500,7 @@ void() Vehicles_Impulse =
 	EricCannon_Impulse ();
 	MMTank_Impulse ();
 	WD_Impulse ();
+	JJ_Impulse ();
 	BakoDestruct_Impulse ();
 	if (!self.impulse)
 		return;
@@ -2510,7 +2511,8 @@ void() Vehicles_Impulse =
 		self.impulse = 0;
 		if (!EricCannon_TryEnterKey ())
 			if (!WD_TryEnterKey ())
-				if (!MMTank_TryEnterKey ())
+				if (!JJ_TryEnterKey ())
+					if (!MMTank_TryEnterKey ())
 					if (!RocketRider_TryEnterKey ())
 						if (!JohnBird_TryEnterKey ())
 							if (!FlyVeh_TryEnterKey ())

@@ -248,7 +248,7 @@ void() Bako_TickSmoothShake =
 						else
 							frac = bound (0.0, (1.0 - (d / bako_eq_rad)) * 1.15, 1.0);
 						rmul = 1.0;
-						if (p.veh_van != world || p.mmt_tank != world || p.jb_vehicle != world || p.rr_vehicle != world)
+						if (p.veh_van != world || p.mmt_tank != world || p.jb_vehicle != world || p.rr_vehicle != world || JJ_Active (p))
 							rmul = 0.55;
 						e = bako_eq_amp * frac;
 						tgt_x = bound (-3.0, e * 2.9 * Bako_SinRad (bako_eq_phase * 15.0), 3.0);
@@ -357,7 +357,7 @@ float(entity e) Bako_IsVehicle =
 		return FALSE;
 	if (e.veh_kind > 0)
 		return TRUE;
-	if (e.classname == "misc_vehicle_johnbird" || e.classname == "misc_vehicle_rocketrider")
+	if (e.classname == "misc_vehicle_johnbird" || e.classname == "misc_vehicle_rocketrider" || JJ_IsVehicle (e))
 		return TRUE;
 	return FALSE;
 };
@@ -434,6 +434,8 @@ void(entity rub) Bako_LiftPlayersOnto =
 						setorigin (v.jb_pilot, v.origin + '0 0 20');
 					if (v.rr_pilot != world && !bm_wasfreed (v.rr_pilot))
 						setorigin (v.rr_pilot, v.origin + '0 0 20');
+					if (v.jj_pilot != world && !bm_wasfreed (v.jj_pilot))
+						setorigin (v.jj_pilot, v.origin + '0 0 20');
 				}
 			}
 		}
@@ -859,6 +861,8 @@ void(entity b, entity victim) Bako_BounceTarget =
 		if (victim.jb_pilot != world && victim.jb_pilot.ishuman == 1)
 			Bako_SafeShake (victim.origin, 900, 0.55, 0);
 		if (victim.rr_pilot != world && victim.rr_pilot.ishuman == 1)
+			Bako_SafeShake (victim.origin, 900, 0.55, 0);
+		if (victim.jj_pilot != world && victim.jj_pilot.ishuman == 1)
 			Bako_SafeShake (victim.origin, 900, 0.55, 0);
 		dprint (strcat ("bako_boulder: bounced vehicle ", victim.classname, " vz=", ftos (floor (victim.velocity_z)), "\n"));
 		b.velocity = b.velocity * 0.70 + '0 0 100';
@@ -4111,9 +4115,10 @@ float(entity g, entity other_ent) BakoDestruct_GlassTouchCheck =
 	if (other_ent == world)
 		return FALSE;
 	if (other_ent.veh_kind > 0 || other_ent.classname == "misc_will_dozer" || other_ent.classname == "misc_mm_tank"
-		|| other_ent.bike_kind > 0 || other_ent.classname == "misc_vehicle_rocketrider" || other_ent.classname == "misc_vehicle_johnbird")
+		|| other_ent.bike_kind > 0 || other_ent.classname == "misc_vehicle_rocketrider" || other_ent.classname == "misc_vehicle_johnbird"
+		|| JJ_IsVehicle (other_ent))
 		return TRUE;
-	if (other_ent.classname == "player" && other_ent.health > 0 && (vlen (other_ent.velocity) > 180 || other_ent.wd_dozer != world))
+	if (other_ent.classname == "player" && other_ent.health > 0 && (vlen (other_ent.velocity) > 180 || other_ent.wd_dozer != world || JJ_Active (other_ent)))
 		return TRUE;
 	return FALSE;
 };
@@ -4219,6 +4224,8 @@ void() Bako_TickGlass =
 			v = p.mmt_tank;
 		else if (p.veh_van != world && !bm_wasfreed (p.veh_van) && p.veh_van.veh_kind > 0 && p.veh_van.veh_driver == p && vlen (p.veh_van.velocity) > 80)
 			v = p.veh_van;
+		else if (p.jj_jet != world && !bm_wasfreed (p.jj_jet) && p.jj_jet.jj_pilot == p && vlen (p.jj_jet.velocity) > 60)
+			v = p.jj_jet;
 		if (v != world)
 		{
 			vmin = v.origin + '-68 -68 -8';

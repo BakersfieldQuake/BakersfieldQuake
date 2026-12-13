@@ -1,0 +1,136 @@
+#ifndef COMBATPLUS
+#define COMBATPLUS
+#endif
+/*
+================
+JESS JET - Definitions & Entity Fields (Combat+)
+
+  1. Standing Jess Power-Up (`misc_jess_powerup`):
+     - Animated 3D model (`progs/jess_jet.md3`, frames 0..31) with spinning pink aura (`progs/jj_aura.md3`).
+     - Touching her turns you into Jess-on-Mega-Man in 3rd-person (`jj_onfoot = TRUE`, 560 u/s).
+     - Click FIRE (M1) or press H while on foot to trigger a 2-beat Transformers transformation!
+  2. Ridiculous Flying Jess Jet (`misc_jess_jet`):
+     - Randomly spawns 1 of 3 absurd Jess-powered contraptions:
+         1: Pink Quad-Drone PVC Rig (`progs/jj_rig_1.md3` + `progs/jj_fx_1.md3`)
+         2: Merry-Go-Round Tea-Cup Copter (`progs/jj_rig_2.md3` + `progs/jj_fx_2.md3`)
+         3: Stretched Pink Bedframe Jet (`progs/jj_rig_3.md3` + `progs/jj_fx_3.md3`)
+     - 4 synced child `progs/jess_jet.md3` pods driven by `jess_jet_poses.qc`.
+     - Gunship hover controls (WASD 620 u/s, SPACE up / C or M2 down 380 u/s, auto-hover).
+     - Rapid-fire homing Milky Rockets (`progs/pinklady.md3`) + "Milky Milky" soundtrack!
+================
+*/
+
+float	JJ_SCALE			= 0.80;
+float	JJ_ONFOOT_SPEED		= 560;
+float	JJ_MAX_HSPEED		= 620;
+float	JJ_MAX_VSPEED		= 380;
+float	JJ_REFIRE			= 0.34;
+float	JJ_ROCKET_SPEED		= 1500;
+float	JJ_ROCKET_DMG		= 80;
+float	JJ_ROCKET_RADIUS	= 150;
+float	JJ_LOCK_RANGE		= 2600;
+float	JJ_LOCK_CONE		= 0.92;
+float	JJ_LOCK_KEEP		= 0.86;
+float	JJ_SEEK_TURN		= 5.2;
+
+float	JJ_TRANS_NONE		= 0;
+float	JJ_TRANS_CHARGE		= 1;
+float	JJ_TRANS_SPLIT		= 2;
+float	JJ_TRANS_CHARGE_DUR	= 0.90;
+float	JJ_TRANS_SPLIT_DUR	= 1.6667;
+
+float	JJ_STATE_IDLE		= 0;
+float	JJ_STATE_WRECK		= 1;
+
+vector	JJ_HULL_MIN			= '-48 -48 0';
+vector	JJ_HULL_MAX			= '48 48 76';
+
+var float	autocvar_jj_hp			= 750;
+var float	autocvar_jj_respawn		= 45;
+
+float	jj_precached;
+float	jj_spawn_scanned;
+float	jj_fx_sparkle;
+float	jj_fx_magic;
+float	jj_fx_transform;
+float	jj_fx_rocket_trail;
+float	jj_fx_milk_boom;
+
+entity	jj_jet_head;
+
+// Player fields
+.float	jj_onfoot;
+.float	jj_trans_state;			// JJ_TRANS_*
+.float	jj_trans_start;
+.float	jj_trans_variant;		// 1..3
+.float	jj_btn_lock;
+.entity	jj_vis;
+.entity	jj_aura;
+.entity	jj_cam;
+.float	jj_cam_mode;			// 0=close 3rd-person, 1=wide 3rd-person
+.entity	jj_jet;					// Currently piloted misc_jess_jet
+.float	jj_notarget;
+.float	jj_hint_shown;
+.float	jj_prompt_t;
+.entity	jj_prompt_ent;
+.float	jj_bail_safe_t;
+.float	jj_fx_t;
+
+// CSQC stats (165..173)
+.float	jj_st_mode;				// 0=off, 1=onfoot, 2=transforming, 3=flying
+.float	jj_st_variant;			// 1..3
+.float	jj_st_hp;
+.float	jj_st_speed;
+.float	jj_st_lock;
+.float	jj_st_tx;
+.float	jj_st_ty;
+.float	jj_st_tz;
+.float	jj_st_reload;			// 0..100
+
+// Power-up, Jet, and Rocket fields
+.float	jj_variant;				// 1..3
+.float	jj_state;				// JJ_STATE_*
+.float	jj_temp;
+.float	jj_respawn_at;
+.vector	jj_home_org;
+.float	jj_home_yaw;
+.entity	jj_pilot;
+.entity	jj_list_next;
+.entity	jj_fx_ent;
+.entity	jj_pod0;
+.entity	jj_pod1;
+.entity	jj_pod2;
+.entity	jj_pod3;
+.float	jj_anim_t;
+.float	jj_fire_t;
+.float	jj_song_t;
+.float	jj_rotor_snd_t;
+.float	jj_pad_scan_t;
+.float	jj_skypad_until;
+.float	jj_wreck_t;
+.entity	jj_lock_ent;
+.float	jj_lock_scan_t;
+.entity	jj_last_inflictor;
+.float	jj_last_inflictor_t;
+.entity	jj_shooter;
+.entity	jj_rocket_jet;
+.entity	jj_seek;
+.float	jj_safe_t;
+.float	jj_born;
+
+void() JJ_Precache;
+void() JJ_MapInit;
+void() JJ_StartFrame;
+float() JJ_Frame;
+void() JJ_Impulse;
+float() JJ_TryEnterKey;
+float(entity p) JJ_Active;
+float(entity p) JJ_Hidden;
+void(entity p) JJ_Reset;
+void() JJ_ClientGone;
+float(entity e) JJ_IsVehicle;
+void(entity jet, entity p, float forced) JJ_LeaveJet;
+void(entity jet, float forced) JJ_Wreck;
+void() misc_jess_powerup;
+void() misc_jess_jet;
+void(entity pad, entity jet) SkyPad_LaunchJessJet;

@@ -1095,9 +1095,23 @@ jobs:
           fi
           echo "$sha  pk3cache/zz_johnbomb.pk3" | sha256sum -c -
 
+      - name: Fetch zz_jessjet.pk3
+        # Jess Jet power-up (all 3 random flying rigs + seated Quake Ranger + Jess-on-Mega-Man + SFX + shaders).
+        # Source media stays local; the reproducible pk3 is pinned by sha256 on the VPS and matched by
+        # source/qc_combat_decomp/jess_jet_poses.qc.
+        run: |
+          mkdir -p pk3cache
+          sha=b45c1dafff1483be1cae25e9b618098b1794f23a548cc6dc8d9edd58c5fca2da
+          if [ -f out/BAKOQUAKE/BakersfieldQuake/zz_jessjet.pk3 ] && echo "$sha  out/BAKOQUAKE/BakersfieldQuake/zz_jessjet.pk3" | sha256sum -c - >/dev/null 2>&1; then
+            cp out/BAKOQUAKE/BakersfieldQuake/zz_jessjet.pk3 pk3cache/zz_jessjet.pk3
+          else
+            curl -fsSL --retry 3 --connect-timeout 20 -o pk3cache/zz_jessjet.pk3 https://bakersfield.larrywew.fun/pk3/zz_jessjet-b45c1daf.pk3
+          fi
+          echo "$sha  pk3cache/zz_jessjet.pk3" | sha256sum -c -
+
       - name: Add overlay pk3s to the package
         run: |
-          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_flyvehicles.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_grenade.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 pk3cache/zz_willdozer.pk3 out/BAKOQUAKE/BakersfieldQuake/
+          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_flyvehicles.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_grenade.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 pk3cache/zz_willdozer.pk3 pk3cache/zz_jessjet.pk3 out/BAKOQUAKE/BakersfieldQuake/
           sha256sum pk3cache/*.pk3
 
       - name: Cache fteqcc
@@ -1589,6 +1603,12 @@ jobs:
                                    "progs/paycheck_rider_hd.spr32", "progs/jbm_can.md3", "progs/jbm_tornado.md3",
                                    "scripts/johnbombvm_c.shader", "sound/johnbomb/boom.wav",
                                    "sound/johnbomb/pickup1.wav")),
+              ("zz_jessjet.pk3", ("progs/jess_jet.md3", "progs/jess_jet.png", "progs/jj_atlas.png", "progs/jj_ranger.png",
+                                  "progs/jj_rig_1.md3", "progs/jj_rig_2.md3", "progs/jj_rig_3.md3",
+                                  "progs/jj_fx_1.md3", "progs/jj_fx_2.md3", "progs/jj_fx_3.md3",
+                                  "progs/jj_aura.md3", "scripts/jessjet.shader",
+                                  "sound/jessjet/jj_pickup.wav", "sound/jessjet/jj_transform.wav",
+                                  "sound/jessjet/jj_fire.wav")),
               ("zz_selected_sounds.pk3", ("sound/john_bird/jv_fly14.wav", "sound/john_bird/jv_fly15.wav",
                                           "sound/robhead/rd_grenade.wav", "sound/robhead/rd_chatter_rob.wav",
                                           "sound/robhead/rd_chatter_paul.wav", "sound/robhead/rd_buh.wav",
@@ -1759,7 +1779,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           gh release create "$tag" "${assets[@]}" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "${flags[@]}" \
             --title "$tag" \
-            --notes "Playable packages, built by the Build release packages workflow from ${BASE} + repo ${GITHUB_SHA::7} (progs.dat, menu.dat, csprogs.dat, configs, zz_bakovan.pk3, zz_karts.pk3, zz_gunnomip.pk3, zz_minimap.pk3, zz_pinklady.pk3, zz_kyle.pk3, zz_wewcannon.pk3, zz_rocketrider.pk3, zz_johnbird.pk3, zz_quakedesk.pk3, zz_player_deaths.pk3, zz_robdrone.pk3, zz_jumppads.pk3, zz_hitsound.pk3, zz_flyby.pk3, zz_levelshots.pk3, zz_m4.pk3, zz_netsend_disk.pk3, zz_netsend_sentry.pk3, zz_cyrax.pk3, zz_hats.pk3, zz_gunwheel.pk3, zz_willdozer.pk3, bakersfielddowntown.bsp, bklan6.bsp, soicowboy_bkk.bsp, spruce.bsp). Windows/Linux/macOS engine from ${ENGINE_REPO}@${ENGINE}. <!-- mac-inputs: ${MAC_INPUTS} -->
+            --notes "Playable packages, built by the Build release packages workflow from ${BASE} + repo ${GITHUB_SHA::7} (progs.dat, menu.dat, csprogs.dat, configs, zz_bakovan.pk3, zz_karts.pk3, zz_gunnomip.pk3, zz_minimap.pk3, zz_pinklady.pk3, zz_kyle.pk3, zz_wewcannon.pk3, zz_rocketrider.pk3, zz_johnbird.pk3, zz_quakedesk.pk3, zz_player_deaths.pk3, zz_robdrone.pk3, zz_jumppads.pk3, zz_hitsound.pk3, zz_flyby.pk3, zz_levelshots.pk3, zz_m4.pk3, zz_netsend_disk.pk3, zz_netsend_sentry.pk3, zz_cyrax.pk3, zz_hats.pk3, zz_gunwheel.pk3, zz_willdozer.pk3, zz_jessjet.pk3, bakersfielddowntown.bsp, bklan6.bsp, soicowboy_bkk.bsp, spruce.bsp). Windows/Linux/macOS engine from ${ENGINE_REPO}@${ENGINE}. <!-- mac-inputs: ${MAC_INPUTS} -->
 
           Already installed? Play and Start Server (Windows, Linux) and the macOS app verify all game assets on launch and prompt to update whenever files changed or are missing (GitHub with VPS fallback).
 

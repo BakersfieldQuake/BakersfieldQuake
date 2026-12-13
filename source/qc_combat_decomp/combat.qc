@@ -115,6 +115,15 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 		T_Damage(targ.jb_vehicle, inflictor, attacker, damage);
 		return;
 	}
+	if ((targ.jj_jet != world) && !bm_wasfreed (targ.jj_jet) && (targ.jj_jet.jj_pilot == targ) && (targ.jj_jet.health > 0) && targ.jj_jet.takedamage)
+	{
+		if (((inflictor != world) && (targ.jj_jet.jj_last_inflictor == inflictor)) && (targ.jj_jet.jj_last_inflictor_t == time))
+		{
+			return;
+		}
+		T_Damage(targ.jj_jet, inflictor, attacker, damage);
+		return;
+	}
 	if ((targ.rr_vehicle != world))
 	{
 		if (((inflictor != world) && (targ.rr_vehicle.rr_last_inflictor == inflictor)) && (targ.rr_vehicle.rr_last_inflictor_t == time))

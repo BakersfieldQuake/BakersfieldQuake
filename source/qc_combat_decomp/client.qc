@@ -284,7 +284,7 @@ float(entity p, float kind) HeldVwep_ShouldShow =
 		return FALSE;
 	if (p.bm_rl_slot && !p.bm_rl_quiet && p.health > 0 && !M4_ShowsReload(p))
 		return FALSE;
-	if (FD_Flying(p) || Veh_Driving(p) || p.veh_ride != world || JohnBird_Flying(p) || FlyVeh_Flying(p) || RocketRider_Flying(p) || MMTank_Driving(p) || EricCannon_Active(p) || Para_Active(p))
+	if (FD_Flying(p) || Veh_Driving(p) || p.veh_ride != world || JohnBird_Flying(p) || FlyVeh_Flying(p) || RocketRider_Flying(p) || MMTank_Driving(p) || EricCannon_Active(p) || JJ_Active(p) || Para_Active(p))
 		return FALSE;
 
 	if (kind == HELD_MILKY)
@@ -1093,6 +1093,7 @@ void() execute_changelevel =
 		EricCannon_ClientGone();
 		MMTank_ClientGone();
 		WD_ClientGone();
+		JJ_ClientGone();
 		FD_Reset(e);
 		e = find(e, classname, "player");
 	}
@@ -2101,6 +2102,7 @@ void() PutClientInServer =
 	EricCannon_Reset(self);	// restore camera/body if respawning after Eric Deason Cannon blast
 	MMTank_Reset(self);	// restore camera/body if respawning after Mega Man Tank death
 	WD_Reset(self);		// restore camera/body if respawning after Will / Will Dozer death
+	JJ_Reset(self);		// restore camera/body if respawning after Jess / Jess Jet death
 	JohnBird_Reset(self);	// clear sticky slow / burning / CSQC stats on spawn
 	FlyVeh_Reset(self);	// restore camera/body if respawning after custom flying vehicle death
 	RocketRider_Reset(self);	// restore camera/body if respawning after Rocket Rider death
@@ -3001,6 +3003,8 @@ float(entity p) CL_InVehicleHidden =
 		return TRUE;
 	if (WD_Hidden(p))
 		return TRUE;
+	if (JJ_Hidden(p))
+		return TRUE;
 	return FALSE;
 };
 
@@ -3067,7 +3071,7 @@ void() PlayerPreThink =
 			self.PLR_SNDSPD = 100;
 		}
 	}
-	if ((autocvar_coop_life_pool && (self.health > 0)) && !Veh_Driving(self) && (self.veh_ride == world) && !JohnBird_Flying(self) && !FlyVeh_Flying(self) && !RocketRider_Flying(self) && !MMTank_Driving(self) && !WD_Active(self) && !EricCannon_Active(self) && !FD_Flying(self) && !Para_Active(self))
+	if ((autocvar_coop_life_pool && (self.health > 0)) && !Veh_Driving(self) && (self.veh_ride == world) && !JohnBird_Flying(self) && !FlyVeh_Flying(self) && !RocketRider_Flying(self) && !MMTank_Driving(self) && !WD_Active(self) && !JJ_Active(self) && !EricCannon_Active(self) && !FD_Flying(self) && !Para_Active(self))
 	{
 		self.clientcamera = self;
 	}
@@ -4307,6 +4311,7 @@ void() ClientDisconnect =
 	EricCannon_ClientGone();	// a rider who drops leaves Eric Deason Cannon reset (eric_cannon.qc)
 	MMTank_ClientGone();	// a driver who drops leaves Mega Man Tank parked (mm_tank.qc)
 	WD_ClientGone();		// a driver who drops leaves Will Dozer parked (will_dozer.qc)
+	JJ_ClientGone();		// a pilot who drops leaves Jess Jet parked (jess_jet.qc)
 	Underdog_ClearFx(self);		// the leader's glow / beacon / x-ray would stay behind
 	Underdog_Reset(self);		// bots reuse their slot: the next one must not inherit this streak
 	PC_ResetPlayer(self);

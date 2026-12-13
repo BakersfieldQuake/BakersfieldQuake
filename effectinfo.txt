@@ -23324,3 +23324,202 @@ lightradiusfade 450
 lightcolor 2.4 1.9 0.45
 lightshadow 0
 // ---- Will Dozer end
+
+// ---- Jess Jet start
+// ---- Gentle pink/white sparkles + soft pink light (powerup / on-foot trail)
+effect jj_fx_sparkle
+count 8
+type spark
+tex 40 40
+color 0xff70c8 0xffffff
+size 2.5 4.8
+alpha 235 255 340
+originjitter 26 26 38
+velocityjitter 48 48 64
+gravity -0.08
+airfriction 0.9
+
+effect jj_fx_sparkle
+countabsolute 1
+type static
+alpha 0 0 0
+lightradius 145
+lightradiusfade 420
+lightcolor 2.2 0.65 1.7
+lightshadow 0
+
+// ---- Dense swirling bright magenta/pink/white sparkles + dynamic pink glow (MagicCharge)
+effect jj_fx_magic
+count 16
+type spark
+tex 40 40
+color 0xff3ab8 0xffffff
+size 2.2 4.6
+stretchfactor 1.3
+alpha 240 256 360
+originjitter 30 30 34
+velocityjitter 120 120 110
+velocityoffset 0 0 42
+gravity -0.10
+airfriction 1.1
+
+effect jj_fx_magic
+count 6
+type alphastatic
+tex 0 8
+color 0xff9ae0 0xffffff
+size 10 18
+sizeincrease 22
+alpha 140 200 260
+originjitter 22 22 26
+velocityjitter 65 65 75
+velocityoffset 0 0 28
+airfriction 1.8
+
+effect jj_fx_magic
+countabsolute 1
+type static
+alpha 0 0 0
+lightradius 210
+lightradiusfade 560
+lightcolor 2.6 0.55 2.1
+lightshadow 0
+
+// ---- Bursting pink/magenta/white transformer sparks + bright pink flash (TransformSplit)
+effect jj_fx_transform
+lightradius 290
+lightradiusfade 780
+lightcolor 2.9 0.72 2.35
+lightshadow 0
+
+effect jj_fx_transform
+count 28
+type spark
+tex 40 40
+color 0xff38c4 0xffffff
+size 2.0 4.4
+stretchfactor 1.5
+alpha 245 256 340
+originjitter 38 38 34
+velocityjitter 290 290 240
+velocityoffset 0 0 65
+gravity 0.35
+bounce 0.45
+airfriction 0.9
+
+effect jj_fx_transform
+count 12
+type alphastatic
+tex 0 8
+color 0xffaee8 0xffffff
+size 14 26
+sizeincrease 38
+alpha 170 230 310
+originjitter 26 26 24
+velocityjitter 160 160 140
+airfriction 2.1
+
+// ---- Sparkly pink + creamy white trail behind Milky rockets (trailparticles)
+effect jj_fx_rocket_trail
+notunderwater
+trailspacing 6
+count 2
+type spark
+tex 40 40
+color 0xff62c8 0xffffff
+size 1.4 2.8
+stretchfactor 1.25
+alpha 225 256 480
+originjitter 6 6 6
+velocitymultiplier 0.08
+velocityjitter 85 85 85
+gravity 0.15
+airfriction 1.4
+
+effect jj_fx_rocket_trail
+notunderwater
+trailspacing 8
+count 1
+type alphastatic
+tex 0 8
+color 0xfff4fb 0xffffff
+size 6.0 10.5
+sizeincrease 16
+alpha 165 215 390
+originjitter 4 4 4
+velocitymultiplier 0.10
+velocityjitter 42 42 42
+airfriction 2.0
+
+effect jj_fx_rocket_trail
+underwater
+trailspacing 6
+count 3
+type bubble
+tex 62 63
+size 1.4 2.8
+alpha 120 200 85
+gravity -0.15
+bounce 1.1
+
+// ---- Celebratory creamy white + hot pink explosion burst (Milky rocket impact)
+effect jj_fx_milk_boom
+lightradius 310
+lightradiusfade 900
+lightcolor 2.6 1.15 2.2
+lightshadow 0
+
+effect jj_fx_milk_boom
+notunderwater
+count 16
+type alphastatic
+tex 0 8
+color 0xfff6fc 0xffffff
+size 18 32
+sizeincrease 54
+alpha 200 250 380
+originjitter 14 14 14
+velocityjitter 220 220 200
+airfriction 2.2
+
+effect jj_fx_milk_boom
+notunderwater
+count 12
+type alphastatic
+tex 0 8
+color 0xff5ec6 0xffb8e8
+size 15 28
+sizeincrease 46
+alpha 215 256 460
+originjitter 12 12 12
+velocityjitter 190 190 175
+airfriction 2.3
+
+effect jj_fx_milk_boom
+notunderwater
+count 44
+type spark
+tex 40 40
+color 0xff4ec0 0xffffff
+size 1.6 3.4
+stretchfactor 1.4
+alpha 256 256 320
+originjitter 14 14 14
+velocityjitter 460 460 400
+velocityoffset 0 0 95
+gravity 0.65
+bounce 0.55
+airfriction 0.65
+
+effect jj_fx_milk_boom
+underwater
+count 28
+type bubble
+tex 62 63
+size 1.8 3.8
+alpha 140 220 90
+originjitter 20 20 20
+velocityjitter 150 150 150
+gravity -0.2
+liquidfriction 1
+// ---- Jess Jet end
