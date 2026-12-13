@@ -22,30 +22,28 @@ JESS JET - Definitions & Entity Fields (Combat+)
 
 float	JJ_SCALE			= 0.80;
 float	JJ_ONFOOT_SPEED		= 560;
-float	JJ_MAX_HSPEED		= 620;
-float	JJ_MAX_VSPEED		= 380;
-float	JJ_REFIRE			= 0.34;
-float	JJ_ROCKET_SPEED		= 1500;
-float	JJ_ROCKET_DMG		= 80;
-float	JJ_ROCKET_RADIUS	= 150;
-float	JJ_LOCK_RANGE		= 2600;
-float	JJ_LOCK_CONE		= 0.92;
-float	JJ_LOCK_KEEP		= 0.86;
-float	JJ_SEEK_TURN		= 5.2;
+float	JJ_MAX_HSPEED		= 580;
+float	JJ_MAX_VSPEED		= 350;
+float	JJ_REFIRE			= 0.50;
+float	JJ_ROCKET_SPEED		= 1050;
+float	JJ_ROCKET_DMG		= 65;
+float	JJ_ROCKET_RADIUS	= 135;
 
 float	JJ_TRANS_NONE		= 0;
 float	JJ_TRANS_CHARGE		= 1;
 float	JJ_TRANS_SPLIT		= 2;
-float	JJ_TRANS_CHARGE_DUR	= 0.90;
+float	JJ_TRANS_CHARGE_DUR	= 0.6667;	// 16 frames (ArmsUp0..ArmsUp15) @ 24 fps
 float	JJ_TRANS_SPLIT_DUR	= 1.6667;
 
 float	JJ_STATE_IDLE		= 0;
-float	JJ_STATE_WRECK		= 1;
+float	JJ_STATE_SPIRAL		= 1;
+float	JJ_STATE_WRECK		= 2;
 
 vector	JJ_HULL_MIN			= '-48 -48 0';
 vector	JJ_HULL_MAX			= '48 48 76';
 
-var float	autocvar_jj_hp			= 750;
+var float	autocvar_jj_hp			= 180;
+float	JJ_LOW_HP			= 90;
 var float	autocvar_jj_respawn		= 45;
 
 float	jj_precached;
@@ -75,6 +73,12 @@ entity	jj_jet_head;
 .entity	jj_prompt_ent;
 .float	jj_bail_safe_t;
 .float	jj_fx_t;
+.float	jj_motor_snd_t;
+.float	jj_vis_yaw;
+.float	jj_drip_t;
+.float	jj_smoke_t;
+.float	jj_bump_t;
+.float	jj_spiral_dir;
 
 // CSQC stats (165..173)
 .float	jj_st_mode;				// 0=off, 1=onfoot, 2=transforming, 3=flying

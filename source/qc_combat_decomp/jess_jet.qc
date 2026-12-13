@@ -288,8 +288,6 @@ entity(entity jet, string mdl, float is_fx) JJ_SpawnChild =
 	e.solid = SOLID_NOT;
 	e.alpha = 1;
 	e.scale = JJ_SCALE;
-	if (is_fx)
-		e.effects = EF_FULLBRIGHT;
 	setmodel (e, mdl);
 	setsize (e, '0 0 0', '0 0 0');
 	setorigin (e, jet.origin);
@@ -381,142 +379,7 @@ void(entity jet) JJ_StopAudio =
 	jet.jj_rotor_snd_t = 0;
 };
 
-// ---------------------------------------------------------------- Target Lock & Milky Rockets
-
-entity(entity e) JJ_LockBody =
-{
-	if (e.jj_jet != world && !bm_wasfreed (e.jj_jet) && e.jj_jet.jj_pilot == e)
-		return e.jj_jet;
-	if (e.jb_vehicle != world && !bm_wasfreed (e.jb_vehicle) && e.jb_vehicle.jb_pilot == e)
-		return e.jb_vehicle;
-	if (e.fv_vehicle != world && !bm_wasfreed (e.fv_vehicle) && e.fv_vehicle.fv_pilot == e)
-		return e.fv_vehicle;
-	if (e.rr_vehicle != world && !bm_wasfreed (e.rr_vehicle) && e.rr_vehicle.rr_pilot == e)
-		return e.rr_vehicle;
-	if (e.veh_van != world && e.veh_van.veh_driver == e)
-		return e.veh_van;
-	if (e.mmt_tank != world && e.mmt_tank.mmt_driver == e)
-		return e.mmt_tank;
-	if (e.wd_dozer != world && e.wd_dozer.wd_driver == e)
-		return e.wd_dozer;
-	return e;
-};
-
-vector(entity e) JJ_LockPoint =
-{
-	local entity b;
-
-	b = JJ_LockBody (e);
-	if (b != e)
-		return b.origin + (b.mins + b.maxs) * 0.5;
-	return e.origin + '0 0 12';
-};
-
-float(entity p, entity jet, entity e) JJ_Lockable =
-{
-	if (e == world || e == p || e == jet || bm_wasfreed (e) || e.health <= 0 || e.deadflag)
-		return FALSE;
-	if (!e.takedamage || e.solid == SOLID_NOT || e.bm_obs)
-		return FALSE;
-	if (e.classname == "player")
-	{
-		if (e.items & IT_INVISIBILITY)
-			return FALSE;
-		if ((e.flags & FL_NOTARGET) && JJ_LockBody (e) == e)
-			return FALSE;
-		if (teamplay && p.team > 0 && e.team == p.team)
-			return FALSE;
-		return TRUE;
-	}
-	if ((e.flags & FL_MONSTER) || e.classname == "misc_vehicle_johnbird" || e.classname == "misc_jess_jet" || FV_IsVehicleClass (e))
-		return TRUE;
-	return FALSE;
-};
-
-float(entity jet, entity e, vector from, vector dir) JJ_LockScore =
-{
-	local vector to, pt;
-	local float c;
-
-	pt = JJ_LockPoint (e);
-	to = pt - from;
-	if (vlen (to) > JJ_LOCK_RANGE)
-		return -1;
-	c = normalize (to) * dir;
-	traceline (jet.origin + '0 0 42', pt, TRUE, jet);
-	if (trace_fraction < 0.96 && trace_ent != JJ_LockBody (e) && trace_ent != e)
-		return -1;
-	return c;
-};
-
-void(entity p, entity jet) JJ_UpdateLock =
-{
-	local entity e, best;
-	local vector from, dir, pt;
-	local float c, bc;
-
-	best = world;
-	makevectors (p.v_angle);
-	dir = v_forward;
-	from = (p.jj_cam != world && !bm_wasfreed (p.jj_cam)) ? p.jj_cam.origin : (jet.origin + '0 0 48');
-
-	if (JJ_Lockable (p, jet, jet.jj_lock_ent) && JJ_LockScore (jet, jet.jj_lock_ent, from, dir) > JJ_LOCK_KEEP)
-		best = jet.jj_lock_ent;
-	else if (time >= jet.jj_lock_scan_t)
-	{
-		jet.jj_lock_scan_t = time + 0.10;
-		bc = JJ_LOCK_CONE;
-
-		e = bm_player_head;
-		while (e != world)
-		{
-			if (JJ_Lockable (p, jet, e))
-			{
-				c = JJ_LockScore (jet, e, from, dir);
-				if (c > bc)
-				{
-					best = e;
-					bc = c;
-				}
-			}
-			e = e.bm_player_next;
-		}
-
-		// Also scan nearby monsters / flying vehicles if no player locked or closer in cone
-		e = findradius (jet.origin, JJ_LOCK_RANGE * 0.75);
-		while (e != world)
-		{
-			if ((e.flags & FL_MONSTER) && JJ_Lockable (p, jet, e))
-			{
-				c = JJ_LockScore (jet, e, from, dir);
-				if (c > bc)
-				{
-					best = e;
-					bc = c;
-				}
-			}
-			e = e.chain;
-		}
-	}
-	else
-		best = world;
-
-	if (best != world && best != jet.jj_lock_ent && p.ishuman == 1)
-		sound7 (p, CHAN_AUTO, "bikes/spoke_ping.wav", 0.9, 1.6, SNDSPD);
-
-	jet.jj_lock_ent = best;
-	if (p.ishuman == 1)
-	{
-		p.jj_st_lock = (best != world);
-		if (best != world)
-		{
-			pt = JJ_LockPoint (best);
-			p.jj_st_tx = floor (pt_x);
-			p.jj_st_ty = floor (pt_y);
-			p.jj_st_tz = floor (pt_z);
-		}
-	}
-};
+// ---------------------------------------------------------------- Milky Grenades (Dumbfire — No Heat-Seeking)
 
 void(entity inf, entity atk, vector org, float dmg, float rad, entity jet, entity pilot) JJ_RadiusDamage =
 {
@@ -594,10 +457,6 @@ void() JJ_RocketExplode =
 
 void() JJ_RocketThink =
 {
-	local vector want, dir, pt;
-	local entity body, oth;
-	local float d;
-
 	if (time >= self.jj_born + 4.5)
 	{
 		remove (self);
@@ -606,29 +465,13 @@ void() JJ_RocketThink =
 	if (self.jj_shooter != world && !bm_wasfreed (self.jj_shooter) && time >= self.jj_safe_t)
 		self.owner = self.jj_shooter;
 
-	self.nextthink = time + 0.03;
-	if (time < self.skypad_steer_t)
-		return;
-	if (!JJ_Lockable (self.jj_shooter, self.jj_rocket_jet, self.jj_seek))
-		return;
-
-	body = JJ_LockBody (self.jj_seek);
-	pt = JJ_LockPoint (self.jj_seek);
-	d = vlen (pt - self.origin);
-	if (d < ((body == self.jj_seek) ? 48 : 82))
+	// Dumbfire Milky Grenade: keep facing flight direction, no heat-seeking
+	if (vlen (self.velocity) > 10)
 	{
-		oth = other;
-		other = body;
-		JJ_RocketExplode ();
-		other = oth;
-		return;
+		self.milky_dir = normalize (self.velocity);
+		self.angles = vectoangles (self.velocity);
 	}
-	want = normalize (pt + body.velocity * min (0.32, d / JJ_ROCKET_SPEED) - self.origin);
-	dir = normalize (self.velocity);
-	dir = normalize (dir + (want - dir) * min (1, JJ_SEEK_TURN * 0.03));
-	self.velocity = dir * JJ_ROCKET_SPEED;
-	self.milky_dir = dir;
-	self.angles = vectoangles (self.velocity);
+	self.nextthink = time + 0.08;
 };
 
 void(entity p, entity jet) JJ_FireRocket =
@@ -677,9 +520,7 @@ void(entity p, entity jet) JJ_FireRocket =
 		r.traileffectnum = jj_fx_rocket_trail;
 	r.touch = JJ_RocketExplode;
 	r.think = JJ_RocketThink;
-	r.nextthink = time + 0.03;
-	if (JJ_Lockable (p, jet, jet.jj_lock_ent))
-		r.jj_seek = jet.jj_lock_ent;
+	r.nextthink = time + 0.08;
 
 	setmodel (r, "progs/pinklady.md3");
 	setsize (r, '-6 -6 -6', '6 6 6');
@@ -806,9 +647,69 @@ void(entity jet, entity p, float forced) JJ_LeaveJet =
 	}
 };
 
+string(float jvar) JJ_CrashQuip =
+{
+	if (jvar == 2)
+		return "TEA-CUP SPILLED! CLEANUP ON AISLE 5!";
+	if (jvar == 3)
+		return "BEDFRAME CRASHED — NAP TIME!";
+	return "PVC RIG DOWN! CALL A PLUMBER!";
+};
+
+void() JJ_JetThink;
+
+void(entity jet, float forced) JJ_FinishWreck =
+{
+	local entity drv, atk;
+	local vector org;
+
+	if (!jet || bm_wasfreed (jet) || jet.jj_state == JJ_STATE_WRECK)
+		return;
+
+	jet.jj_state = JJ_STATE_WRECK;
+	jet.jj_wreck_t = time;
+	jet.takedamage = DAMAGE_NO;
+	jet.solid = SOLID_NOT;
+	JJ_StopAudio (jet);
+
+	drv = jet.jj_pilot;
+	atk = drv;
+	if (drv != world)
+	{
+		JJ_LeaveJet (jet, drv, forced);
+		if (!forced && !bm_wasfreed (drv) && drv.health > 0)
+		{
+			drv.velocity = '0 0 360';
+			if (drv.ishuman == 1)
+				centerprint (drv, JJ_CrashQuip (jet.jj_variant));
+		}
+	}
+
+	org = jet.origin + '0 0 36';
+	milky_inflicting = TRUE;
+	JJ_RadiusDamage (jet, atk != world ? atk : jet, org, 100, 175, jet, drv);
+	milky_inflicting = FALSE;
+
+	WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
+	WriteByte (MSG_BROADCAST, TE_EXPLOSION);
+	WriteCoord (MSG_BROADCAST, org_x);
+	WriteCoord (MSG_BROADCAST, org_y);
+	WriteCoord (MSG_BROADCAST, org_z);
+	if (jj_fx_milk_boom >= 0)
+		pointparticles (jj_fx_milk_boom, org, '0 0 24', 1);
+	pointsound (org, "jessjet/jj_explode.wav", 1.0, ATTN_NORM);
+	pointsound (org, "weapons/r_exp3.wav", 0.9, ATTN_NORM);
+	Milk_Splatter (org);
+
+	jet.effects = jet.effects | EF_NODRAW;
+	JJ_RemoveChildren (jet);
+	jet.think = JJ_JetThink;
+	jet.nextthink = time + 0.05;
+};
+
 void() JJ_JetThink =
 {
-	local float f80;
+	local float f80, sp_t, dt;
 
 	if (self.jj_state == JJ_STATE_WRECK)
 	{
@@ -821,6 +722,39 @@ void() JJ_JetThink =
 			return;
 		}
 		self.nextthink = time + 0.05;
+		return;
+	}
+
+	if (self.jj_state == JJ_STATE_SPIRAL)
+	{
+		dt = 0.04;
+		sp_t = time - self.jj_wreck_t;
+		// Comedic spinning tailspin before exploding!
+		self.angles_y = JJ_NormYaw (self.angles_y + self.jj_spiral_dir * 540 * dt);
+		self.angles_x = JJ_Approach (self.angles_x, 28, 95 * dt);
+		self.angles_z = self.jj_spiral_dir * (24 + 14 * sin (time * 18));
+		self.velocity_z = max (-420, self.velocity_z - 520 * dt);
+		tracebox (self.origin, JJ_HULL_MIN, JJ_HULL_MAX, self.origin + self.velocity * dt, FALSE, self);
+		if (!trace_allsolid && !trace_startsolid)
+			setorigin (self, trace_endpos);
+		f80 = 40 + JJ_ModelFrame (0, 40, 32);
+		JJ_SyncChildren (self, f80);
+		if (jj_fx_sparkle >= 0 && time >= self.jj_smoke_t)
+		{
+			self.jj_smoke_t = time + 0.09;
+			pointparticles (jj_fx_sparkle, self.origin + '0 0 36', '0 0 60', 2);
+		}
+		if (time >= self.jj_rotor_snd_t)
+		{
+			sound7 (self, CHAN_BODY, "jessjet/jj_rotor_loop.wav", 0.55, 0.70, SNDSPD * max (0.45, 0.85 - sp_t * 0.40));
+			self.jj_rotor_snd_t = time + 0.28;
+		}
+		if (sp_t >= 0.85 || trace_fraction < 1.0)
+		{
+			JJ_FinishWreck (self, FALSE);
+			return;
+		}
+		self.nextthink = time + dt;
 		return;
 	}
 
@@ -843,47 +777,40 @@ void() JJ_JetThink =
 
 void(entity jet, float forced) JJ_Wreck =
 {
-	local entity drv, atk;
-	local vector org;
+	local entity drv;
 
 	if (!jet || bm_wasfreed (jet) || jet.jj_state == JJ_STATE_WRECK)
 		return;
+	if (forced || jet.jj_state == JJ_STATE_SPIRAL)
+	{
+		JJ_FinishWreck (jet, forced);
+		return;
+	}
 
-	jet.jj_state = JJ_STATE_WRECK;
+	// Eject pilot safely on shootdown and send the contraption into a comedic 0.85s spiral crash!
+	jet.jj_state = JJ_STATE_SPIRAL;
 	jet.jj_wreck_t = time;
 	jet.takedamage = DAMAGE_NO;
 	jet.solid = SOLID_NOT;
-	JJ_StopAudio (jet);
+	jet.jj_spiral_dir = (random () < 0.5) ? 1 : -1;
+	jet.jj_rotor_snd_t = 0;
 
 	drv = jet.jj_pilot;
-	atk = drv;
 	if (drv != world)
 	{
-		JJ_LeaveJet (jet, drv, forced);
-		if (!forced && !bm_wasfreed (drv) && drv.health > 0)
-			drv.velocity = '0 0 340';
+		JJ_LeaveJet (jet, drv, FALSE);
+		if (!bm_wasfreed (drv) && drv.health > 0)
+		{
+			drv.velocity = '0 0 360';
+			if (drv.ishuman == 1)
+				centerprint (drv, JJ_CrashQuip (jet.jj_variant));
+		}
 	}
 
-	org = jet.origin + '0 0 36';
-	milky_inflicting = TRUE;
-	JJ_RadiusDamage (jet, atk != world ? atk : jet, org, 110, 180, jet, drv);
-	milky_inflicting = FALSE;
-
-	WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
-	WriteByte (MSG_BROADCAST, TE_EXPLOSION);
-	WriteCoord (MSG_BROADCAST, org_x);
-	WriteCoord (MSG_BROADCAST, org_y);
-	WriteCoord (MSG_BROADCAST, org_z);
-	if (jj_fx_milk_boom >= 0)
-		pointparticles (jj_fx_milk_boom, org, '0 0 24', 1);
-	pointsound (org, "jessjet/jj_explode.wav", 1.0, ATTN_NORM);
-	pointsound (org, "weapons/r_exp3.wav", 0.9, ATTN_NORM);
-	Milk_Splatter (org);
-
-	jet.effects = jet.effects | EF_NODRAW;
-	JJ_RemoveChildren (jet);
+	sound7 (jet, CHAN_VOICE, "jessjet/jj_bail.wav", 0.95, ATTN_NORM, SNDSPD * 0.72);
+	jet.velocity_z = max (jet.velocity_z, 120);
 	jet.think = JJ_JetThink;
-	jet.nextthink = time + 0.05;
+	jet.nextthink = time + 0.04;
 };
 
 void(entity attacker, float damage) JJ_JetPain =
@@ -916,9 +843,7 @@ entity(vector org, float yaw, float jvar, float start_frame, float is_temp) JJ_S
 	jet.health = autocvar_jj_hp;
 	jet.max_health = autocvar_jj_hp;
 	jet.scale = JJ_SCALE;
-	jet.pflags = PFLAGS_FULLDYNAMIC | PFLAGS_NOSHADOW;
-	jet.light_lev = 84;
-	jet.color = '1.0 0.36 0.78';
+	// No dynamic glow on the vehicle — behaves like a real physical contraption
 	setmodel (jet, JJ_RigModel (jet.jj_variant));
 	setsize (jet, JJ_HULL_MIN, JJ_HULL_MAX);
 	jet.angles = '0 0 0';
@@ -949,8 +874,14 @@ void(entity p, entity jet) JJ_MountJet =
 
 	if (!p || bm_wasfreed (p) || p.health <= 0 || jet == world || bm_wasfreed (jet))
 		return;
-	if (jet.jj_state == JJ_STATE_WRECK || jet.jj_pilot != world)
+	if (jet.jj_state != JJ_STATE_IDLE || jet.jj_pilot != world)
 		return;
+
+	KY_CamDetach (p);
+	DK_ResetPlayer (p);
+	GJ_ResetPlayer (p);
+	RH_ResetPlayer (p);
+	p.mm_pending = FALSE;
 
 	if (p.para_on)
 		Para_Reset (p);
@@ -973,17 +904,18 @@ void(entity p, entity jet) JJ_MountJet =
 	p.v_angle_z = 0;
 	p.punchangle = '0 0 0';
 
-	// Start "Milky Milky" theme & rotor loop immediately
-	sound7 (jet, CHAN_VOICE, "milky/song.ogg", 0.45, 0.85, SNDSPD);
+	// Start "Milky Milky" theme & continuous motor hum immediately (jj_rotor_loop.wav is 0.80s)
+	sound7 (jet, CHAN_VOICE, "milky/song.ogg", 0.42, 0.85, SNDSPD);
 	jet.jj_song_t = time + 105.0;
-	sound7 (jet, CHAN_BODY, "jessjet/jj_rotor_loop.wav", 0.50, 0.70, SNDSPD);
-	jet.jj_rotor_snd_t = time + 1.20;
+	sound7 (jet, CHAN_BODY, "jessjet/jj_rotor_loop.wav", 0.52, 0.70, SNDSPD * 0.95);
+	jet.jj_rotor_snd_t = time + 0.74;
+	jet.jj_drip_t = time + 1.5;
 
 	JJ_UpdateJetCam (p, jet);
 	if (!p.jj_hint_shown)
 	{
 		p.jj_hint_shown = TRUE;
-		centerprint (p, strcat (JJ_VariantName (jet.jj_variant), "!\nM1: Milky Rockets | WASD: Hover | SPACE: Up | C/M2: Down | K: Cam | H: Bail"));
+		centerprint (p, strcat (JJ_VariantName (jet.jj_variant), "!\nM1: Milky Grenades | WASD: Fly | SPACE: Up | C/M2: Down | K: Cam | H: Bail"));
 	}
 };
 
@@ -1005,7 +937,7 @@ void(entity jet) JJ_CheckSkyPads =
 	local entity e;
 	local vector bmin, bmax;
 
-	if (!skypad_present || jet.health <= 0 || jet.jj_state == JJ_STATE_WRECK)
+	if (!skypad_present || jet.health <= 0 || jet.jj_state != JJ_STATE_IDLE)
 		return;
 	if (time < jet.skypad_cool_t || time < jet.jj_pad_scan_t)
 		return;
@@ -1063,7 +995,18 @@ void(entity jet, float dt) JJ_SlideMove =
 		jet.jj_skypad_until = 0;
 	vn = jet.velocity * n1;
 	if (vn < 0)
-		jet.velocity = jet.velocity - n1 * vn;
+	{
+		// Physical bump rebound (Bedframe Jet has extra mattress-spring bounce!)
+		if (vn < -160 && time >= jet.jj_bump_t)
+		{
+			jet.jj_bump_t = time + 0.35;
+			sound7 (jet, CHAN_AUTO, "bikes/spoke_ping.wav", 0.55, ATTN_NORM, SNDSPD * ((jet.jj_variant == 3) ? 0.68 : 0.52));
+		}
+		if (jet.jj_variant == 3 && vn < -120)
+			jet.velocity = jet.velocity - n1 * (vn * 1.38);
+		else
+			jet.velocity = jet.velocity - n1 * (vn * 1.12);
+	}
 
 	rem = jet.velocity * (dt * (1.0 - trace_fraction));
 	if (vlen (rem) > 0.25)
@@ -1086,6 +1029,11 @@ void(entity jet, float dt) JJ_SlideMove =
 
 void(entity p) JJ_RemoveOnFootVisuals =
 {
+	if (p != world && !bm_wasfreed (p))
+	{
+		sound (p, CHAN_BODY, "misc/null.wav", 1, ATTN_NORM);
+		p.jj_motor_snd_t = 0;
+	}
 	if (p.jj_aura != world)
 	{
 		if (!bm_wasfreed (p.jj_aura))
@@ -1110,6 +1058,12 @@ void(entity p) JJ_EnterOnFoot =
 		|| p.jb_vehicle != world || p.rr_vehicle != world || FlyVeh_Flying (p) || FD_Flying (p))
 		return;
 
+	KY_CamDetach (p);
+	DK_ResetPlayer (p);
+	GJ_ResetPlayer (p);
+	RH_ResetPlayer (p);
+	p.mm_pending = FALSE;
+
 	if (p.para_on)
 		Para_Reset (p);
 	if (p.jp_on)
@@ -1123,9 +1077,11 @@ void(entity p) JJ_EnterOnFoot =
 	p.jj_onfoot = TRUE;
 	p.jj_trans_state = JJ_TRANS_NONE;
 	p.jj_btn_lock = TRUE;
-	p.health = max (p.health, 250);
-	p.armorvalue = max (p.armorvalue, 150);
-	p.armortype = 0.8;
+	p.health = max (p.health, 125);
+	p.armorvalue = max (p.armorvalue, 50);
+	if (p.armortype < 0.6)
+		p.armortype = 0.6;
+	p.jj_vis_yaw = p.v_angle_y;
 
 	JJ_HidePlayer (p);
 	vis = spawn ();
@@ -1140,15 +1096,18 @@ void(entity p) JJ_EnterOnFoot =
 	vis.angles_y = p.v_angle_y;
 	p.jj_vis = vis;
 
+	// Start continuous motor humming sound immediately while occupying the vehicle
+	sound7 (p, CHAN_BODY, "jessjet/jj_rotor_loop.wav", 0.44, 0.85, SNDSPD * 0.78);
+	p.jj_motor_snd_t = time + 0.90;
+
 	JJ_UpdateOnFootCam (p);
 	sound (p, CHAN_AUTO, "jessjet/jj_pickup.wav", 1.0, 0.45);
-	centerprint (p, "YOU ARE JESS! Ride fast — Click FIRE (M1) or press H to TRANSFORM into the JESS JET!");
+	centerprint (p, "YOU ARE JESS! Click FIRE (M1) or press H to DEPLOY the JESS COPTER!");
 };
 
 void(entity p) JJ_StartTransform =
 {
 	local float jvar;
-	local entity au;
 
 	if (!p || bm_wasfreed (p) || p.health <= 0 || p.jj_trans_state > JJ_TRANS_NONE)
 		return;
@@ -1163,30 +1122,13 @@ void(entity p) JJ_StartTransform =
 	p.movetype = MOVETYPE_NONE;
 	p.solid = SOLID_NOT;
 	p.velocity = '0 0 0';
+	p.jj_vis_yaw = p.v_angle_y;
 
-	if (p.jj_vis != world && !bm_wasfreed (p.jj_vis))
-	{
-		p.jj_vis.pflags = PFLAGS_FULLDYNAMIC | PFLAGS_NOSHADOW;
-		p.jj_vis.light_lev = 110;
-		p.jj_vis.color = '1.0 0.28 0.78';
-
-		au = spawn ();
-		au.classname = "jj_trans_aura";
-		au.owner = p;
-		au.movetype = MOVETYPE_NOCLIP;
-		au.solid = SOLID_NOT;
-		au.scale = 0.85;
-		au.alpha = 0.65;
-		au.effects = EF_FULLBRIGHT | EF_ADDITIVE;
-		au.avelocity = '0 240 0';
-		setmodel (au, "progs/jj_aura.md3");
-		setsize (au, '0 0 0', '0 0 0');
-		setorigin (au, p.jj_vis.origin);
-		p.jj_aura = au;
-	}
-
-	sound (p, CHAN_AUTO, "jessjet/jj_magic_charge.wav", 1.0, 0.35);
-	centerprint (p, strcat ("TRANSFORMING: ", JJ_VariantName (jvar), "!"));
+	// No glowing light or magic aura — Jess smoothly raises her arms before deploying
+	sound7 (p, CHAN_BODY, "jessjet/jj_rotor_loop.wav", 0.50, 0.80, SNDSPD * 1.05);
+	p.jj_motor_snd_t = time + 0.68;
+	sound (p, CHAN_AUTO, "jessjet/jj_magic_charge.wav", 0.85, 0.45);
+	centerprint (p, strcat ("DEPLOYING: ", JJ_VariantName (jvar), "!"));
 };
 
 void() JJ_PowerupTouch =
@@ -1297,9 +1239,6 @@ entity(vector org, float yaw, float is_temp) JJ_SpawnPowerupAt =
 	w.solid = SOLID_TRIGGER;
 	w.movetype = MOVETYPE_TOSS;
 	w.scale = 1.0;
-	w.pflags = PFLAGS_FULLDYNAMIC | PFLAGS_NOSHADOW;
-	w.light_lev = 64;
-	w.color = '1.0 0.35 0.78';
 	setmodel (w, "progs/jess_jet.md3");
 	setsize (w, '-28 -28 0', '28 28 72');
 	w.angles = '0 0 0';
@@ -1351,13 +1290,13 @@ void() misc_jess_jet =
 float() JJ_Frame =
 {
 	local entity jet;
-	local float dt, hspd, u, z_lev, f80, fwd_in, side_in, climb_in;
+	local float dt, hspd, u, z_lev, f80, fwd_in, side_in, climb_in, pitch_mod, wob_x, wob_z, dmg_frac, fwd_v, side_v;
 	local vector hv, wish, target_vel, jet_pos;
 
 	if (self.classname != "player")
 		return FALSE;
 
-	// State 2: Transformers 2-beat transformation sequence
+	// State 2: Smooth Arms-Up -> Deployment animation sequence (no glow)
 	if (self.jj_trans_state > JJ_TRANS_NONE)
 	{
 		if (self.health <= 0 || self.deadflag)
@@ -1381,20 +1320,14 @@ float() JJ_Frame =
 		if (self.jj_trans_state == JJ_TRANS_CHARGE)
 		{
 			u = bound (0, (time - self.jj_trans_start) / JJ_TRANS_CHARGE_DUR, 1);
-			z_lev = 24.0 * (u * u * (3.0 - 2.0 * u));
+			z_lev = 12.0 * (u * u * (3.0 - 2.0 * u));
 			if (self.jj_vis != world && !bm_wasfreed (self.jj_vis))
 			{
 				setorigin (self.jj_vis, (self.origin - '0 0 24') + '0 0 1' * z_lev);
 				self.jj_vis.angles = '0 0 0';
-				self.jj_vis.angles_y = JJ_NormYaw (self.v_angle_y + 360.0 * u);
-				self.jj_vis.frame = bound (32, floor (32 + u * 47), 79);
-				if (self.jj_aura != world && !bm_wasfreed (self.jj_aura))
-					setorigin (self.jj_aura, self.jj_vis.origin);
-				if (jj_fx_magic >= 0 && time >= self.jj_fx_t)
-				{
-					self.jj_fx_t = time + 0.08;
-					pointparticles (jj_fx_magic, self.jj_vis.origin + '0 0 32', '0 0 42', 1);
-				}
+				self.jj_vis.angles_y = self.jj_vis_yaw;
+				// Smoothly play ArmsUp0..ArmsUp15 (frames 32..47) as Jess lifts her arms
+				self.jj_vis.frame = bound (32, floor (32 + u * 16), 47);
 			}
 			JJ_UpdateOnFootCam (self);
 
@@ -1402,19 +1335,21 @@ float() JJ_Frame =
 			{
 				JJ_RemoveOnFootVisuals (self);
 				jet_pos = self.origin - '0 0 24';
-				jet = JJ_SpawnJetAt (jet_pos, self.v_angle_y, self.jj_trans_variant, 0, TRUE);
+				jet = JJ_SpawnJetAt (jet_pos, self.jj_vis_yaw, self.jj_trans_variant, 0, TRUE);
 				jet.jj_pilot = self;
 				self.jj_jet = jet;
 				self.jj_trans_state = JJ_TRANS_SPLIT;
 				self.jj_trans_start = time;
-				sound (jet, CHAN_AUTO, "jessjet/jj_transform.wav", 1.0, 0.30);
+				sound (jet, CHAN_AUTO, "jessjet/jj_transform.wav", 1.0, 0.35);
+				sound7 (jet, CHAN_BODY, "jessjet/jj_rotor_loop.wav", 0.50, 0.70, SNDSPD * 0.92);
+				jet.jj_rotor_snd_t = time + 0.75;
 				if (jj_fx_transform >= 0)
-					pointparticles (jj_fx_transform, jet.origin + '0 0 36', '0 0 64', 1);
+					pointparticles (jj_fx_transform, jet.origin + '0 0 36', '0 0 48', 1);
 			}
 			return TRUE;
 		}
 
-		// JJ_TRANS_SPLIT: step transform frames 0..39
+		// JJ_TRANS_SPLIT: step deployment frames 0..39
 		jet = self.jj_jet;
 		if (jet == world || bm_wasfreed (jet))
 		{
@@ -1425,10 +1360,10 @@ float() JJ_Frame =
 		f80 = bound (0, floor (u * 40), 39);
 		JJ_SyncChildren (jet, f80);
 		setorigin (self, jet.origin + '0 0 42');
-		if (jj_fx_transform >= 0 && time >= self.jj_fx_t)
+		if (time >= jet.jj_rotor_snd_t)
 		{
-			self.jj_fx_t = time + 0.14;
-			pointparticles (jj_fx_transform, jet.origin + '0 0 36', '0 0 48', 1);
+			sound7 (jet, CHAN_BODY, "jessjet/jj_rotor_loop.wav", 0.50, 0.70, SNDSPD * (0.90 + 0.12 * u));
+			jet.jj_rotor_snd_t = time + 0.72;
 		}
 		JJ_UpdateJetCam (self, jet);
 
@@ -1442,7 +1377,7 @@ float() JJ_Frame =
 		return TRUE;
 	}
 
-	// State 1: Fast Ground Riding (560 u/s)
+	// State 1: Occupied Ground Vehicle Mode (smooth vehicle inertia, banking, continuous motor hum, no glow)
 	if (self.jj_onfoot)
 	{
 		if (self.health <= 0 || self.deadflag)
@@ -1469,46 +1404,59 @@ float() JJ_Frame =
 		self.disableclientprediction = 1;
 		JJ_HidePlayer (self);
 
-		// Boost horizontal movement up to 560 u/s while keeping stairs/slopes/jumps intact
+		// Vehicle-like horizontal inertia: smooth acceleration and coasting deceleration
+		fwd_in = bound (-1, self.movement_x / 160, 1);
+		side_in = bound (-1, self.movement_y / 160, 1);
 		makevectors ('0 1 0' * self.v_angle_y);
-		wish = v_forward * bound (-1, self.movement_x / 160, 1) + v_right * bound (-1, self.movement_y / 160, 1);
+		wish = v_forward * fwd_in + v_right * side_in;
 		wish_z = 0;
 		if (vlen (wish) > 1.0)
 			wish = normalize (wish);
+		hv = self.velocity;
+		hv_z = 0;
 		if (vlen (wish) > 0.05)
 		{
-			hv = self.velocity;
-			hv_z = 0;
 			target_vel = wish * JJ_ONFOOT_SPEED;
 			if (self.flags & FL_ONGROUND)
 			{
-				hv_x = JJ_Approach (hv_x, target_vel_x, 2600 * dt);
-				hv_y = JJ_Approach (hv_y, target_vel_y, 2600 * dt);
+				hv_x = JJ_Approach (hv_x, target_vel_x, 1550 * dt);
+				hv_y = JJ_Approach (hv_y, target_vel_y, 1550 * dt);
 			}
 			else
 			{
-				hv_x = JJ_Approach (hv_x, target_vel_x, 1100 * dt);
-				hv_y = JJ_Approach (hv_y, target_vel_y, 1100 * dt);
+				hv_x = JJ_Approach (hv_x, target_vel_x, 850 * dt);
+				hv_y = JJ_Approach (hv_y, target_vel_y, 850 * dt);
 			}
-			self.velocity_x = hv_x;
-			self.velocity_y = hv_y;
+		}
+		else if (self.flags & FL_ONGROUND)
+		{
+			// Natural vehicle coasting friction
+			hv_x = JJ_Approach (hv_x, 0, 950 * dt);
+			hv_y = JJ_Approach (hv_y, 0, 950 * dt);
+		}
+		self.velocity_x = hv_x;
+		self.velocity_y = hv_y;
+
+		hspd = vlen (hv);
+		// Continuous motor humming sound scaled to vehicle speed (0.80s wav -> 0.72/pitch = seamless)
+		if (time >= self.jj_motor_snd_t)
+		{
+			pitch_mod = 0.74 + 0.34 * bound (0, hspd / JJ_ONFOOT_SPEED, 1);
+			sound7 (self, CHAN_BODY, "jessjet/jj_rotor_loop.wav", 0.44 + 0.10 * bound (0, hspd / JJ_ONFOOT_SPEED, 1), 0.85, SNDSPD * pitch_mod);
+			self.jj_motor_snd_t = time + (0.72 / pitch_mod);
 		}
 
-		hspd = vlen (self.velocity - '0 0 1' * self.velocity_z);
 		if (self.jj_vis != world && !bm_wasfreed (self.jj_vis))
 		{
 			setorigin (self.jj_vis, self.origin - '0 0 24');
-			self.jj_vis.angles = '0 0 0';
-			self.jj_vis.angles_y = self.v_angle_y;
-			if (hspd > 45)
+			self.jj_vis_yaw = JJ_NormYaw (self.jj_vis_yaw + bound (-320 * dt, JJ_NormAng (self.v_angle_y - self.jj_vis_yaw), 320 * dt));
+			self.jj_vis.angles_y = self.jj_vis_yaw;
+			self.jj_vis.angles_x = JJ_Approach (self.jj_vis.angles_x, -fwd_in * 7.5, 42 * dt);
+			self.jj_vis.angles_z = JJ_Approach (self.jj_vis.angles_z, side_in * 11.0, 52 * dt);
+			if (hspd > 55)
 				self.jj_vis.frame = JJ_ModelFrame (48, 32, 24);
 			else
 				self.jj_vis.frame = JJ_ModelFrame (0, 32, 20);
-			if (hspd > 120 && jj_fx_sparkle >= 0 && time >= self.jj_fx_t)
-			{
-				self.jj_fx_t = time + 0.14;
-				pointparticles (jj_fx_sparkle, self.origin, '0 0 24', 1);
-			}
 		}
 
 		JJ_UpdateOnFootCam (self);
@@ -1521,9 +1469,9 @@ float() JJ_Frame =
 		return TRUE;
 	}
 
-	// State 3: Flying the Jess Jet
+	// State 3: Flying the Jess Milky Helicopter (vehicle inertia, continuous hum, no heat-seeking, no glow)
 	jet = self.jj_jet;
-	if (jet == world || bm_wasfreed (jet) || jet.jj_pilot != self || jet.jj_state == JJ_STATE_WRECK)
+	if (jet == world || bm_wasfreed (jet) || jet.jj_pilot != self || jet.jj_state != JJ_STATE_IDLE)
 	{
 		if (self.jj_jet != world)
 			JJ_Reset (self);
@@ -1560,7 +1508,7 @@ float() JJ_Frame =
 	if (!self.button0)
 		self.jj_btn_lock = FALSE;
 
-	// Gunship hover movement: WASD horizontal (620 u/s), SPACE climb / C or M2 descend (380 u/s)
+	// Helicopter vehicle controls: WASD horizontal, SPACE climb / C or M2 descend, smooth inertia
 	fwd_in = bound (-1, self.movement_x / 160, 1);
 	side_in = bound (-1, self.movement_y / 160, 1);
 	climb_in = 0;
@@ -1583,42 +1531,78 @@ float() JJ_Frame =
 	}
 	else
 	{
-		target_vel = wish * JJ_MAX_HSPEED;
-		jet.velocity_x = JJ_Approach (jet.velocity_x, target_vel_x, (vlen (wish) > 0.05 ? 2200 : 1800) * dt);
-		jet.velocity_y = JJ_Approach (jet.velocity_y, target_vel_y, (vlen (wish) > 0.05 ? 2200 : 1800) * dt);
-		jet.velocity_z = JJ_Approach (jet.velocity_z, climb_in * JJ_MAX_VSPEED, (climb_in != 0 ? 1800 : 1600) * dt);
+		target_vel = wish * ((jet.jj_variant == 1) ? (JJ_MAX_HSPEED + 35) : JJ_MAX_HSPEED);
+		jet.velocity_x = JJ_Approach (jet.velocity_x, target_vel_x, (vlen (wish) > 0.05 ? 1450 : 900) * dt);
+		jet.velocity_y = JJ_Approach (jet.velocity_y, target_vel_y, (vlen (wish) > 0.05 ? 1450 : 900) * dt);
+		// Subtle hover bob when no vertical input (extra playful sway on Tea-Cup Copter)
+		if (climb_in == 0)
+			jet.velocity_z = JJ_Approach (jet.velocity_z, sin (time * ((jet.jj_variant == 2) ? 3.8 : 2.8)) * ((jet.jj_variant == 2) ? 22 : 12), 950 * dt);
+		else
+			jet.velocity_z = JJ_Approach (jet.velocity_z, climb_in * JJ_MAX_VSPEED, 1250 * dt);
 	}
 
 	JJ_CheckSkyPads (jet);
 	JJ_SlideMove (jet, dt);
 	setorigin (self, jet.origin + '0 0 42');
 
-	// Level body facing mouse yaw with gentle +/-10 deg cosmetic banking/pitch into motion
-	jet.angles_y = JJ_NormYaw (jet.angles_y + bound (-220 * dt, JJ_NormAng (self.v_angle_y - jet.angles_y), 220 * dt));
-	jet.angles_x = JJ_Approach (jet.angles_x, -fwd_in * 10.0, 48 * dt);
-	jet.angles_z = JJ_Approach (jet.angles_z, side_in * 10.0, 48 * dt);
+	// Velocity-based vehicle pitch/roll + comedic damage wobble when below 50% HP
+	makevectors ('0 1 0' * jet.angles_y);
+	fwd_v = bound (-1, (jet.velocity * v_forward) / JJ_MAX_HSPEED, 1);
+	side_v = bound (-1, (jet.velocity * v_right) / JJ_MAX_HSPEED, 1);
+	wob_x = 0;
+	wob_z = 0;
+	dmg_frac = 0;
+	if (jet.health <= JJ_LOW_HP)
+	{
+		dmg_frac = 1.0 - bound (0, jet.health / max (1, JJ_LOW_HP), 1);
+		wob_x = sin (time * 13.5) * (5.0 + 9.0 * dmg_frac);
+		wob_z = cos (time * 16.0) * (7.0 + 11.0 * dmg_frac);
+		if (jj_fx_sparkle >= 0 && time >= jet.jj_smoke_t)
+		{
+			jet.jj_smoke_t = time + (0.20 - 0.10 * dmg_frac);
+			pointparticles (jj_fx_sparkle, jet.origin + '0 0 44', '0 0 48', 1);
+		}
+	}
+
+	jet.angles_y = JJ_NormYaw (jet.angles_y + bound (-210 * dt, JJ_NormAng (self.v_angle_y - jet.angles_y), 210 * dt));
+	jet.angles_x = JJ_Approach (jet.angles_x, -fwd_v * 14.0 + wob_x, 58 * dt);
+	jet.angles_z = JJ_Approach (jet.angles_z, side_v * 14.0 + wob_z + ((jet.jj_variant == 2) ? sin (time * 3.0) * 4.5 : 0), 58 * dt);
 
 	// Loop frames 40..79 @ 24 fps seamlessly
 	f80 = floor ((time - jet.jj_anim_t) * 24.0);
 	f80 = 40 + (f80 - 40 * floor (f80 / 40));
 	JJ_SyncChildren (jet, f80);
 
-	// Looping Milky song & rotor putt-putt
+	// Looping Milky song & continuous gapless motor hum (pitch-shifted by thrust & damage sputter)
 	if (time >= jet.jj_song_t)
 	{
-		sound7 (jet, CHAN_VOICE, "milky/song.ogg", 0.45, 0.85, SNDSPD);
+		sound7 (jet, CHAN_VOICE, "milky/song.ogg", 0.42, 0.85, SNDSPD);
 		jet.jj_song_t = time + 105.0;
 	}
 	if (time >= jet.jj_rotor_snd_t)
 	{
-		sound7 (jet, CHAN_BODY, "jessjet/jj_rotor_loop.wav", 0.50, 0.70, SNDSPD);
-		jet.jj_rotor_snd_t = time + 1.20;
+		hspd = vlen (jet.velocity);
+		pitch_mod = 0.90 + 0.24 * bound (0, hspd / JJ_MAX_HSPEED, 1) + ((climb_in > 0) ? 0.10 : 0);
+		if (jet.jj_variant == 1)
+			pitch_mod = pitch_mod + 0.08;	// PVC drone fan buzz
+		if (dmg_frac > 0)
+			pitch_mod = max (0.58, pitch_mod - 0.22 * dmg_frac - 0.10 * random ());
+		sound7 (jet, CHAN_BODY, "jessjet/jj_rotor_loop.wav", 0.52, 0.70, SNDSPD * pitch_mod);
+		jet.jj_rotor_snd_t = time + (0.72 / pitch_mod);
+	}
+
+	// Comedic low-altitude milk-drip puddle beneath the helicopter
+	if (time >= jet.jj_drip_t && milk_count < MILK_MAX)
+	{
+		jet.jj_drip_t = time + 1.45;
+		traceline (jet.origin + '0 0 12', jet.origin - '0 0 220', TRUE, jet);
+		if (trace_fraction < 1.0 && trace_plane_normal_z > 0.65)
+			Milk_Splat (trace_endpos, trace_plane_normal, 0.95 + random () * 0.45);
 	}
 
 	JJ_UpdateJetCam (self, jet);
-	JJ_UpdateLock (self, jet);
 
-	// M1 rapid-fire Milky Rockets (0.34s refire)
+	// M1 dumbfire Milky Grenades (0.50s refire, no heat-seeking)
 	if (self.button0 && !self.jj_btn_lock && time >= jet.jj_fire_t)
 	{
 		jet.jj_fire_t = time + JJ_REFIRE;
@@ -1629,6 +1613,7 @@ float() JJ_Frame =
 	self.jj_st_variant = jet.jj_variant;
 	self.jj_st_hp = max (0, floor (jet.health));
 	self.jj_st_speed = floor (vlen (jet.velocity));
+	self.jj_st_lock = 0;
 	if (time >= jet.jj_fire_t)
 		self.jj_st_reload = 100;
 	else
@@ -1702,7 +1687,7 @@ entity(entity p) JJ_NearFreeJet =
 	j = jj_jet_head;
 	while (j != world && !bm_wasfreed (j))
 	{
-		if (j.jj_state != JJ_STATE_WRECK && j.jj_pilot == world)
+		if (j.jj_state == JJ_STATE_IDLE && j.jj_pilot == world)
 		{
 			dist = vlen (j.origin + '0 0 36' - p.origin);
 			if (dist < bd)

@@ -41,9 +41,7 @@ string(float v) JJ_VariantName =
 
 void(float raw_w, float raw_h) JJ_DrawHUD =
 {
-	local float w, h, mode, var_id, hp, spd, has_lock, reload, rx, ry, row_step, pulse, sn;
-	local float sx, sy, r, arm, th;
-	local vector wp, sp, col;
+	local float w, h, mode, var_id, hp, spd, reload, rx, ry, row_step, pulse, sn;
 	local string vname, rkt_s, lbl;
 
 	mode = getstati (JJST_MODE);
@@ -62,7 +60,6 @@ void(float raw_w, float raw_h) JJ_DrawHUD =
 	var_id = getstati (JJST_VARIANT);
 	hp = max (0, floor (getstati (JJST_HP) + 0.5));
 	spd = max (0, floor (getstati (JJST_SPEED) + 0.5));
-	has_lock = getstati (JJST_LOCK);
 	reload = bound (0, floor (getstati (JJST_RELOAD) + 0.5), 100);
 	vname = JJ_VariantName (var_id);
 
@@ -72,7 +69,7 @@ void(float raw_w, float raw_h) JJ_DrawHUD =
 
 	if (mode == 1)
 	{
-		lbl = strcat ("^6JESS MODE ^7HP ", ftos (hp), " ^6| ^7RIDE FAST - ^3M1 / H: TRANSFORM TO JESS JET!");
+		lbl = strcat ("^6JESS VEHICLE ^7HP ", ftos (hp), " ^6| ^7SPD ", ftos (spd), " u/s ^6| ^3M1 / H: DEPLOY JESS COPTER");
 		BM_ShadowColorRight (rx, ry, lbl, 5.0, 0.95);
 		bm_topright_y = ry + row_step;
 		return;
@@ -82,7 +79,7 @@ void(float raw_w, float raw_h) JJ_DrawHUD =
 	{
 		sn = sin (time * 14);
 		pulse = 0.72 + 0.28 * (0.5 + 0.5 * sn);
-		lbl = strcat ("^6*** TRANSFORMING: ", vname, " ***");
+		lbl = strcat ("^6*** DEPLOYING: ", vname, " ***");
 		BM_ShadowColorRight (rx, ry, lbl, 5.2, pulse);
 		bm_topright_y = ry + row_step;
 		return;
@@ -95,42 +92,10 @@ void(float raw_w, float raw_h) JJ_DrawHUD =
 		else
 			rkt_s = strcat ("^3", ftos (reload), "%");
 
-		lbl = strcat ("^6JESS JET (", vname, ") ^7HP ", ftos (hp), " ^6| ^7SPD ", ftos (spd), " u/s ^6| ^7MILKY ROCKETS: ", rkt_s);
+		lbl = strcat ("^6JESS COPTER (", vname, ") ^7HP ", ftos (hp), " ^6| ^7SPD ", ftos (spd), " u/s ^6| ^7MILKY GRENADES: ", rkt_s);
 		BM_ShadowColorRight (rx, ry, lbl, 5.0, 0.95);
 		ry = ry + row_step;
-		BM_ShadowColorRight (rx, ry, "^7M1: MILKY ROCKETS  ^6|  ^7WASD: HOVER  ^6|  ^7SPACE: UP  ^6|  ^7C/M2: DOWN  ^6|  ^7K: CAM  ^6|  ^7H: BAIL", 4.2, 0.86);
+		BM_ShadowColorRight (rx, ry, "^7M1: MILKY GRENADES  ^6|  ^7WASD: FLY  ^6|  ^7SPACE: UP  ^6|  ^7C/M2: DOWN  ^6|  ^7K: CAM  ^6|  ^7H: BAIL", 4.2, 0.86);
 		bm_topright_y = ry + row_step;
-
-		if (has_lock > 0)
-		{
-			wp_x = getstati (JJST_TX);
-			wp_y = getstati (JJST_TY);
-			wp_z = getstati (JJST_TZ);
-			sp = cs_project (wp);
-			if (sp_z > 0 && sp_x > 8 && sp_x < w - 8 && sp_y > 8 && sp_y < h - 8)
-			{
-				sn = sin (time * 16);
-				pulse = 0.5 + 0.5 * sn;
-				sx = sp_x;
-				sy = sp_y;
-				col = '1.0 0.32 0.78';
-				r = 12 + 2.0 * pulse;
-				arm = 6;
-				th = 1.6;
-				// 4 crisp hot-pink target-lock corner brackets
-				drawfill ([sx - r, sy - r, 0], [arm, th, 0], col, 0.96, 0);
-				drawfill ([sx - r, sy - r, 0], [th, arm, 0], col, 0.96, 0);
-				drawfill ([sx + r - arm, sy - r, 0], [arm, th, 0], col, 0.96, 0);
-				drawfill ([sx + r - th, sy - r, 0], [th, arm, 0], col, 0.96, 0);
-				drawfill ([sx - r, sy + r - th, 0], [arm, th, 0], col, 0.96, 0);
-				drawfill ([sx - r, sy + r - arm, 0], [th, arm, 0], col, 0.96, 0);
-				drawfill ([sx + r - arm, sy + r - th, 0], [arm, th, 0], col, 0.96, 0);
-				drawfill ([sx + r - th, sy + r - arm, 0], [th, arm, 0], col, 0.96, 0);
-				// Inner diamond-like lock ticks
-				drawfill ([sx - 4, sy - 0.8, 0], [8, 1.6, 0], col, 0.92, 0);
-				drawfill ([sx - 0.8, sy - 4, 0], [1.6, 8, 0], col, 0.92, 0);
-				BM_Centered (sx, sy + r + 3, "LOCKED", 5.0, col, 0.96);
-			}
-		}
 	}
 };
