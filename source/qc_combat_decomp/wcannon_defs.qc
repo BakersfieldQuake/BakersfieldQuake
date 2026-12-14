@@ -6,14 +6,19 @@
 THE WHEELMAN CANNON (fun gun 6, impulse 66, key G). Replaced the old impulse-18 Wheelman monster (2026-11-01).
 
 Hold fire: the cannon charges for WC_CHARGE_TIME seconds (it fires by itself at full charge; let go earlier for a weaker shot).
-It blasts a Wheelman along your aim, screaming (the Fire-Wheels frames of progs/wheelman.spr32; no fire effects of its own: the
-trail of fire, the burning floor and the burn were removed 2026-11-01 because they hid the projectile). Where he crashes he blows up
-with a normal rocket explosion (plus flying wheels, bars, gibs and sparks), and immediately bursts out running around at crazy speed
-playing all 8 wild 360-degree Wheelman animations (progs/wheelman_dance.spr32).
+It blasts a 360-degree Wheelman projectile along your aim (true-scale Stand & Surf, Tucked Forward Super Cannonball,
+Comedy Wheelie, Ninja Flying Kick, Backflip, etc., in progs/wheelman_dance.spr32; no fire effects of its own).
+Where he crashes he blows up with a normal rocket explosion (plus flying wheels, bars, gibs and sparks), and immediately
+bursts out running around at crazy speed cycling through all 10 wild 360-degree Wheelman animations (progs/wheelman_dance.spr32).
 
-Frames of progs/wheelman.spr32 (224 frames, 144x102 tight-cropped, type 2 SPR_VP_PARALLEL, see build_wheelman_sprite.py):
-  0..7 idle   8 + d*6 + k driving   56 + d*4 + k screaming   88 + d*3 + k above90 (centered)
-  112 + d*3 + k below90   136 + d*4 + k fire-wheels   168 + d*4 + k long bar   200 + d*3 + k above45 (centered)
+Frames of progs/wheelman_dance.spr32 (960 frames, 160x160 tight-cropped, type 2 SPR_VP_PARALLEL, scale 0.70):
+  0..39    (0..7) sprint          40..79   (0..7) comedy wheelie clean   80..127 disco dance
+  128..167 (0..7) wheelie tank    168..215 spin_bar  216..263 weightlift  264..311 throw_rig
+  312..367 (0..7) cowboy rodeo    368..399 death plank   400..447 above45   448..495 above90
+  496..559 (0..7) welding mask visor peek-a-boo    560..623 factory welding w/ sparks
+  624..703 (0..7) skateboard kickflip (10f)        704..767 360 backflip
+  768..831 (0..7) tucked forward super cannonball  832..895 ninja bo-staff flying kick
+  896..959 (0..7) true-scale stand & surf fast wheels
   (d = 0..7: 0 = seen from the front, 4 = seen from behind)
 
 Hooks: funguns.qc (tables, FunGun_Attack, FunGun_ViewFrame), bm_reload.qc (BM_FG6 magazine). Damage is dealt in the shooter's
@@ -35,7 +40,7 @@ float	WC_DMG_STEP		= 90;		// more per tier (tier 3 = 530 splash, reaching about 
 float	WC_DOWN			= 0.7;		// aim this steeply down (the sine of the pitch) near the floor and he crashes at once under you: a rocket jump
 float	WC_DANCE_LIFE	= 6.5;		// seconds Larry tears around playing crazy animations & shouting lines after exploding (progs/wheelman_dance.spr32)
 float	WC_DANCE_SPEED	= 215;		// comedic slower chase speed (was 540) so he clearly runs at people
-float	WC_SCALE		= 1.0417;	// the projectile sprite's scale (0.5 * 300/144; old 300x212 monster was 0.64 -> 1.3333)
+float	WC_SCALE		= 0.70;		// 2x HD 160x160 progs/wheelman_dance.spr32 projectile & runner scale
 
 float	WC_LINE_VOL		= 0.55;		// Larry's explosion clips and shouted lines
 float	WC_SCREAM_VOL	= 0.5;		// his scream in flight

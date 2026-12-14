@@ -1402,6 +1402,11 @@ jobs:
                   for req in ("progs/v_wewcannon.md3", "progs/wheelman_dance.spr32", "sound/wcannon/wc_charge.wav", "sound/wcannon/wc_shoot.wav", "sound/wcannon/wc_scream.wav", "sound/wcannon/wc_lrun01.wav"):
                       if req not in wnames:
                           errors.append(f"zz_wewcannon.pk3 lacks {req}")
+                  if "progs/wheelman_dance.spr32" in wnames:
+                      shdr = z.read("progs/wheelman_dance.spr32")[:36]
+                      ident, ver, _, _, _, _, nframes = struct.unpack("<4siifiii", shdr[:28])
+                      if ident != b"IDSP" or ver != 32 or nframes != 960:
+                          errors.append(f"zz_wewcannon.pk3 progs/wheelman_dance.spr32 expected 960 frames IDSP v32, got {ident} v{ver} nf={nframes}")
 
           quakedesk = os.path.join(root, "BakersfieldQuake", "zz_quakedesk.pk3")
           if not os.path.isfile(quakedesk):
