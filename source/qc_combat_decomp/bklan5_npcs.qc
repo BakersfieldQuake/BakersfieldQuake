@@ -326,8 +326,8 @@ void(entity attacker, float take) GreenSuit_Pain =
 	if (attacker != world && attacker != self && attacker.takedamage && attacker.classname != "npc_greensuit_wheelman")
 		self.enemy = attacker;
 
-	// Do not interrupt mid-air Pipe-Vault Jump ballistic physics
-	if (self.npc_state == 3 && self.gs_jump_launched == 1)
+	// Do not interrupt mid-air Pipe-Vault Jump or jump-pad / Wu Cannon flight physics
+	if ((self.npc_state == 3 && self.gs_jump_launched == 1) || self.movetype == MOVETYPE_TOSS)
 		return;
 	if (time < self.gs_next_pain)
 		return;
@@ -350,6 +350,24 @@ void() GreenSuit_Think =
 	{
 		GreenSuit_Die();
 		return;
+	}
+
+	// Airborne from Wu Cannon blast or jump pad -> preserve flight until landing (with 3.5s safety fallback)
+	if (self.movetype == MOVETYPE_TOSS && (self.npc_state != 3 || time < self.skypad_steer_t))
+	{
+		if (((self.flags & FL_ONGROUND) && time >= self.skypad_steer_t) || time >= self.skypad_steer_t + 3.5)
+		{
+			self.movetype = MOVETYPE_STEP;
+			self.velocity = '0 0 0';
+			if (self.npc_state == 3)
+				self.npc_state = 2;
+		}
+		else
+		{
+			self.think = GreenSuit_Think;
+			self.nextthink = time + 0.05;
+			return;
+		}
 	}
 
 	// 1. Handle active Pipe-Vault Mid-Air Crane-Kick Jump & Axle Shockwave Slam!

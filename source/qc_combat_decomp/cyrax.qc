@@ -339,6 +339,8 @@ void(entity targ) Cyrax_RestoreVictimState =
 				self = oself;
 			}
 		}
+		else if (!targ.bm_obs && targ.movetype == MOVETYPE_NONE)
+			targ.movetype = MOVETYPE_TOSS;
 		targ.cy_old_movetype = 0;
 		targ.cy_old_weapon = 0;
 		return;
@@ -2029,25 +2031,39 @@ void() Cyrax_Frame =
 
 // ---------------------------------------------------------------- trapped victim enforcement
 
+entity(entity p) Cyrax_VictimVehicle =
+{
+	if (p.jb_vehicle != world && !bm_wasfreed (p.jb_vehicle)) return p.jb_vehicle;
+	if (p.mmt_tank != world && !bm_wasfreed (p.mmt_tank)) return p.mmt_tank;
+	if (p.veh_van != world && !bm_wasfreed (p.veh_van)) return p.veh_van;
+	if (p.wd_dozer != world && !bm_wasfreed (p.wd_dozer)) return p.wd_dozer;
+	if (p.fv_vehicle != world && !bm_wasfreed (p.fv_vehicle)) return p.fv_vehicle;
+	if (p.rr_vehicle != world && !bm_wasfreed (p.rr_vehicle)) return p.rr_vehicle;
+	if (p.jj_jet != world && !bm_wasfreed (p.jj_jet)) return p.jj_jet;
+	return world;
+};
+
 void() Cyrax_VictimPreThink =
 {
-	local entity holder;
+	local entity holder, veh;
 
 	holder = self.cy_trapped_by;
 	if (holder == world)
 		return;
+	veh = Cyrax_VictimVehicle (self);
 	if (bm_wasfreed (holder) || holder.classname != "player" || holder.health <= 0
-		|| (holder.cy_hold_targ != self && (self.jb_vehicle == world || holder.cy_hold_targ != self.jb_vehicle))
+		|| (holder.cy_hold_targ != self && (veh == world || holder.cy_hold_targ != veh))
 		|| time >= self.cy_trapped_end || self.health <= 0 || self.deadflag)
 	{
-		Cyrax_ReleaseTargetEntity ((self.jb_vehicle != world) ? self.jb_vehicle : self);
+		Cyrax_ReleaseTargetEntity ((veh != world) ? veh : self);
 		return;
 	}
 	if (holder == self)
 		return;
 	self.velocity = '0 0 0';
 	self.movement = '0 0 0';
-	self.button0 = 0;
+	if (!(veh == world && self.weapon == IT_AXE))
+		self.button0 = 0;
 	self.button2 = 0;
 	self.button3 = 0;		// no binoculars while netted
 	self.impulse = 0;
@@ -2056,22 +2072,33 @@ void() Cyrax_VictimPreThink =
 
 float() Cyrax_VictimWeaponFrame =
 {
-	local entity holder;
+	local entity holder, veh;
 
 	holder = self.cy_trapped_by;
 	if (holder == world)
 		return FALSE;
+	veh = Cyrax_VictimVehicle (self);
 	if (bm_wasfreed (holder) || holder.classname != "player" || holder.health <= 0
-		|| (holder.cy_hold_targ != self && (self.jb_vehicle == world || holder.cy_hold_targ != self.jb_vehicle))
+		|| (holder.cy_hold_targ != self && (veh == world || holder.cy_hold_targ != veh))
 		|| time >= self.cy_trapped_end || self.health <= 0 || self.deadflag)
 	{
-		Cyrax_ReleaseTargetEntity ((self.jb_vehicle != world) ? self.jb_vehicle : self);
+		Cyrax_ReleaseTargetEntity ((veh != world) ? veh : self);
 		return FALSE;
 	}
 	if (holder == self)
 		return FALSE;
-	if (self.jb_vehicle == world && self.weapon != IT_AXE)
-		Cyrax_ForceVictimAxe (self);
+	if (veh == world)
+	{
+		// On-foot netted player: allow Bonk Hammer (Hammer_PlayerFrame already ran in W_WeaponFrame)
+		if (self.weapon != IT_AXE)
+			Cyrax_ForceVictimAxe (self);
+		self.meleeing = 0;
+		self.throwing = 0;
+		self.button2 = 0;
+		self.impulse = 0;
+		self.velocity = '0 0 0';
+		return TRUE;
+	}
 	self.hm_state = 0;
 	self.weaponframe = 0;
 	self.meleeing = 0;

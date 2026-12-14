@@ -503,9 +503,11 @@ void(vector org) FD_SpawnDeathDebris =
 
 // the head goes off: self = the head. Its pilot is not sent back to his body yet: the camera stays
 // behind the blast for FD_WATCH seconds (see FD_Frame), so he can see it
+void() BecomeExplosion;
+
 void() FD_Detonate =
 {
-	local entity	p, kr;
+	local entity	p, kr, exp, oself;
 	local vector	kdir;
 
 	if (self.fd_boom)
@@ -535,6 +537,18 @@ void() FD_Detonate =
 	else
 		T_RadiusDamage (self, p, autocvar_player_rocket_radius + 35, world);
 	fg_inflicting = 0;
+
+	// Rocket explosion effect + sound on crash
+	sendParticle ("rocket_explosion", self.origin, VEC_ORIGIN, 1, 0);
+	sound7 (self, CHAN_AUTO, "weapons/r_exp3.wav", 1, ATTN_NORM, SNDSPD);
+	sound7 (self, CHAN_AUTO, "weapons/explodedist.wav", 0.3, 0.4, SNDSPD);
+	exp = spawn ();
+	exp.origin = self.origin;
+	oself = self;
+	self = exp;
+	sparklers (0);
+	BecomeExplosion ();
+	self = oself;
 
 	// Hilarious exaggerated ragdoll/yeet kick on anyone caught nearby
 	kr = findradius (self.origin, 185);
@@ -1178,6 +1192,8 @@ void() FD_Launch =
 
 	if (self.health <= 0 || self.deadflag || intermission_running || FD_Flying (self)
 		|| self.veh_ride != world || Veh_Driving (self) || JohnBird_Flying (self) || RocketRider_Flying (self)
+		|| self.fv_vehicle != world || self.wd_onfoot || self.wd_dozer != world
+		|| self.jj_onfoot || self.jj_jet != world || self.jj_trans_state > 0 || self.para_on
 		|| EricCannon_Active (self) || MMTank_Driving (self))
 		return;
 	KY_CamDetach (self);

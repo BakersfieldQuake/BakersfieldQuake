@@ -263,6 +263,20 @@ void() Wheelman_Think =
 		Wheelman_Die();
 		return;
 	}
+	if (self.movetype == MOVETYPE_TOSS)
+	{
+		if (((self.flags & FL_ONGROUND) && time >= self.skypad_steer_t) || time >= self.skypad_steer_t + 3.5)
+		{
+			self.movetype = MOVETYPE_STEP;
+			self.velocity = '0 0 0';
+		}
+		else
+		{
+			self.think = Wheelman_Think;
+			self.nextthink = time + 0.05;
+			return;
+		}
+	}
 	best = world;
 	bestd = 1400;
 	e = findradius(self.origin, 1400);
@@ -368,6 +382,9 @@ void() Wheelman_Summon =
 	w.nextthink = time + 0.1;
 	w.flags = FL_MONSTER;
 	w.angles_y = old.angles_y;
+	setorigin(w, old.origin + v_forward * 112 + '0 0 24');
 	setsize(w, '-20 -20 0', '20 20 56');
+	self = w;
 	droptofloor();
+	self = old;
 };

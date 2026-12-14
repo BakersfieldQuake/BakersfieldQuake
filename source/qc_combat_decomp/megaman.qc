@@ -640,7 +640,7 @@ void() MM_BurstThink =
 		return;
 	}
 	if (self.frame > 3)
-		self.effects = 0;
+		self.effects = EF_FULLBRIGHT;
 	if (self.frame >= 14)
 		self.alpha = (20 - self.frame) / 6;
 	self.nextthink = time + 0.03;
@@ -674,6 +674,7 @@ void(float rocket) MM_Breakup =		// rocket: he is going off like a rocket, so no
 	f.solid = SOLID_NOT;
 	f.angles_y = self.angles_y;
 	f.frame = 0;
+	f.effects = EF_FULLBRIGHT;
 	f.alpha = 1;
 	setmodel (f, "progs/mm_explode.md3");
 	setsize (f, VEC_ORIGIN, VEC_ORIGIN);
@@ -876,7 +877,7 @@ void(entity mm, entity pad) MM_LaunchOnPushPad =
 	if (vlen (hdir) > 20)
 		mm.angles_y = vectoyaw (hdir);
 	mm.angles_x = -20;
-	if (!(pad.spawnflags & 8))		// NO_SOUND
+	if (!(pad.spawnflags & 2))		// NO_SOUND (bit 2, defs_custom.qc)
 		sound7 (mm, CHAN_AUTO, "ambience/windfly.wav", 0.55, ATTN_NORM, SNDSPD * (0.95 + random () * 0.12));
 };
 

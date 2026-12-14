@@ -372,7 +372,7 @@ void(vector org, float tier, entity hit) WC_Boom =
 
 float() WC_DancerCustomize =
 {
-	local float d, k, a, step, dz, hd;
+	local float d, k, a, dz, hd;
 	local vector delta;
 
 	d = WC_View (self.origin + '0 0 28');
@@ -410,13 +410,52 @@ float() WC_DancerCustomize =
 		self.frame = 264 + d * 6 + k - 6 * floor (k / 6);
 	else
 	{
-		if (k < 4)
-			step = k;
-		else
-			step = 4 + (k - 4) - 3 * floor ((k - 4) / 3);
-		self.frame = 312 + d * 7 + step;
+		self.frame = 0 + d * 5 + k - 5 * floor (k / 5);
 	}
 	return TRUE;
+};
+
+void(entity e) SkyPad_RegisterExtra;
+
+void(entity e) WC_CheckPushPads =
+{
+	local entity p;
+	local vector bmin, bmax, pv, hv;
+
+	if (time < e.skypad_cool_t)
+		return;
+	bmin = e.origin + e.mins - '4 4 6';
+	bmax = e.origin + e.maxs + '4 4 6';
+	p = bm_push_head;
+	while (p != world)
+	{
+		if (!bm_wasfreed (p) && p.solid != SOLID_NOT)
+		{
+			if (bmin_x <= p.absmax_x && bmax_x >= p.absmin_x && bmin_y <= p.absmax_y && bmax_y >= p.absmin_y && bmin_z <= p.absmax_z && bmax_z >= p.absmin_z)
+			{
+				if (p.spawnflags & 16)		// ADD_VEL (bit 16, defs_custom.qc)
+					e.velocity = e.velocity + (p.speed * p.movedir) * 5;
+				else
+					e.velocity = (p.speed * p.movedir) * 10;
+				setorigin (e, e.origin + '0 0 2');
+				e.skypad_steer_t = time + 0.55;
+				e.skypad_cool_t = time + 0.35;
+				hv = e.velocity;
+				hv_z = 0;
+				if (vlen (hv) > 20)
+				{
+					e.wc_dir = normalize (hv);
+					e.angles_y = vectoyaw (hv);
+				}
+				if (!(p.spawnflags & 2))	// NO_SOUND (bit 2, defs_custom.qc)
+					sound7 (e, CHAN_AUTO, "ambience/windfly.wav", 0.55, ATTN_NORM, SNDSPD);
+				if (p.spawnflags & 1)		// PUSH_ONCE
+					BM_PushRemove (p);
+				return;
+			}
+		}
+		p = p.bm_push_next;
+	}
 };
 
 entity(entity dancer) WC_FindDancerTarget =
@@ -471,17 +510,23 @@ void() WC_DancerThink =
 		return;
 	}
 
+	WC_CheckPushPads (self);
 	grounded = FALSE;
 	n = '0 0 1';		// only read when grounded; set so it is never uninitialised
-	traceline (self.origin + '0 0 6', self.origin - '0 0 6', TRUE, self);
-	if (trace_fraction < 1 && !trace_startsolid && trace_plane_normal_z >= 0.7)
+	if (time >= self.skypad_steer_t)
 	{
-		n = trace_plane_normal;
-		if (self.velocity * n < 80)
-			grounded = TRUE;
+		traceline (self.origin + '0 0 6', self.origin - '0 0 6', TRUE, self);
+		if (trace_fraction < 1 && !trace_startsolid && trace_plane_normal_z >= 0.7)
+		{
+			n = trace_plane_normal;
+			if (self.velocity * n < 80)
+				grounded = TRUE;
+		}
 	}
 
-	targ = WC_FindDancerTarget (self);
+	targ = world;
+	if (grounded && time >= self.skypad_steer_t)
+		targ = WC_FindDancerTarget (self);
 	if (targ != world)
 	{
 		to_targ = targ.origin - self.origin;
@@ -501,13 +546,13 @@ void() WC_DancerThink =
 		}
 	}
 
-	// Cycle wildly through his funniest dance poses & occasional bunny-hops while chasing
+	// Cycle wildly through his funniest dance poses (robot removed) & occasional bunny-hops while chasing
 	if (time >= self.wc_anim_t)
 	{
 		self.wc_anim_t = time + 0.42 + random () * 0.38;
-		na = floor (random () * 7.99);
+		na = floor (random () * 6.99);
 		if (na == self.wc_anim)
-			na = na + 1 - 8 * floor ((na + 1) / 8);
+			na = na + 1 - 7 * floor ((na + 1) / 7);
 		self.wc_anim = na;
 		self.wc_t0 = time;
 		self.wc_speed = WC_DANCE_SPEED * (0.88 + random () * 0.28);
@@ -537,8 +582,12 @@ void() WC_DancerThink =
 		g = bm_cvar_grav;
 		if (g <= 0)
 			g = 800;
-		self.velocity_x = self.wc_dir_x * self.wc_speed;
-		self.velocity_y = self.wc_dir_y * self.wc_speed;
+		// Preserve ballistic/SkyPad air velocity while airborne (do not clamp back to ground speed mid-arc!)
+		if (time >= self.skypad_steer_t && vlen (self.velocity - '0 0 1' * self.velocity_z) <= self.wc_speed + 40)
+		{
+			self.velocity_x = self.wc_dir_x * self.wc_speed;
+			self.velocity_y = self.wc_dir_y * self.wc_speed;
+		}
 		self.velocity_z = self.velocity_z - g * dt;
 	}
 	self.angles_y = vectoyaw (self.wc_dir);
@@ -684,13 +733,14 @@ void(vector org, vector in_dir) WC_Dancer =
 
 	d = spawn ();
 	d.classname = "wc_dancer";
+	d.owner = self.owner;
 	d.movetype = MOVETYPE_NONE;
 	d.solid = SOLID_NOT;
 	d.fg_born = time;
 	d.wc_t = time;
 	d.wc_t0 = time;
 	d.wc_until = time + WC_DANCE_LIFE;
-	d.wc_anim = floor (random () * 7.99);
+	d.wc_anim = floor (random () * 6.99);
 	d.wc_anim_t = time + 0.6 + random () * 0.5;
 	d.wc_speed = WC_DANCE_SPEED * (0.95 + random () * 0.25);
 	d.wc_dir = best_dir;
@@ -699,6 +749,7 @@ void(vector org, vector in_dir) WC_Dancer =
 	wc_last_remix = 1 + (wc_last_remix == 1);	// the two remixes take turns
 	d.wc_remix = wc_last_remix;
 	setmodel (d, "progs/wheelman_dance.spr32");
+	SkyPad_RegisterExtra (d);
 	d.scale = 1.40;			// ~1.6x bigger running Woo-Man
 	setsize (d, '-12 -12 0', '12 12 48');
 	setorigin (d, spot);
@@ -753,23 +804,40 @@ void(entity hit) WC_Crash =
 			T_Damage (shooter, self, shooter, points * 0.5);
 	}
 	fg_inflicting = 0;
-	if (tier <= 1)
+	e = findradius (org, dmg + 90);
+	while (e)
 	{
-		e = findradius (org, dmg + 60);
-		while (e)
+		if (e != self && e != self.owner
+			&& (((e.movetype == MOVETYPE_WALK || e.movetype == MOVETYPE_STEP || e.classname == "monster_wheelman" || e.classname == "npc_greensuit_wheelman") && e.health > 0)
+				|| e.classname == "wc_dancer" || (e.classname == "wc_shot" && time < e.fg_born + WC_LIFE)))
 		{
-			if (e != self.owner && e.health > 0 && (e.movetype == MOVETYPE_WALK || e.movetype == MOVETYPE_STEP))
+			kick = e.origin - org;
+			kick_z = 0;
+			if (vlen (kick) < 1)
+				kick = in_dir;
+			kick = normalize (kick);
+			e.flags = e.flags - (e.flags & FL_ONGROUND);
+			if (e.classname == "monster_wheelman" || e.classname == "npc_greensuit_wheelman")
 			{
-				kick = e.origin - org;
-				kick_z = 0;
-				if (vlen (kick) < 1)
-					kick = in_dir;
-				kick = normalize (kick);
-				e.flags = e.flags - (e.flags & FL_ONGROUND);
-				e.velocity = e.velocity + kick * 260 + '0 0 220';
+				setorigin (e, e.origin + '0 0 2');
+				e.movetype = MOVETYPE_TOSS;
+				e.skypad_steer_t = time + 0.55;
+				e.velocity = e.velocity + kick * (310 + tier * 45) + '0 0 1' * (255 + tier * 35);
 			}
-			e = e.chain;
+			else if (e.classname == "wc_dancer" || e.classname == "wc_shot")
+			{
+				setorigin (e, e.origin + '0 0 2');
+				e.wc_dir = kick;
+				e.angles_y = vectoyaw (kick);
+				e.skypad_steer_t = time + 0.45;
+				e.velocity = kick * (340 + tier * 50) + '0 0 1' * (260 + tier * 35);
+			}
+			else
+			{
+				e.velocity = e.velocity + kick * (260 + tier * 35) + '0 0 1' * (220 + tier * 30);
+			}
 		}
+		e = e.chain;
 	}
 	WC_Boom (org, tier, hit);
 	WC_Dancer (org, in_dir);
@@ -845,6 +913,7 @@ void() WC_Think =
 		WC_Crash (world);		// water, slime or lava: he blows up
 		return;
 	}
+	WC_CheckPushPads (self);
 	f = self.velocity;
 	f_z = 0;
 	if (vlen (f) > 60)

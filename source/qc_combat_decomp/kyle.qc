@@ -74,21 +74,23 @@ void(entity e) KY_PlayBirdLock =
 		KY_Snd (e, CHAN_VOICE, "kyle/whoa_8.wav", 0.90, pitch, KY_ATTN_VOICE);
 };
 
-// THROW / SUPERMAN TORPEDO FLIGHT: whoa_08 @ 1.35x, whoa_06 @ 1.19x, whoa_09 @ 1.19x, whoa_02_wobble
+// THROW / SUPERMAN TORPEDO FLIGHT: "Give me a cut" + classic Kyle whoas
 void(entity e) KY_PlaySkyWhoa =
 {
 	local float r, pitch;
 
 	r = random ();
 	pitch = 0.97 + random () * 0.06;
-	if (r < 0.30)
+	if (r < 0.34)
+		KY_Snd (e, CHAN_VOICE, "kyle/kyle_cut.wav", 0.95, pitch, KY_ATTN_VOICE);
+	else if (r < 0.62)
+		KY_Snd (e, CHAN_VOICE, "kyle/kyle_cut2.wav", 0.95, pitch, KY_ATTN_VOICE);
+	else if (r < 0.76)
 		KY_Snd (e, CHAN_VOICE, "kyle/whoa_8.wav", 0.90, pitch, KY_ATTN_VOICE);
-	else if (r < 0.56)
+	else if (r < 0.88)
 		KY_Snd (e, CHAN_VOICE, "kyle/whoa_6.wav", 0.90, pitch, KY_ATTN_VOICE);
-	else if (r < 0.80)
-		KY_Snd (e, CHAN_VOICE, "kyle/whoa_9.wav", 0.90, pitch, KY_ATTN_VOICE);
 	else
-		KY_Snd (e, CHAN_VOICE, "kyle/whoa_2.wav", 0.88, pitch, KY_ATTN_VOICE);
+		KY_Snd (e, CHAN_VOICE, "kyle/whoa_9.wav", 0.90, pitch, KY_ATTN_VOICE);
 };
 
 // LATCH / CHOP: whoa_11 @ 1.13x, whoa_12, whoa_03_rise, whoa_01_short, edit_02_whoa_give_cut
@@ -466,23 +468,18 @@ entity(entity p) KY_FindLockTarget =
 				tc = e.origin + '0 0 12';
 			delta = tc - eye;
 			dist = vlen (delta);
-			if (dist > 24 && dist <= KY_LOCK_RANGE)
+			is_sky = KY_IsSkyVehicle (e);
+			if (dist > 24 && dist <= (is_sky ? KY_BIRD_LOCK_RANGE : KY_LOCK_RANGE))
 			{
-				is_sky = KY_IsSkyVehicle (e);
 				is_proj = KY_IsProjectileTarget (p, e);
-				if (e == p.ky_lock_ent)
-					cone = 0.74;
-				else if (is_sky)
-					cone = 0.85;
-				else
-					cone = 0.90;
+				cone = is_sky ? 0.945 : 0.962;
 				dot = normalize (delta) * v_forward;
 				if (dot >= cone)
 				{
 					traceline (eye, tc, TRUE, p);
 					if (trace_fraction >= 0.92)
 					{
-						score = dot + (is_sky ? 0.18 : 0.0) - (is_proj ? 0.04 : 0.0);
+						score = dot + (is_sky ? 0.05 : 0.0) - (is_proj ? 0.03 : 0.0) + ((e == p.ky_lock_ent) ? 0.012 : 0.0);
 						if (score > best_score)
 						{
 							best_score = score;
@@ -1322,7 +1319,7 @@ void() KY_ProjThink =
 		else
 			self.scale = KY_SCALE;
 
-		if ((self.flags & FL_ONGROUND) || time > self.fg_born + 5.5)
+		if (time >= self.skypad_steer_t && ((self.flags & FL_ONGROUND) || time > self.fg_born + 5.5))
 		{
 			KY_EnterGroundStep ();
 		}
@@ -1349,8 +1346,8 @@ void() KY_ProjThink =
 					self.nextthink = time + 0.03;
 					return;
 				}
-				// Anti-air intercept! If lobbed up near a flying Winged John Bird or enemy, transform into Superman Torpedo & hunt it!
-				if (time >= self.skypad_steer_t && self.ky_sky_throw && dist <= 460)
+				// Anti-air intercept only if accurately lobbed close to an aerial target
+				if (time >= self.skypad_steer_t && self.ky_sky_throw && dist <= 190)
 				{
 					setmodel (self, "progs/kyle_torpedo.md3");
 					setsize (self, '-16 -16 -14', '16 16 14');
@@ -1744,13 +1741,13 @@ void() KY_Frame =
 		KY_Snd (self, CHAN_WEAPON, "kyle/snip_fast.wav", 0.50, 0.96 + 0.20 * max (self.ky_lock_prog, self.ky_windup), KY_ATTN_SNIP);
 	}
 
-	// Dual Hold-Fire Behavior (throttled to ~12.5 Hz to avoid 72-100 Hz find/findradius scans while holding fire)
+	// Dual Hold-Fire Behavior (responsive 33 Hz target scan while holding fire for smooth target switching)
 	if (time >= self.ky_lock_scan_t)
 	{
-		self.ky_lock_scan_t = time + 0.08;
+		self.ky_lock_scan_t = time + 0.03;
 		self.ky_lock_cached = KY_FindLockTarget (self);
 	}
-	else if (self.ky_lock_cached != world && (bm_wasfreed (self.ky_lock_cached) || self.ky_lock_cached.health <= 0))
+	else if (self.ky_lock_cached != world && (bm_wasfreed (self.ky_lock_cached) || !KY_IsValidTarget (self, self.ky_lock_cached)))
 	{
 		self.ky_lock_cached = world;
 	}
@@ -1766,7 +1763,7 @@ void() KY_Frame =
 		if (t != self.ky_lock_ent)
 		{
 			self.ky_lock_ent = t;
-			self.ky_lock_prog = 0;
+			self.ky_lock_prog = min (0.35, self.ky_lock_prog * 0.5);
 			self.ky_lock_ready = FALSE;
 		}
 		req_t = KY_IsSkyVehicle (t) ? KY_LOCK_BIRD_TIME : KY_LOCK_TIME;

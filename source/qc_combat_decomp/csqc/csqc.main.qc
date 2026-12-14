@@ -692,6 +692,7 @@ void(float w, float h) CSQC_UpdateView =
 				if (!intermission && !finale && !inMenu)
 				{
 					KY_DrawHUD(cw, ch);
+					KY_DrawIncomingWarning(cw, ch);
 					GK_DrawHUD(cw, ch);
 					JB_DrawHUD(w, h);
 					CY_DrawHUD(cw, ch);

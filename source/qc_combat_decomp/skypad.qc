@@ -237,6 +237,8 @@ float(entity e) SkyPad_IsProjectile =
 	if (!e || e == world || bm_wasfreed (e))
 		return FALSE;
 	c = e.classname;
+	if (c == "wc_dancer")
+		return (time < e.wc_until);
 	if (c == "ec_tube")
 		return (e.ec_base != world && !bm_wasfreed (e.ec_base) && e.ec_base.ec_state == EC_STATE_FLYING);
 	if (e.solid == SOLID_NOT)
@@ -307,7 +309,7 @@ void(entity pad, entity e) SkyPad_LaunchProjectile =
 		e.ky_mode = KY_MODE_RUNNER;
 	}
 
-	if ((e.flags & FL_ONGROUND) || e.movetype == MOVETYPE_STEP || c == "wc_shot" || c == "greenguy_mini")
+	if ((e.flags & FL_ONGROUND) || e.movetype == MOVETYPE_STEP || c == "wc_shot" || c == "wc_dancer" || c == "greenguy_mini")
 	{
 		e.flags = e.flags - (e.flags & FL_ONGROUND);
 		setorigin (e, e.origin + '0 0 4');
@@ -319,7 +321,7 @@ void(entity pad, entity e) SkyPad_LaunchProjectile =
 	hvel_z = 0;
 	dprint (strcat ("skypad proj: ", c, " vel=", vtos (v), "\n"));
 
-	if (c == "wc_shot")
+	if (c == "wc_shot" || c == "wc_dancer")
 	{
 		if (vlen (hvel) > 20)
 		{
@@ -619,6 +621,23 @@ void() SkyPad_Touch =
 	if (SkyPad_IsProjectile (other))
 	{
 		SkyPad_LaunchProjectile (self, other);
+		return;
+	}
+
+	if (other.classname == "monster_wheelman" || other.classname == "npc_greensuit_wheelman")
+	{
+		if (other.health <= 0 || time < other.skypad_cool_t)
+			return;
+		SkyPad_RaiseMaxVel ();
+		other.skypad_cool_t = time + 0.65;
+		other.skypad_steer_t = time + 0.55;
+		other.flags = other.flags - (other.flags & FL_ONGROUND);
+		other.movetype = MOVETYPE_TOSS;
+		setorigin (other, other.origin + '0 0 4');
+		v = SkyPad_CalcVel (other.origin, self.pos1, self.height);
+		other.velocity = v;
+		sound7 (other, CHAN_AUTO, "skypad/launch.wav", 0.72, ATTN_NORM, SNDSPD * (0.96 + random () * 0.08));
+		pointparticles (particleeffectnum ("TE_TELEPORT"), self.origin + '0 0 12', '0 0 0', 1);
 		return;
 	}
 

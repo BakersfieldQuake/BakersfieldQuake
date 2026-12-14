@@ -225,6 +225,7 @@ void() setHUDparms =
 	cell_ammo = getstati(STAT_CELLS);
 	player_health = getstati(STAT_HEALTH);
 	time_limit = getstatf(STAT_TIMELIMIT);	// the engine sends both limits as float stats
+	ctf = getstati(51);
 	if (ctf)
 	{
 		frag_limit = cvar("ctf_capture_limit");
@@ -238,7 +239,6 @@ void() setHUDparms =
 	life_count = getstati(45);
 	BLUE_CAPS = getstati(49);
 	RED_CAPS = getstati(50);
-	ctf = getstati(51);
 	invis_count = getstati(41);
 	quad_count = getstati(42);
 	bio_count = getstati(43);
@@ -663,12 +663,34 @@ void(float rx, float y, string s, float sz, vector rgb, float a) BM_SBTextRight 
 	BM_SBText(rx - w, y, s, sz, rgb, a);
 };
 
+vector(float cidx) BM_QuakePalColor =
+{
+	local float idx;
+	idx = floor(cidx) & 15;
+	if (idx == 0) return '0.82 0.82 0.82';
+	if (idx == 1) return '0.58 0.38 0.20';
+	if (idx == 2) return '0.42 0.56 0.68';
+	if (idx == 3) return '0.28 0.55 0.24';
+	if (idx == 4) return '0.72 0.16 0.12';
+	if (idx == 5) return '0.76 0.58 0.14';
+	if (idx == 6) return '0.88 0.42 0.14';
+	if (idx == 7) return '0.78 0.48 0.36';
+	if (idx == 8) return '0.56 0.34 0.52';
+	if (idx == 9) return '0.68 0.42 0.46';
+	if (idx == 10) return '0.62 0.54 0.40';
+	if (idx == 11) return '0.26 0.48 0.44';
+	if (idx == 12) return '0.86 0.72 0.16';
+	if (idx == 13) return '0.26 0.36 0.72';
+	return '0.50 0.50 0.50';
+};
+
 void() DrawScoreboard =
 {
 	local float show_sb, cw, ch, bw, bh, x0, y0, cnt, i, j, slot, tmp, y, row_h, fsz, row_max;
 	local float fr_a, fr_b, kl_a, kl_b, dth_a, dth_b, fr, kl, dth, bst, flg, my_slot, is_me;
-	local string pname, s_ping, s_frags, s_kills, s_deaths, s_stat, hdr, sub;
-	local vector row_col, st_col;
+	local float prev_font, topc, botc;
+	local string pname, s_frags, s_kills, s_deaths, s_stat, hdr, sub;
+	local vector row_col, st_col, c_top, c_bot;
 
 	show_sb = (showscores || (deathmatch && (player_health < 1 || intermission)) || (ctf && (player_health < 1 || intermission)));
 	if (!show_sb)
@@ -720,58 +742,66 @@ void() DrawScoreboard =
 		}
 	}
 
+	prev_font = drawfont;
+	drawfont = 0;		// classic Quake bitmap console font
+
 	row_h = 12;
-	fsz = (BM_GetUIFont() > 0) ? 5.6 : 5.2;
+	fsz = 6.0;
 	row_max = min(cnt, 16);
-	bw = min(340, cw - 24);
-	bh = 50 + max(1, row_max) * row_h + 6;
-	if (bh > ch - 20)
-		bh = ch - 20;
+	bw = min(268, cw - 24);
+	bh = 44 + max(1, row_max) * row_h + 6;
+	if (bh > ch - 24)
+	{
+		bh = ch - 24;
+		row_max = min(row_max, max(1, floor((bh - 50) / row_h)));
+	}
 	x0 = (cw - bw) * 0.5;
 	y0 = (ch - bh) * 0.5;
 	if (y0 < 12)
 		y0 = 12;
 
-	// Panel backdrop & gold border
-	drawfill(x0 * '1 0 0' + y0 * '0 1 0', bw * '1 0 0' + bh * '0 1 0', '0.05 0.04 0.04', 0.86, DRAWFLAG_NORMAL);
-	drawfill(x0 * '1 0 0' + y0 * '0 1 0', bw * '1 0 0' + '0 1 0', '0.85 0.62 0.18', 0.92, DRAWFLAG_NORMAL);
-	drawfill(x0 * '1 0 0' + (y0 + bh - 1) * '0 1 0', bw * '1 0 0' + '0 1 0', '0.85 0.62 0.18', 0.92, DRAWFLAG_NORMAL);
-	drawfill(x0 * '1 0 0' + y0 * '0 1 0', '1 0 0' + bh * '0 1 0', '0.85 0.62 0.18', 0.92, DRAWFLAG_NORMAL);
-	drawfill((x0 + bw - 1) * '1 0 0' + y0 * '0 1 0', '1 0 0' + bh * '0 1 0', '0.85 0.62 0.18', 0.92, DRAWFLAG_NORMAL);
-	drawfill((x0 + 1) * '1 0 0' + (y0 + 1) * '0 1 0', (bw - 2) * '1 0 0' + '0 22 0', '0.18 0.06 0.04', 0.90, DRAWFLAG_NORMAL);
+	// Retro Quake bronze/slate beveled frame & recessed dark table
+	drawfill(x0 * '1 0 0' + y0 * '0 1 0', bw * '1 0 0' + bh * '0 1 0', '0.07 0.055 0.045', 0.90, DRAWFLAG_NORMAL);
+	drawfill((x0 + 2) * '1 0 0' + (y0 + 2) * '0 1 0', (bw - 4) * '1 0 0' + '0 20 0', '0.30 0.14 0.06', 0.92, DRAWFLAG_NORMAL);
+	// Bevel highlight (top & left) and shadow (bottom & right)
+	drawfill(x0 * '1 0 0' + y0 * '0 1 0', bw * '1 0 0' + '0 1.5 0', '0.68 0.50 0.24', 0.95, DRAWFLAG_NORMAL);
+	drawfill(x0 * '1 0 0' + y0 * '0 1 0', '1.5 0 0' + bh * '0 1 0', '0.68 0.50 0.24', 0.95, DRAWFLAG_NORMAL);
+	drawfill(x0 * '1 0 0' + (y0 + bh - 1.5) * '0 1 0', bw * '1 0 0' + '0 1.5 0', '0.24 0.16 0.08', 0.95, DRAWFLAG_NORMAL);
+	drawfill((x0 + bw - 1.5) * '1 0 0' + y0 * '0 1 0', '1.5 0 0' + bh * '0 1 0', '0.24 0.16 0.08', 0.95, DRAWFLAG_NORMAL);
+	drawfill((x0 + 3) * '1 0 0' + (y0 + 22) * '0 1 0', (bw - 6) * '1 0 0' + '0 1 0', '0.58 0.42 0.20', 0.85, DRAWFLAG_NORMAL);
 
-	hdr = "BAKERSFIELD QUAKE";
+	hdr = "RANKINGS";
 	if (world.message != "")
 	{
 		hdr = strdecolorize(world.message);
-		if (strlen(hdr) > 22)
-			hdr = strcat(substring(hdr, 0, 21), ".");
+		if (strlen(hdr) > 18)
+			hdr = strcat(substring(hdr, 0, 17), ".");
 	}
-	BM_SBText(x0 + 8, y0 + 5, hdr, fsz + 0.5, '0.98 0.80 0.30', 0.98);
+	BM_SBText(x0 + 7, y0 + 5, hdr, fsz, '0.96 0.78 0.32', 0.98);
 
 	if (ctf)
-		sub = strcat("Cap ", ftos(frag_limit), " | R ", ftos(RED_CAPS), "-", ftos(BLUE_CAPS), " B");
+		sub = strcat("CAP ", ftos(frag_limit), " R", ftos(RED_CAPS), "-", ftos(BLUE_CAPS), "B");
 	else if (frag_limit > 0)
-		sub = strcat("Frag Limit ", ftos(frag_limit), " | ", ftos(cnt), "P");
+		sub = strcat("LIMIT ", ftos(frag_limit), " (", ftos(cnt), "P)");
 	else
-		sub = strcat("Players: ", ftos(cnt));
-	BM_SBTextRight(x0 + bw - 8, y0 + 6, sub, fsz - 0.3, '0.88 0.86 0.80', 0.94);
+		sub = strcat(ftos(cnt), " PLAYERS");
+	BM_SBTextRight(x0 + bw - 7, y0 + 6, sub, 5.2, '0.88 0.80 0.66', 0.95);
 
 	// Column headers
-	y = y0 + 27;
-	drawfill((x0 + 6) * '1 0 0' + (y - 1) * '0 1 0', (bw - 12) * '1 0 0' + '0 10 0', '0.12 0.10 0.09', 0.85, DRAWFLAG_NORMAL);
-	BM_SBText(x0 + 8, y + 1, "#", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBText(x0 + 22, y + 1, "PLAYER", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBTextRight(x0 + bw - 144, y + 1, "KILLS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBTextRight(x0 + bw - 106, y + 1, "DEATHS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBTextRight(x0 + bw - 72, y + 1, "FRAGS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
-	BM_SBText(x0 + bw - 64, y + 1, "STATUS", fsz - 0.5, '0.85 0.72 0.42', 0.92);
+	y = y0 + 25;
+	drawfill((x0 + 5) * '1 0 0' + (y - 1) * '0 1 0', (bw - 10) * '1 0 0' + '0 10 0', '0.16 0.12 0.09', 0.90, DRAWFLAG_NORMAL);
+	BM_SBText(x0 + 8, y + 1, "#", 5.0, '0.82 0.68 0.36', 0.94);
+	BM_SBTextRight(x0 + 48, y + 1, "FRG", 5.0, '0.82 0.68 0.36', 0.94);
+	BM_SBText(x0 + 56, y + 1, "PLAYER", 5.0, '0.82 0.68 0.36', 0.94);
+	BM_SBTextRight(x0 + bw - 70, y + 1, "K", 5.0, '0.82 0.68 0.36', 0.94);
+	BM_SBTextRight(x0 + bw - 48, y + 1, "D", 5.0, '0.82 0.68 0.36', 0.94);
+	BM_SBText(x0 + bw - 40, y + 1, "TAG", 5.0, '0.82 0.68 0.36', 0.94);
 
 	y = y + 12;
 	my_slot = player_localnum;
 	if (cnt == 0)
 	{
-		BM_SBText(x0 + 14, y + 2, "Waiting for players...", fsz, '0.75 0.75 0.75', 0.85);
+		BM_SBText(x0 + 12, y + 2, "Waiting for players...", fsz, '0.78 0.72 0.62', 0.88);
 	}
 	else
 	{
@@ -783,56 +813,63 @@ void() DrawScoreboard =
 			if (pname == "")
 				pname = strcat("Player ", ftos(slot + 1));
 			pname = strdecolorize(pname);
-			if (strlen(pname) > 16)
-				pname = strcat(substring(pname, 0, 15), ".");
+			if (strlen(pname) > 13)
+				pname = strcat(substring(pname, 0, 12), ".");
 
 			fr = bm_sc_frags[slot];
 			kl = bm_sc_kills[slot];
 			dth = bm_sc_deaths[slot];
 			bst = bm_sc_boost[slot];
 			flg = bm_sc_flags[slot];
+			topc = stof(getplayerkeyvalue(slot, "topcolor"));
+			botc = stof(getplayerkeyvalue(slot, "bottomcolor"));
+			c_top = BM_QuakePalColor(topc);
+			c_bot = BM_QuakePalColor(botc);
 
 			if (is_me)
-				drawfill((x0 + 6) * '1 0 0' + (y - 1) * '0 1 0', (bw - 12) * '1 0 0' + (row_h - 1) * '0 1 0', '0.52 0.22 0.08', 0.45, DRAWFLAG_NORMAL);
+				drawfill((x0 + 5) * '1 0 0' + (y - 1) * '0 1 0', (bw - 10) * '1 0 0' + (row_h - 1) * '0 1 0', '0.46 0.20 0.08', 0.58, DRAWFLAG_NORMAL);
 			else if ((i & 1) == 1)
-				drawfill((x0 + 6) * '1 0 0' + (y - 1) * '0 1 0', (bw - 12) * '1 0 0' + (row_h - 1) * '0 1 0', '0.14 0.12 0.12', 0.40, DRAWFLAG_NORMAL);
+				drawfill((x0 + 5) * '1 0 0' + (y - 1) * '0 1 0', (bw - 10) * '1 0 0' + (row_h - 1) * '0 1 0', '0.13 0.11 0.09', 0.50, DRAWFLAG_NORMAL);
 
-			row_col = is_me ? '1 0.95 0.72' : ((flg & 2) ? '0.78 0.92 1.0' : '0.94 0.94 0.94');
+			// Classic Quake shirt/pants color block badge
+			drawfill((x0 + 18) * '1 0 0' + y * '0 1 0', '7 4.5 0', c_top, 0.92, DRAWFLAG_NORMAL);
+			drawfill((x0 + 18) * '1 0 0' + (y + 4.5) * '0 1 0', '7 4.5 0', c_bot, 0.92, DRAWFLAG_NORMAL);
+
+			row_col = is_me ? '1 0.94 0.68' : ((flg & 2) ? '0.80 0.90 0.98' : '0.94 0.90 0.84');
 			s_kills = ftos(kl);
 			s_deaths = ftos(dth);
 			s_frags = ftos(fr);
 
-			BM_SBText(x0 + 8, y + 1, ftos(i + 1), fsz, '0.78 0.74 0.65', 0.90);
-			BM_SBText(x0 + 22, y + 1, pname, fsz, row_col, 0.96);
-			BM_SBTextRight(x0 + bw - 144, y + 1, s_kills, fsz, '0.55 0.95 0.62', 0.95);
-			BM_SBTextRight(x0 + bw - 106, y + 1, s_deaths, fsz, '0.98 0.52 0.48', 0.95);
-			BM_SBTextRight(x0 + bw - 72, y + 1, s_frags, fsz, '1 0.85 0.35', 0.98);
+			BM_SBText(x0 + 7, y + 1, ftos(i + 1), 5.5, '0.76 0.68 0.56', 0.92);
+			BM_SBTextRight(x0 + 48, y + 1, s_frags, 5.8, '1 0.84 0.34', 0.98);
+			BM_SBText(x0 + 56, y + 1, pname, 5.8, row_col, 0.96);
+			BM_SBTextRight(x0 + bw - 70, y + 1, s_kills, 5.5, '0.60 0.92 0.62', 0.95);
+			BM_SBTextRight(x0 + bw - 48, y + 1, s_deaths, 5.5, '0.95 0.52 0.45', 0.95);
 
 			s_stat = "-";
-			st_col = '0.50 0.52 0.56';
+			st_col = '0.52 0.48 0.44';
 			if (flg & 1)
 			{
-				s_stat = "1ST BALLOON";
+				s_stat = "1ST";
 				st_col = '1 0.82 0.18';
 			}
 			else if (bst > 0)
 			{
-				if (flg & 8)
-					s_stat = strcat("LAST +", ftos(bst), "%");
-				else
-					s_stat = strcat("UD +", ftos(bst), "%");
-				st_col = '0.32 0.95 0.52';
+				s_stat = strcat("+", ftos(bst), "%");
+				st_col = '0.35 0.92 0.55';
 			}
 			else if (flg & 4)
 			{
 				s_stat = "HOT";
 				st_col = '0.98 0.45 0.28';
 			}
-			BM_SBText(x0 + bw - 64, y + 1, s_stat, fsz - 0.5, st_col, 0.96);
+			BM_SBText(x0 + bw - 40, y + 1, s_stat, 5.0, st_col, 0.96);
 
 			y = y + row_h;
 		}
 	}
+
+	drawfont = prev_font;
 };
 
 string(float hp, float it_flags) Sbar_SimpleFacePic =

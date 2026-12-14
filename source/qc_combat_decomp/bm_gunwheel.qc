@@ -12,10 +12,11 @@
 // worldspawn, with the other clientstats
 void() BM_WheelStatsInit =
 {
-	clientstat (133, 2, bm_gw0);
-	clientstat (134, 2, bm_gw1);
-	clientstat (135, 2, bm_gw2);
-	clientstat (136, 2, bm_gw3);
+	// Relocated slots 0..3 & 18 to 177..181 so they never collide with gk_st_* (133..136) or bm_st_balloon (160)
+	clientstat (177, 2, bm_gw0);
+	clientstat (178, 2, bm_gw1);
+	clientstat (179, 2, bm_gw2);
+	clientstat (180, 2, bm_gw3);
 	clientstat (137, 2, bm_gw4);
 	clientstat (138, 2, bm_gw5);
 	clientstat (139, 2, bm_gw6);
@@ -30,7 +31,7 @@ void() BM_WheelStatsInit =
 	clientstat (148, 2, bm_gw15);
 	clientstat (149, 2, bm_gw16);
 	clientstat (151, 2, bm_gw_held);
-	clientstat (160, 2, bm_gw18);
+	clientstat (181, 2, bm_gw18);
 };
 
 // a stock gun (items bit): its magazine with bm_reload, else the shared pool (need = rounds one shot takes)

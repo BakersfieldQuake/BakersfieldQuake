@@ -669,7 +669,7 @@ void() clearKey =
 	keycode = keynumtostring(stof(substring(binding, 2, 3)));
 	if ((keycode != "<KEY NOT FOUND>"))
 	{
-		localcmd("unbind ", keycode, /*48i*/"\n");
+		localcmd(strcat("unbind ", keycode, "\n"));
 	}
 	sound(self, CHAN_AUTO, "misc/menu2.wav", 1, ATTN_NONE);
 };

@@ -11,9 +11,12 @@ float GW_DEAD = 35;			// counts around the centre that pick nothing
 
 float(float i) GW_SlotStat =
 {
-	if (i == 2) return getstati (160);
-	if (i > 2) return getstati (GW_STAT + i - 1);
-	return getstati (GW_STAT + i);
+	if (i == 0) return getstati (177);
+	if (i == 1) return getstati (178);
+	if (i == 2) return getstati (181);
+	if (i == 3) return getstati (179);
+	if (i == 4) return getstati (180);
+	return getstati (GW_STAT + i - 1);
 };
 
 float gw_open;

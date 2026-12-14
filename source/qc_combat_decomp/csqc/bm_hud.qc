@@ -407,12 +407,14 @@ string(float slot, float entno) BM_PlayerNameBySlot =
 };
 
 float	bm_tag_font;
+float	bm_tag_los_t[64];
+float	bm_tag_los_ok[64];
 
 // Draw a crisp, non-brown close/medium-range LOS nameplate for a bot or player
 void(float w, float h, vector eye, float entno, float slot, float is_bot, float lshow, vector lpos) BM_DrawNameTag =
 {
-	local float act, dist, a, sz, wd, tx, ty, old_font, use_sz;
-	local vector org, sp, sv, col, brd;
+	local float act, dist, a, sz, wd, tx, ty, old_font, use_sz, idx, los_ok;
+	local vector org, sp, sv, col;
 	local string pname;
 
 	act = getentity (entno, 0);
@@ -427,8 +429,15 @@ void(float w, float h, vector eye, float entno, float slot, float is_bot, float 
 	if (dist <= 28 || dist >= 560)
 		return;
 
-	traceline (eye, org + '0 0 22', TRUE, world);
-	if (trace_startsolid || trace_allsolid || trace_fraction < 0.995)
+	idx = bound (0, floor (entno), 63);
+	if (time >= bm_tag_los_t[idx])
+	{
+		bm_tag_los_t[idx] = time + 0.08;
+		traceline (eye, org + '0 0 22', TRUE, world);
+		bm_tag_los_ok[idx] = (!trace_startsolid && !trace_allsolid && trace_fraction >= 0.995);
+	}
+	los_ok = bm_tag_los_ok[idx];
+	if (!los_ok)
 		return;
 
 	sp = cs_project (org + '0 0 44');
@@ -470,7 +479,6 @@ void(float w, float h, vector eye, float entno, float slot, float is_bot, float 
 	ty = sp_y - 9;
 
 	col = is_bot ? '0.78 0.95 1.0' : '0.96 0.99 1.0';
-	brd = is_bot ? '0.32 0.62 0.80' : '0.50 0.72 0.88';
 
 	drawstring ((tx + 0.8) * '1 0 0' + (ty + 0.8) * '0 1 0', pname, sv, '0 0 0', 0.92 * a, 0);
 	drawstring (tx * '1 0 0' + ty * '0 1 0', pname, sv, col, a, 0);
@@ -561,7 +569,7 @@ string(string cmd, string fallback) BM_ActiveBindLabel =
 		tmask = getstati (BMST_TOYMASK);
 		mmt_on = getstati (86);
 		jb_on = getstati (93);
-		if ((tmask & 512) != 0 || mmt_on > 0 || jb_on > 0)
+		if ((tmask & 512) != 0 || mmt_on > 0 || jb_on > 0 || getstati (161) >= 2 || getstati (165) >= 3)
 			bmap = 1;
 	}
 	rev = cvar ("bm_veh_rev");
@@ -698,18 +706,23 @@ void() BM_DrawScoreKeys =
 	BM_DrawColorShadowRaw (cx - w2 * 0.5, y0 + sz + 2, l2, sz, 0.95);
 };
 
+float ky_hud_sx;
+float ky_hud_sy;
+float ky_hud_has_pos;
+
 void(float raw_w, float raw_h) KY_DrawHUD =
 {
-	local float w, h, hp, mode, prog, dist, cx, cy, bw, bh, x0, y0, r, arm, th, pulse, sx, sy;
+	local float w, h, hp, mode, prog, dist, cx, cy, bw, bh, x0, y0, r, arm, th, pulse, sx, sy, lerp;
 	local vector wp, sp, col;
 	local string lbl;
 
 	hp = getstati (STAT_HEALTH);
-	if (hp <= 0)
-		return;
 	mode = getstati (103);
-	if (mode <= 0)
+	if (hp <= 0 || mode <= 0)
+	{
+		ky_hud_has_pos = FALSE;
 		return;
+	}
 	w = vid_conwidth;
 	h = vid_conheight;
 	if (w <= 0)
@@ -723,27 +736,26 @@ void(float raw_w, float raw_h) KY_DrawHUD =
 	cx = w * 0.5;
 	cy = h * 0.5;
 
-	// Mode 1: Throw Wind-Up Power Bar below crosshair
+	// Mode 1: Compact Throw Wind-Up Power Bar below crosshair
 	if (mode == 1)
 	{
-		bw = 92;
-		bh = 6;
+		ky_hud_has_pos = FALSE;
+		bw = 64;
+		bh = 4;
 		x0 = cx - bw * 0.5;
-		y0 = cy + 26;
+		y0 = cy + 20;
 		drawfill ([x0 - 1, y0 - 1, 0], [bw + 2, bh + 2, 0], '0 0 0', 0.72, 0);
 		col = (prog >= 95) ? '1 0.35 0.15' : ((prog >= 50) ? '1 0.78 0.15' : '0.35 0.85 1');
 		drawfill ([x0, y0, 0], [bw * (prog / 100), bh, 0], col, 0.92, 0);
 		if (prog >= 95)
-			lbl = "^1MAX THROW WIND-UP!";
-		else if (prog >= 45)
-			lbl = strcat ("^3THROW POWER ", ftos (prog), "%");
+			lbl = "^1MAX WIND-UP";
 		else
-			lbl = strcat ("^7WINDING UP ", ftos (prog), "%");
-		BM_Centered (cx, y0 + 9, lbl, 5.5, '1 1 1', 0.92);
+			lbl = strcat ("^3THROW ", ftos (prog), "%");
+		BM_Centered (cx, y0 + 6, lbl, 4.6, '1 1 1', 0.90);
 		return;
 	}
 
-	// Modes 2, 3, 4: Bird / Sky-Vehicle Lock-On Targeting Reticle projected onto target's live 3D screen position!
+	// Modes 2, 3, 4: Compact smooth-tracking reticle projected onto target's live 3D screen position
 	wp_x = getstati (106);
 	wp_y = getstati (107);
 	wp_z = getstati (108);
@@ -755,60 +767,70 @@ void(float raw_w, float raw_h) KY_DrawHUD =
 	}
 	else
 	{
-		sx = bound (24, sp_x, w - 24);
-		sy = bound (24, sp_y, h - 24);
+		sx = bound (20, sp_x, w - 20);
+		sy = bound (20, sp_y, h - 20);
 	}
+	if (!ky_hud_has_pos)
+	{
+		ky_hud_sx = sx;
+		ky_hud_sy = sy;
+		ky_hud_has_pos = TRUE;
+	}
+	else
+	{
+		lerp = bound (0.18, frametime * 20, 1.0);
+		ky_hud_sx = ky_hud_sx + (sx - ky_hud_sx) * lerp;
+		ky_hud_sy = ky_hud_sy + (sy - ky_hud_sy) * lerp;
+	}
+	sx = ky_hud_sx;
+	sy = ky_hud_sy;
 
 	if (mode == 4)
 	{
-		// Bird spotted in aim, but outside hairspray-counter range (>780u)!
-		r = 26;
-		arm = 7;
+		r = 13;
+		arm = 4;
 		col = '0.75 0.65 0.45';
-		drawfill ([sx - r, sy - r, 0], [arm, 1.5, 0], col, 0.75, 0);
-		drawfill ([sx - r, sy - r, 0], [1.5, arm, 0], col, 0.75, 0);
-		drawfill ([sx + r - arm, sy - r, 0], [arm, 1.5, 0], col, 0.75, 0);
-		drawfill ([sx + r - 1.5, sy - r, 0], [1.5, arm, 0], col, 0.75, 0);
-		drawfill ([sx - r, sy + r - 1.5, 0], [arm, 1.5, 0], col, 0.75, 0);
-		drawfill ([sx - r, sy + r - arm, 0], [1.5, arm, 0], col, 0.75, 0);
-		drawfill ([sx + r - arm, sy + r - 1.5, 0], [arm, 1.5, 0], col, 0.75, 0);
-		drawfill ([sx + r - 1.5, sy + r - arm, 0], [1.5, arm, 0], col, 0.75, 0);
-		lbl = strcat ("^8BIRD TOO FAR (", ftos (dist), "u > 780u)");
-		BM_Centered (sx, sy + r + 5, lbl, 5.2, '1 1 1', 0.85);
+		drawfill ([sx - r, sy - r, 0], [arm, 1.2, 0], col, 0.75, 0);
+		drawfill ([sx - r, sy - r, 0], [1.2, arm, 0], col, 0.75, 0);
+		drawfill ([sx + r - arm, sy - r, 0], [arm, 1.2, 0], col, 0.75, 0);
+		drawfill ([sx + r - 1.2, sy - r, 0], [1.2, arm, 0], col, 0.75, 0);
+		drawfill ([sx - r, sy + r - 1.2, 0], [arm, 1.2, 0], col, 0.75, 0);
+		drawfill ([sx - r, sy + r - arm, 0], [1.2, arm, 0], col, 0.75, 0);
+		drawfill ([sx + r - arm, sy + r - 1.2, 0], [arm, 1.2, 0], col, 0.75, 0);
+		drawfill ([sx + r - 1.2, sy + r - arm, 0], [1.2, arm, 0], col, 0.75, 0);
+		lbl = strcat ("^8TOO FAR (", ftos (dist), "u)");
+		BM_Centered (sx, sy + r + 4, lbl, 4.4, '1 1 1', 0.85);
 		return;
 	}
 
 	if (mode == 3)
 	{
-		// LOCKED ON! Pulsing neon-green/red targeting brackets + torpedo prompt!
-		pulse = sin (time * 18);
-		pulse = 0.5 + 0.5 * pulse;
-		r = 20 + 3 * pulse;
-		arm = 10;
-		th = 2.4;
+		// Compact LOCKED ON brackets
+		pulse = 0.5 + 0.5 * sin (time * 16);
+		r = 10 + 1.5 * pulse;
+		arm = 5;
+		th = 1.6;
 		col = (pulse > 0.5) ? '0.2 1 0.45' : '1 0.25 0.2';
-		// 4 crisp bold corner brackets
-		drawfill ([sx - r, sy - r, 0], [arm, th, 0], col, 0.96, 0);
-		drawfill ([sx - r, sy - r, 0], [th, arm, 0], col, 0.96, 0);
-		drawfill ([sx + r - arm, sy - r, 0], [arm, th, 0], col, 0.96, 0);
-		drawfill ([sx + r - th, sy - r, 0], [th, arm, 0], col, 0.96, 0);
-		drawfill ([sx - r, sy + r - th, 0], [arm, th, 0], col, 0.96, 0);
-		drawfill ([sx - r, sy + r - arm, 0], [th, arm, 0], col, 0.96, 0);
-		drawfill ([sx + r - arm, sy + r - th, 0], [arm, th, 0], col, 0.96, 0);
-		drawfill ([sx + r - th, sy + r - arm, 0], [th, arm, 0], col, 0.96, 0);
-		// Inner lock ticks
-		drawfill ([sx - 6, sy - 0.8, 0], [12, 1.6, 0], col, 0.95, 0);
-		drawfill ([sx - 0.8, sy - 6, 0], [1.6, 12, 0], col, 0.95, 0);
-		lbl = strcat ("^2TORPEDO LOCKED! ^7[", ftos (dist), "u]");
-		BM_Centered (sx, sy - r - 11, lbl, 5.8, '1 1 1', 0.96);
-		BM_Centered (sx, sy + r + 5, "^3RELEASE TO LAUNCH KYLE!", 5.5, '1 1 1', 0.96);
+		drawfill ([sx - r, sy - r, 0], [arm, th, 0], col, 0.95, 0);
+		drawfill ([sx - r, sy - r, 0], [th, arm, 0], col, 0.95, 0);
+		drawfill ([sx + r - arm, sy - r, 0], [arm, th, 0], col, 0.95, 0);
+		drawfill ([sx + r - th, sy - r, 0], [th, arm, 0], col, 0.95, 0);
+		drawfill ([sx - r, sy + r - th, 0], [arm, th, 0], col, 0.95, 0);
+		drawfill ([sx - r, sy + r - arm, 0], [th, arm, 0], col, 0.95, 0);
+		drawfill ([sx + r - arm, sy + r - th, 0], [arm, th, 0], col, 0.95, 0);
+		drawfill ([sx + r - th, sy + r - arm, 0], [th, arm, 0], col, 0.95, 0);
+		drawfill ([sx - 3.5, sy - 0.6, 0], [7, 1.2, 0], col, 0.92, 0);
+		drawfill ([sx - 0.6, sy - 3.5, 0], [1.2, 7, 0], col, 0.92, 0);
+		lbl = strcat ("^2LOCKED ^7", ftos (dist), "u");
+		BM_Centered (sx, sy - r - 8, lbl, 4.5, '1 1 1', 0.95);
+		BM_Centered (sx, sy + r + 3, "^3RELEASE", 4.3, '1 1 1', 0.92);
 	}
 	else if (mode == 2)
 	{
-		// Mode 2: Actively Locking On (brackets smoothly close in as prog goes 0..100!)
-		r = 46 - 24 * (prog / 100);
-		arm = 9;
-		th = 2.0;
+		// Compact Locking brackets closing from 18px to 10px
+		r = 18 - 8 * (prog / 100);
+		arm = 4.5;
+		th = 1.4;
 		col = '1 0.82 0.18';
 		drawfill ([sx - r, sy - r, 0], [arm, th, 0], col, 0.92, 0);
 		drawfill ([sx - r, sy - r, 0], [th, arm, 0], col, 0.92, 0);
@@ -818,13 +840,12 @@ void(float raw_w, float raw_h) KY_DrawHUD =
 		drawfill ([sx - r, sy + r - arm, 0], [th, arm, 0], col, 0.92, 0);
 		drawfill ([sx + r - arm, sy + r - th, 0], [arm, th, 0], col, 0.92, 0);
 		drawfill ([sx + r - th, sy + r - arm, 0], [th, arm, 0], col, 0.92, 0);
-		// Lock progress bar right beneath the brackets
-		bw = 56;
-		bh = 4;
-		drawfill ([sx - bw * 0.5 - 1, sy + r + 4, 0], [bw + 2, bh + 2, 0], '0 0 0', 0.72, 0);
-		drawfill ([sx - bw * 0.5, sy + r + 5, 0], [bw * (prog / 100), bh, 0], col, 0.94, 0);
-		lbl = strcat ("^3LOCKING TARGET ", ftos (prog), "% ^7[", ftos (dist), "u]");
-		BM_Centered (sx, sy - r - 10, lbl, 5.4, '1 1 1', 0.94);
+		bw = 28;
+		bh = 2.5;
+		drawfill ([sx - bw * 0.5 - 1, sy + r + 3, 0], [bw + 2, bh + 2, 0], '0 0 0', 0.72, 0);
+		drawfill ([sx - bw * 0.5, sy + r + 4, 0], [bw * (prog / 100), bh, 0], col, 0.94, 0);
+		lbl = strcat ("^3LOCK ", ftos (prog), "%");
+		BM_Centered (sx, sy - r - 8, lbl, 4.4, '1 1 1', 0.92);
 	}
 };
 

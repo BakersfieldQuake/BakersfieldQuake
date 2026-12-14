@@ -522,7 +522,7 @@ void() spawn_teleporter_particles =
 	{
 		pointparticles(particleeffectnum(/*19532i*/"teleporter_particles"), self.origin, VEC_ORIGIN, 1);
 	}
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 	self.think = spawn_teleporter_particles;
 };
 
@@ -886,6 +886,17 @@ void() trigger_push_touch =
 	{
 		if (((other.health > 0) && (other.classname != "robdob")))	// the drone was thrown at ~10,000 u/s (audit 2026-11-26)
 		{
+			other.flags = (other.flags - (other.flags & FL_ONGROUND));
+			if ((other.classname == "monster_wheelman" || other.classname == "npc_greensuit_wheelman"))
+			{
+				if (time >= other.skypad_cool_t)
+				{
+					setorigin(other, other.origin + '0 0 2');
+					other.movetype = MOVETYPE_TOSS;
+					other.skypad_steer_t = (time + 0.55);
+					other.skypad_cool_t = (time + 0.35);
+				}
+			}
 			other.velocity = ((self.speed * self.movedir) * 10);
 			if ((other.classname == "player"))
 			{

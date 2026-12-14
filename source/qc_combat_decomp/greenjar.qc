@@ -316,33 +316,57 @@ float() GJ_MiniCustomize =
 	return TRUE;
 };
 
-// Swarm Attack Hit: light 2-dmg comedy pokes + boingy knockback ("was swarmed silly by"!)
+// Repeated upward swarm lift so surrounded targets float skyward with the little green guys
+void(entity victim, float lift_z, vector pull_org) GJ_ApplySkyLift =
+{
+	local vector pull;
+
+	if (victim == world || victim.health <= 0)
+		return;
+	if (victim.movetype != MOVETYPE_WALK && victim.movetype != MOVETYPE_STEP)
+		return;
+	if (pointcontents (victim.origin + '0 0 84') == CONTENT_SKY)
+		return;
+	// Do not pin victims into low indoor ceilings or overhangs
+	traceline (victim.origin + '0 0 28', victim.origin + '0 0 76', TRUE, victim);
+	if (trace_fraction < 1.0)
+		return;
+	victim.flags = victim.flags - (victim.flags & FL_ONGROUND);
+	if (victim.velocity_z < 245)
+		victim.velocity_z = bound (75, max (0, victim.velocity_z) + lift_z, 245);
+	// Fall-damage safety when bm_falldamage 1 is enabled
+	if (victim.classname == "player")
+	{
+		victim.skypad_safe_t = max (victim.skypad_safe_t, time + 5.0);
+		victim.para_safe_t = max (victim.para_safe_t, time + 5.0);
+	}
+	// Slight centering nudge toward swarm without freezing victim horizontal control
+	pull = pull_org - victim.origin;
+	pull_z = 0;
+	if (vlen (pull) > 12)
+	{
+		pull = normalize (pull);
+		victim.velocity_x = victim.velocity_x * 0.96 + pull_x * 12;
+		victim.velocity_y = victim.velocity_y * 0.96 + pull_y * 12;
+	}
+};
+
+// Swarm Attack Hit: light 2-dmg comedy pokes + repeated upward float lift ("was swarmed silly by"!)
 void(entity m, entity victim) GJ_AttackHit =
 {
-	local vector boing;
-
 	if (time < m.gj_next_poke || victim.health <= 0)
 		return;
 	if (m.owner.classname != "player")		// owner left: GJ_MiniThink pops it on its next tick
 		return;
-	m.gj_next_poke = time + 0.42 + random () * 0.25;
+	m.gj_next_poke = time + 0.16 + random () * 0.12;
 
-	// Light view-jiggle + boingy slapstick knockback + high-pitched shriek/giggle!
+	// Light view-jiggle + gentle upward swarm lift (stay surrounded while rising into sky!)
 	if (victim.classname == "player")
 	{
 		victim.punchangle_x = crandom () * 1.0;
 		victim.punchangle_z = crandom () * 1.2;
 	}
-	if (victim.movetype == MOVETYPE_WALK || victim.movetype == MOVETYPE_STEP)
-	{
-		boing = victim.origin - m.origin;
-		boing_z = 0;
-		if (vlen (boing) < 1)
-			boing = '1 0 0';
-		boing = normalize (boing);
-		victim.flags = victim.flags - (victim.flags & FL_ONGROUND);
-		victim.velocity = victim.velocity + boing * 180 + '0 0 185';
-	}
+	GJ_ApplySkyLift (victim, 72 + random () * 28, m.origin);
 	if (time >= m.gj_next_voice)
 	{
 		GJ_PlayRandomLaugh (m);
@@ -350,7 +374,7 @@ void(entity m, entity victim) GJ_AttackHit =
 	}
 
 	fg_inflicting = FG_PONG;
-	T_Damage (victim, m, m.owner, 5);
+	T_Damage (victim, m, m.owner, 2);
 	fg_inflicting = 0;
 };
 
@@ -450,7 +474,7 @@ float() GJ_MiniMove =
 	self.gj_move_t = time;
 	if (dt <= 0)
 		return TRUE;
-	climbing = (self.gj_state == 2);
+	climbing = (self.gj_state == 2 || ((self.gj_state == 3 || self.gj_state == 6) && self.enemy != world && self.enemy.health > 0 && self.gj_orbit_deg >= 120));
 	if (!climbing)
 	{
 		if (self.flags & FL_ONGROUND)
@@ -660,17 +684,23 @@ void() GJ_MiniAI =
 		self.velocity_x = v_forward_x * spd;
 		self.velocity_y = v_forward_y * spd;
 
-		// Aggressive torpedo / pipe-vault ramming leaps straight at the enemy!
-		if ((self.flags & FL_ONGROUND) && time >= self.gj_next_boing)
+		// Float up alongside the rising player & repeatedly lift them skyward!
+		if (self.enemy.origin_z > self.origin_z - 12 || (self.flags & FL_ONGROUND))
 		{
-			self.flags = self.flags - FL_ONGROUND;
-			self.velocity_z = 215 + random () * 95;
-			FG_Snd (self, CHAN_BODY, "greenjar/mini_boing.wav", 0.72, 0.96 + random () * 0.18);
-			self.gj_next_boing = time + 0.38 + random () * 0.24;
+			self.flags = self.flags - (self.flags & FL_ONGROUND);
+			self.velocity_z = bound (-220, (self.enemy.origin_z + 16 + (self.gj_role - 1.5) * 12 - self.origin_z) * 5.0 + 95, 320);
 		}
+		else
+		{
+			self.velocity_z = bound (-220, (self.enemy.origin_z + 12 - self.origin_z) * 4.0, 280);
+		}
+		if (pointcontents (self.origin + '0 0 56') == CONTENT_SKY && self.velocity_z > 0)
+			self.velocity_z = 0;
 
-		if (dist < 78)
+		if (dist < 115)
+		{
 			GJ_AttackHit (self, self.enemy);
+		}
 
 		return;
 	}
@@ -719,7 +749,7 @@ void() GJ_MiniAI =
 				return;
 			}
 
-			// Advance target angle ahead along the multi-lane go-kart circle (`R = 72..108u`)
+			// Advance target angle ahead along the multi-lane circle (`R = 72..108u`)
 			self.gj_orbit_ang = cur_yaw + (24 + self.gj_role * 3) * self.gj_orbit_dir;
 			fwd_ang = '0 0 0';
 			fwd_ang_y = self.gj_orbit_ang;
@@ -729,11 +759,25 @@ void() GJ_MiniAI =
 			to_goal = goal - self.origin;
 			to_goal_z = 0;
 
-			// Tangential + radial wheel-driving velocity along the floor (tires stay grounded!)
+			// Tangential + radial wheel-driving velocity along orbit circle
 			tang = normalize (to_goal);
 			spd = 465 + self.gj_role * 25;
 			self.velocity_x = tang_x * spd;
 			self.velocity_y = tang_y * spd;
+
+			// Once swarming, hover and carry the surrounded player upward into the sky!
+			if (self.gj_orbit_deg >= 120)
+			{
+				self.flags = self.flags - (self.flags & FL_ONGROUND);
+				self.velocity_z = bound (-220, ((self.enemy.origin_z + 10 + (self.gj_role - 1.5) * 14) - self.origin_z) * 4.5 + 85, 310);
+				if (pointcontents (self.origin + '0 0 56') == CONTENT_SKY && self.velocity_z > 0)
+					self.velocity_z = 0;
+				if (dist < 145 && time >= self.gj_next_boing)
+				{
+					self.gj_next_boing = time + 0.16;
+					GJ_ApplySkyLift (self.enemy, 58, self.origin);
+				}
+			}
 
 			// Face the forward driving tangent so all 12 visibly MOTOR in a circle on spinning tires!
 			vel_xy = self.velocity;

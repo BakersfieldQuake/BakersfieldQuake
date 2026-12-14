@@ -44,10 +44,10 @@ float	KY_VM_FIRE_COUNT	= 42;
 float	KY_VM_DRAW_SKIN		= 138;		// pull-out draw pop-up (skins 138..149)
 float	KY_VM_DRAW_COUNT	= 12;
 
-float	KY_LOCK_TIME		= 0.16;		// snappy lock onto targets/projectiles at any range
-float	KY_LOCK_BIRD_TIME	= 0.15;		// fast anti-air lock-on onto Winged John Birds & aircraft
-float	KY_BIRD_LOCK_RANGE	= 8192;		// lock onto flying birds/aircraft at any distance across the map
-float	KY_LOCK_RANGE		= 8192;		// max lock-on range across any arena
+float	KY_LOCK_TIME		= 0.45;		// deliberate lock onto targets/projectiles (requires tracking aim)
+float	KY_LOCK_BIRD_TIME	= 0.40;		// anti-air lock-on onto Winged John Birds & aircraft
+float	KY_BIRD_LOCK_RANGE	= 3200;		// max anti-air lock-on range
+float	KY_LOCK_RANGE		= 2400;		// max ground lock-on range
 float	KY_WINDUP_MAX_T		= 0.55;		// seconds of holding Mouse1 to reach 100% long-distance throw power
 float	KY_THROW_DELAY		= 0.14;		// snappy overhand whip before release
 float	KY_FOLLOW_TIME		= 0.35;		// quick follow-through

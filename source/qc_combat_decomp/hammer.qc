@@ -212,12 +212,15 @@ void(entity hitent, vector org, vector dir, float tier, float hitfloor) Hammer_H
 	self.hm_result = Hammer_FrameHop (tier);
 	Hammer_Spark (2, tier);
 	self.effects = self.effects | EF_MUZZLEFLASH;
-	// how high off the floor are we? launch so the top of the hop is always the same height over it
-	traceline (self.origin - '0 0 24', self.origin - '0 0 88', TRUE, self);
-	self.velocity = self.velocity + v_forward * (multi * HM_HOP_BACKWARD);
-	if (trace_fraction < 1 && hitfloor)
-		self.velocity_z = sqrt (2 * ((height + 32) - (trace_fraction * 64)) * cvar ("sv_gravity"));
-	self.flags = self.flags - (self.flags & FL_ONGROUND);
+	// Keep Cyrax-netted players stationary when swinging/bonking (damage + knockback still apply!)
+	if (self.cy_trapped_by == world)
+	{
+		traceline (self.origin - '0 0 24', self.origin - '0 0 88', TRUE, self);
+		self.velocity = self.velocity + v_forward * (multi * HM_HOP_BACKWARD);
+		if (trace_fraction < 1 && hitfloor)
+			self.velocity_z = sqrt (2 * ((height + 32) - (trace_fraction * 64)) * cvar ("sv_gravity"));
+		self.flags = self.flags - (self.flags & FL_ONGROUND);
+	}
 	sendParticle ("TE_GUNSHOT", org, VEC_ORIGIN, 1, 0);
 };
 
@@ -269,9 +272,12 @@ void(float tier) Hammer_Swing =
 				Hammer_Snd ("hammer/slice2.wav", 0.5);
 			else
 				Hammer_Snd ("hammer/slice3.wav", 1);
-			self.velocity = self.velocity + v_forward * (multi * HM_DASH_FORWARD);
-			if (tier > 1 && self.velocity_z < HM_DASH_UPWARD)
-				self.velocity_z = HM_DASH_UPWARD;
+			if (self.cy_trapped_by == world)
+			{
+				self.velocity = self.velocity + v_forward * (multi * HM_DASH_FORWARD);
+				if (tier > 1 && self.velocity_z < HM_DASH_UPWARD)
+					self.velocity_z = HM_DASH_UPWARD;
+			}
 		}
 		else
 			self.hm_result = Hammer_FrameWhiff (tier);
@@ -332,8 +338,11 @@ void() Hammer_PlayerFrame =
 		return;
 	}
 	if (self.health <= 0 || self.deadflag || intermission_running
-		|| self.jb_vehicle != world || self.rr_vehicle != world || self.veh_van != world || self.mmt_tank != world || FD_Flying (self) || EricCannon_Active (self) || Binoc_On (self)
-		|| self.cy_bonk_phase > 0 || self.cy_hold_targ != world || self.cy_trapped_by != world)
+		|| self.jb_vehicle != world || self.rr_vehicle != world || self.veh_van != world || self.mmt_tank != world
+		|| self.fv_vehicle != world || self.wd_onfoot || self.wd_dozer != world
+		|| self.jj_onfoot || self.jj_jet != world || self.jj_trans_state > 0 || self.para_on
+		|| FD_Flying (self) || EricCannon_Active (self) || Binoc_On (self)
+		|| self.cy_bonk_phase > 0 || self.cy_hold_targ != world)
 	{
 		self.hm_state = 0;		// flying Winged John / Rob Dob, Eric Cannon, binoculars, Cyrax hold/bonk, or driving: no charge or swing
 		return;

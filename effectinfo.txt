@@ -3741,11 +3741,11 @@ velocityjitter 50 50 70
 effect grenade_explosion  
 notunderwater
 tex 43 45
-count 40
+count 16
 type alphastatic
-alpha 2048 2048 800
+alpha 180 230 700
 color 0x262626 0x1a1a1a
-size 4 5.5
+size 3.5 5.0
 gravity 0.9
 bounce 1
 originjitter 5 5 5
@@ -3755,9 +3755,9 @@ velocityjitter 170 170 570
 effect grenade_explosion  
 underwater
 tex 43 45
-count 30
+count 14
 type alphastatic
-alpha 2048 2048 512
+alpha 180 230 512
 color 0x404040 0x4A4A4A
 size 1 3
 gravity 0.05
@@ -4372,13 +4372,13 @@ velocityjitter 50 50 70
 
 //explosions - sparks 2
 effect rocket_explosion  
-count 59
+count 26
 tex 40 40
 type spark
 color 0xFFAB57 0xFF0A0A
 stretchfactor 0 
-size 4 4 
-alpha 0 256 100
+size 3.5 3.5 
+alpha 0 240 120
 gravity 0.3
 bounce 1
 airfriction 0.5
@@ -4405,7 +4405,7 @@ velocityjitter 128 128 128
 //explosion -  red smoke
 effect rocket_explosion          
 notunderwater
-count 99
+count 36
 type smoke
 color 0x901000 0xFF3010
 size 10 10
@@ -4451,10 +4451,10 @@ rotate 0 10 -20 20
 //explosion -  red center
 effect rocket_explosion          
 notunderwater
-count 60
+count 24
 type smoke
 color 0xffc34d 0x2d2d2d
-size 40 40
+size 30 34
 alpha 32 126 124
 tex 0 7
 airfriction 0.2               
@@ -4466,11 +4466,11 @@ velocityjitter 66 66 196
 //explosion -  dust cloud
 effect rocket_explosion          
 notunderwater
-count 36
+count 14
 type alphastatic
 color 0x333333 0x331100
-size 35 35
-alpha 32 126 44
+size 26 30
+alpha 32 110 44
 tex 2 7
 airfriction 1            
 liquidfriction 1
@@ -4483,11 +4483,11 @@ originoffset 0 0 30
 //explosion -  colored smoke
 effect rocket_explosion          
 notunderwater
-count 40
+count 16
 type smoke
 color 0x331a00 0x2d2d2d
-size 45 45
-alpha 32 66 44
+size 32 36
+alpha 28 58 44
 tex 2 7
 airfriction 1               
 liquidfriction 1
@@ -4551,11 +4551,11 @@ rotate 50 -50 -40 40
 effect rocket_explosion  
 notunderwater
 tex 43 45
-count 60
+count 18
 type alphastatic
-alpha 2048 2048 800
+alpha 180 230 700
 color 0x262626 0x1a1a1a
-size 5 5.9
+size 4 5.2
 gravity 0.9
 bounce 1
 originjitter 5 5 5
@@ -4566,11 +4566,11 @@ velocityjitter 170 170 870
 effect rocket_explosion  
 notunderwater
 tex 43 45
-count 53
+count 18
 type alphastatic
-alpha 2048 2048 800
+alpha 180 230 700
 color 0x262626 0x1a1a1a
-size 3 3.9
+size 2.5 3.6
 gravity 0.9
 bounce -1
 originjitter 5 5 5
@@ -4579,7 +4579,7 @@ velocityjitter 170 170 870
 
 effect rocket_explosion	// shockwave  
 notunderwater 
-count 6
+count 3
 type static  //smoke
 color 0x801010 0xFFA020
 size 23 25
@@ -4597,10 +4597,10 @@ rotate 0 10 -20 20
 effect rocket_explosion  
 notunderwater
 type alphastatic
-count 40
+count 16
 tex 0 7
-size 16 18
-alpha 100 150 45
+size 14 16
+alpha 80 130 45
 sizeincrease 10
 color 0x212121 0x0f0f0f
 airfriction 3
@@ -4615,12 +4615,11 @@ rotate 50 -50 -40 40
 effect rocket_explosion  
 notunderwater
 type alphastatic
-count 30
+count 12
 tex 0 7
 size 1 2
-alpha 100 50 -5
-alpha 100 150 35
-sizeincrease 35
+alpha 90 140 35
+sizeincrease 30
 color 0x212121 0x0f0f0f
 airfriction 2
 liquidfriction 1
@@ -4899,11 +4898,11 @@ rotate 50 -50 -40 40
 effect TE_EXPLOSION  
 notunderwater
 tex 43 45
-count 10
+count 5
 type alphastatic
-alpha 2048 2048 800
+alpha 180 230 700
 color 0x262626 0x1a1a1a
-size 5 5.9
+size 4 5.2
 gravity 0.9
 bounce 1
 originjitter 5 5 5
@@ -4914,11 +4913,11 @@ velocityjitter 370 370 870
 effect TE_EXPLOSION  
 notunderwater
 tex 43 45
-count 30
+count 12
 type alphastatic
-alpha 2048 2048 800
+alpha 180 230 700
 color 0x262626 0x1a1a1a
-size 3 3.9
+size 2.5 3.4
 gravity 0.9
 bounce -1
 originjitter 5 5 5
@@ -4927,7 +4926,7 @@ velocityjitter 370 370 870
 
 effect TE_EXPLOSION	// shockwave  
 notunderwater 
-count 6
+count 3
 type static  //smoke
 //color 0xe5a539 0xffce7a
 color 0xff7f60 0xffc091
@@ -5021,10 +5020,10 @@ rotate 0 10 -20 20
 effect TE_EXPLOSION  
 notunderwater
 type alphastatic
-count 50
+count 20
 tex 0 7
-size 16 18
-alpha 50 100 45
+size 14 16
+alpha 45 90 45
 sizeincrease 10
 color 0x494037 0x442a1c
 airfriction 3
@@ -5039,12 +5038,11 @@ rotate 50 -50 -40 40
 effect TE_EXPLOSION  
 notunderwater
 type alphastatic
-count 30
+count 14
 tex 0 7
 size 1 2
-alpha 100 50 -5
 alpha 50 100 35
-sizeincrease 35
+sizeincrease 30
 //color 0x212121 0x000000
 color 0x494037 0x442a1c
 airfriction 2
@@ -19101,56 +19099,56 @@ lightcolor 0.95 0.38 0.08
 lightshadow 0
 
 effect veh_explode
-count 16
+count 10
 type alphastatic
 tex 0 8
 color 0xff7014 0xffb838
-size 20 34
-sizeincrease 48
-alpha 190 230 560
-originjitter 16 16 12
+size 16 28
+sizeincrease 36
+alpha 185 225 580
+originjitter 14 14 10
 velocityoffset 0 0 110
-velocityjitter 230 230 190
+velocityjitter 210 210 170
 airfriction 2.0
 
 effect veh_explode
-count 26
+count 14
 type alphastatic
 tex 0 8
 color 0xc82400 0xff6410
-size 28 46
-sizeincrease 56
-alpha 210 250 420
-originjitter 26 26 16
-velocityoffset 0 0 155
-velocityjitter 310 310 240
+size 22 36
+sizeincrease 42
+alpha 195 235 450
+originjitter 22 22 14
+velocityoffset 0 0 145
+velocityjitter 270 270 210
 airfriction 1.7
 
 effect veh_explode
-count 52
+count 28
 type spark
 tex 0 8
 color 0xff6810 0xffc848
-size 1.8 3.6
-alpha 256 256 290
-originjitter 18 18 12
-velocityoffset 0 0 245
-velocityjitter 480 480 340
+size 1.6 3.0
+alpha 256 256 320
+originjitter 16 16 10
+velocityoffset 0 0 230
+velocityjitter 420 420 300
 gravity 0.85
 bounce 1.2
 airfriction 0.3
 
 effect veh_explode
-count 18
+count 9
 type smoke
 tex 0 7
 color 0x161616 0x343434
-size 24 42
-sizeincrease 26
-alpha 75 115 115
-originjitter 32 32 18
-velocityoffset 0 0 185
-velocityjitter 190 190 130
+size 20 34
+sizeincrease 20
+alpha 55 88 125
+originjitter 28 28 16
+velocityoffset 0 0 165
+velocityjitter 170 170 120
 gravity 0
 airfriction 1.3
 
@@ -19162,37 +19160,37 @@ lightcolor 0.88 0.34 0.06
 lightshadow 0
 
 effect veh_explode_sec
-count 18
+count 10
 type alphastatic
 tex 0 8
 color 0xd02800 0xff7818
-size 22 38
-sizeincrease 46
-alpha 195 240 450
-originjitter 20 20 14
-velocityoffset 0 0 175
-velocityjitter 240 240 210
+size 18 30
+sizeincrease 34
+alpha 180 220 480
+originjitter 18 18 12
+velocityoffset 0 0 165
+velocityjitter 220 220 190
 airfriction 1.8
 
 effect veh_explode_sec
-count 24
+count 14
 type spark
 tex 0 8
 color 0xff7014 0xffc040
-size 1.5 3.0
+size 1.4 2.6
 alpha 256 256 320
 originjitter 14 14 10
-velocityoffset 0 0 220
-velocityjitter 380 380 280
+velocityoffset 0 0 200
+velocityjitter 340 340 250
 gravity 0.9
 airfriction 0.35
 
 effect veh_explode_sec
-count 12
+count 7
 type smoke
 tex 0 7
 color 0x181818 0x363636
-size 22 36
+size 18 30
 sizeincrease 24
 alpha 65 100 120
 originjitter 24 24 14
@@ -20341,74 +20339,74 @@ airfriction 2.5
 // ---- Pickle Surprise end
 // ---- Milky Gun begin (milky.qc; patch_milky_combat.py swaps this whole block in effectinfo.txt)
 // Full-sRGB bright creamy-white milk colours (0xecf0ea..0xffffff) so every splash, glob, and drip pops cleanly.
-// The burst: streaks of milk flying out, droplets raining down, a white mist (no flash)
+// The burst: toned-down streaks of milk, droplets, and lighter mist
 effect milky_boom
-count 80
+count 36
 type spark
 blend alpha
 tex 0 8
 color 0xf0f2ec 0xffffff
-size 4.2 7.5
-alpha 256 256 230
-originjitter 22 22 22
-velocityjitter 1350 1350 1026
-velocityoffset 0 0 364
+size 3.0 5.4
+alpha 220 250 260
+originjitter 18 18 18
+velocityjitter 1100 1100 840
+velocityoffset 0 0 320
 gravity 1
 airfriction 0.45
 bounce -1
 
-// the drops: fat milk that rains down and lies about
+// the drops: lighter milk rain
 effect milky_boom
-count 65
+count 28
 type alphastatic
 tex 0 8
 color 0xecf0ea 0xffffff
-size 4.2 8.5
-alpha 256 256 105
-originjitter 30 30 30
-velocityjitter 1026 1026 756
-velocityoffset 0 0 390
+size 3.0 6.0
+alpha 210 245 140
+originjitter 24 24 24
+velocityjitter 840 840 620
+velocityoffset 0 0 330
 gravity 1
 airfriction 0.3
 bounce 0.16
 
 // a fountain straight up out of the middle
 effect milky_boom
-count 30
+count 12
 type alphastatic
 tex 0 8
 color 0xf0f3ee 0xffffff
-size 4.0 7.6
-alpha 256 256 145
-originjitter 12 12 40
-velocityjitter 202.5 202.5 351
-velocityoffset 0 0 832
+size 3.0 5.4
+alpha 210 245 170
+originjitter 10 10 30
+velocityjitter 165 165 290
+velocityoffset 0 0 720
 gravity 1
 airfriction 0.2
 
-// the white mist
+// the white mist (toned down so screen doesn't white-out)
 effect milky_boom
-count 6
+count 3
 type alphastatic
 tex 0 8
 color 0xe0e4de 0xf8faf6
-size 55 90
-sizeincrease 65
-alpha 70 110 115
-originjitter 60 60 50
-velocityjitter 297 297 202.5
+size 28 48
+sizeincrease 34
+alpha 45 75 135
+originjitter 44 44 36
+velocityjitter 240 240 165
 airfriction 2
 
 // fine spray, flung far
 effect milky_boom
-count 35
+count 15
 type alphastatic
 tex 0 8
 color 0xf0f2ee 0xffffff
-size 1.8 3.6
-alpha 256 256 250
-originjitter 10 10 10
-velocityjitter 1890 1890 1080
+size 1.5 2.8
+alpha 220 250 280
+originjitter 8 8 8
+velocityjitter 1480 1480 860
 gravity 0.7
 airfriction 1
 
@@ -20511,14 +20509,14 @@ velocityjitter 18 18 18
 gravity 0.9
 bounce -1
 
-// milk running off her as she floats: fat creamy drops & glossy falling milk threads
+// milk running off her as she floats (toned down)
 effect milk_ooze
-count 11
+count 5
 type alphastatic
 tex 0 8
 color 0xf0f2ec 0xffffff
-size 5.0 10.5
-alpha 256 256 85
+size 3.6 7.2
+alpha 210 245 105
 originjitter 12 12 8
 velocityjitter 38 38 18
 velocityoffset 0 0 -45
@@ -20526,39 +20524,39 @@ gravity 0.9
 bounce 0.14
 
 effect milk_ooze
-count 7
+count 3
 type spark
 blend alpha
 tex 0 8
 color 0xf4f6f2 0xffffff
-size 2.0 3.8
-alpha 256 256 125
+size 1.6 3.0
+alpha 210 245 140
 originjitter 14 14 8
 velocityjitter 24 24 14
 velocityoffset 0 0 -85
 gravity 1.0
 bounce -1
 
-// her trail through the air: bright creamy dribbles & dewy milk drops raining down behind her
+// her trail through the air (toned down)
 effect milky_trail
-trailspacing 16
+trailspacing 26
 type alphastatic
 tex 0 8
 color 0xeef2ec 0xffffff
-size 5.0 9.8
-alpha 256 256 105
-originjitter 26 26 36
+size 3.5 6.8
+alpha 200 240 120
+originjitter 22 22 28
 velocityjitter 22 22 22
 gravity 0.8
 bounce 0.12
 
 effect milky_trail
-trailspacing 22
+trailspacing 34
 type alphastatic
 tex 0 8
 color 0xf4f6f2 0xffffff
-size 2.2 4.5
-alpha 256 256 90
+size 1.8 3.6
+alpha 200 240 110
 originjitter 22 22 30
 velocityoffset 0 0 -35
 velocityjitter 18 18 16
@@ -20641,7 +20639,7 @@ type alphastatic
 tex 43 45
 color 0x555555 0xb0b0b0
 size 1.0 2.0
-alpha 2048 2048 450
+alpha 180 220 450
 gravity 0.75
 bounce 1
 originjitter 0.6 0.6 0.6
@@ -23462,51 +23460,51 @@ alpha 120 200 85
 gravity -0.15
 bounce 1.1
 
-// ---- Celebratory creamy white + hot pink explosion burst (Milky rocket impact)
+// ---- Celebratory creamy white + hot pink explosion burst (Milky rocket impact - toned down)
 effect jj_fx_milk_boom
-lightradius 310
+lightradius 250
 lightradiusfade 900
-lightcolor 2.6 1.15 2.2
+lightcolor 2.2 1.0 1.9
 lightshadow 0
 
 effect jj_fx_milk_boom
 notunderwater
-count 16
+count 8
 type alphastatic
 tex 0 8
 color 0xfff6fc 0xffffff
-size 18 32
-sizeincrease 54
-alpha 200 250 380
-originjitter 14 14 14
-velocityjitter 220 220 200
+size 12 22
+sizeincrease 34
+alpha 175 225 420
+originjitter 12 12 12
+velocityjitter 190 190 170
 airfriction 2.2
 
 effect jj_fx_milk_boom
 notunderwater
-count 12
+count 6
 type alphastatic
 tex 0 8
 color 0xff5ec6 0xffb8e8
-size 15 28
-sizeincrease 46
-alpha 215 256 460
-originjitter 12 12 12
-velocityjitter 190 190 175
+size 10 18
+sizeincrease 28
+alpha 185 230 480
+originjitter 10 10 10
+velocityjitter 165 165 150
 airfriction 2.3
 
 effect jj_fx_milk_boom
 notunderwater
-count 44
+count 22
 type spark
 tex 40 40
 color 0xff4ec0 0xffffff
-size 1.6 3.4
-stretchfactor 1.4
-alpha 256 256 320
-originjitter 14 14 14
-velocityjitter 460 460 400
-velocityoffset 0 0 95
+size 1.4 2.8
+stretchfactor 1.2
+alpha 240 256 340
+originjitter 12 12 12
+velocityjitter 380 380 330
+velocityoffset 0 0 85
 gravity 0.65
 bounce 0.55
 airfriction 0.65
