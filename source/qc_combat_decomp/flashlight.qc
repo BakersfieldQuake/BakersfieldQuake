@@ -2,7 +2,6 @@
 
 void() flash_update =
 {
-	local entity y;
 	local vector middle;
 
 	// The light goes away by itself when its owner dies, leaves, or the flashlight type changes. The owner's
@@ -36,32 +35,6 @@ void() flash_update =
 	if ((self.classname == "flash"))
 	{
 		setorigin(self, ((trace_endpos + '0 0 22') + (v_forward * -5)));
-		y = find(world, flashtarg, "yes");
-		while (y)
-		{
-			if (((y.flags & FL_ITEM) && (y.model != string_null)))
-			{
-				if ((y.solid != SOLID_BBOX))
-				{
-					y.solid = SOLID_BBOX;
-					setmodel(y, y.model);
-				}
-			}
-			y = find(y, flashtarg, "yes");
-		}
-		y = find(world, flashtarg, "yes");
-		while (y)
-		{
-			if (((y.flags & FL_ITEM) && (y.model != string_null)))
-			{
-				if ((y.solid != SOLID_TRIGGER))
-				{
-					y.solid = SOLID_TRIGGER;
-					setmodel(y, y.model);
-				}
-			}
-			y = find(y, flashtarg, "yes");
-		}
 	}
 	else
 	{
@@ -70,7 +43,7 @@ void() flash_update =
 			setorigin(self, middle);
 		}
 	}
-	self.nextthink = (time + 0.01);
+	self.nextthink = (time + 0.05);
 };
 
 void() flash_on =

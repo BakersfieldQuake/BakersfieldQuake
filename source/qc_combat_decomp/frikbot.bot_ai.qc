@@ -968,10 +968,10 @@ void(float scope) bot_look_for_crap =
 
 	if ((time < self.crap_time))
 		return;
-	self.crap_time = (time + 0.1);
+	self.crap_time = (time + (scope ? (0.45 + (random() * 0.25)) : (0.20 + (random() * 0.12))));
 	if ((scope == 1))
 	{
-		foe = findradius(self.origin, 28000);
+		foe = findradius(self.origin, 6000);
 	}
 	else
 	{

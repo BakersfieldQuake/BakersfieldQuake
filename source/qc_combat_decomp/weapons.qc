@@ -3158,22 +3158,25 @@ void() GLhitboxes =
 {
 	local entity glhb;
 
-	glhb = findradius(self.origin, 12);
-	while (glhb)
+	if (!deathmatch)
 	{
-		if (((glhb.flags & FL_MONSTER) && (glhb.health > 0)))
+		glhb = findradius(self.origin, 12);
+		while (glhb)
 		{
-			glhb.health = (glhb.health - 30);
-			self.nextthink = (time + 0.000010);
-			self.think = GrenadeExplode;
-			return;
+			if (((glhb.flags & FL_MONSTER) && (glhb.health > 0)))
+			{
+				glhb.health = (glhb.health - 30);
+				self.nextthink = (time + 0.000010);
+				self.think = GrenadeExplode;
+				return;
+			}
+			glhb = glhb.chain;
 		}
-		glhb = glhb.chain;
 	}
 	self.attack_timer = (self.attack_timer + 1);
-	self.nextthink = (time + 0.025);
+	self.nextthink = (time + 0.05);
 	self.think = GLhitboxes;
-	if ((self.attack_timer >= 100))
+	if ((self.attack_timer >= 50))
 	{
 		self.nextthink = (time + 0.000010);
 		self.think = GrenadeExplode;

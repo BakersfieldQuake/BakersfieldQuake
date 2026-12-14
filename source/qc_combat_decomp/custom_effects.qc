@@ -3264,104 +3264,104 @@ void() player_teleport =
 
 void() seven_think_old =
 {
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
 };
 
 void() seven_think1 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think2 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think3 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think4 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think5 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think6 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think7 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think8 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think9 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think10 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think11 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think12 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think13 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think14 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think15 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think16 =
 {
 	pointparticles(particleeffectnum(self.model), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 };
 
 void() seven_think_new =

@@ -171,43 +171,28 @@ void() fire_burn_out =
 	local float pc;
 
 	pc = pointcontents(self.origin);
-	if ((cvar("gl_flashblend") == 1))
-	{
-		self.pflags = 3;
-	}
-	else
-	{
-		self.pflags = (((self.pflags | PFLAGS_FULLDYNAMIC) | PFLAGS_CORONA) | PFLAGS_NOSHADOW);
-	}
+	self.pflags = 0;
 	self.spintimer = (self.spintimer + 1);
 	self.think = fire_burn_out;
-	self.nextthink = (time + 0.1);
-	if ((self.spintimer < 240) && (time >= self.dn3fx_fire_t) && (pc != CONTENT_WATER) && (pc != CONTENT_SLIME))
+	self.nextthink = (time + 0.15);
+	if ((self.spintimer < 60) && (time >= self.dn3fx_fire_t) && (pc != CONTENT_WATER) && (pc != CONTENT_SLIME))
 	{
-		self.dn3fx_fire_t = time + 0.95;
-		DN3FX_OnFire(self.origin, '0 0 18', 0.85, FALSE);
+		self.dn3fx_fire_t = time + 1.05;
+		DN3FX_OnFire(self.origin, '0 0 18', 0.80, FALSE);
 	}
-	if (((pc == CONTENT_WATER) || (pc == CONTENT_SLIME) || (pc == CONTENT_LAVA)))
-	{
-		self.pflags = 3;
-	}
-	if ((self.light_lev > 20))
-	{
-		self.light_lev = (self.light_lev - 0.3);
-	}
-	if ((self.spintimer > 100))
+	if ((self.spintimer > 30))
 	{
 		self.traileffectnum = particleeffectnum(/*14995i*/"rocket_burn_die");
 	}
-	if ((self.spintimer > 145))
+	if ((self.spintimer > 50))
 	{
 		self.traileffectnum = particleeffectnum(/*15011i*/"rocket_burn_faint");
 	}
-	if ((self.spintimer > 255))
+	if ((self.spintimer > 70))
 	{
 		self.traileffectnum = particleeffectnum(/*15029i*/"burning_gib_fade");
 	}
-	if ((self.spintimer > 380))
+	if ((self.spintimer > 90))
 	{
 		sound(self, CHAN_WEAPON, "misc/null.wav", 1, ATTN_NORM);
 		remove(self);
@@ -230,7 +215,7 @@ void() spawn_fire =
 	{
 		return;
 	}
-	if (((!coop || !deathmatch) && ((random() * 100) > 25)))
+	if (((!coop && !deathmatch) && ((random() * 100) > 25)))
 	{
 		return;
 	}
@@ -245,10 +230,8 @@ void() spawn_fire =
 	fire.movetype = MOVETYPE_TOSS;
 	fire.solid = SOLID_TRIGGER;
 	fire.effects = EF_LOWPRECISION;
-	fire.light_lev = 140;
-	fire.color = '11 3 0.2';
-	fire.style = 6;
-	fire.pflags = (((fire.pflags | PFLAGS_FULLDYNAMIC) | PFLAGS_CORONA) | PFLAGS_NOSHADOW);
+	fire.light_lev = 0;
+	fire.pflags = 0;
 	setsize(fire, '0 0 -2', VEC_ORIGIN);
 	sound7(fire, CHAN_WEAPON, "zombie/corpse_fire.wav", 1, ATTN_NORM);
 	fire.velocity = VEC_ORIGIN;

@@ -165,7 +165,7 @@ void() bot_dodge_stuff =
 	{
 		if (!self.enemy)
 		{
-			foe = findradius(self.origin, 9999);
+			foe = findradius(self.origin, 3600);
 			while (foe)
 			{
 				if ((foe.flags & FL_MONSTER))
