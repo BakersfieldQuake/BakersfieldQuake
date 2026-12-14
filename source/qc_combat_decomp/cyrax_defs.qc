@@ -94,9 +94,9 @@ float	cy_fx_bonk_launch;
 .float	cy_vm_was_on;		// viewmodel tracking flag
 
 // Capture / hold state on shooter
-.entity	cy_hold_targ;		// currently netted target (player, bird, or milky)
+.entity	cy_hold_targ;		// currently netted target (player, monster, vehicle, or projectile)
 .entity	cy_hold_wrap;		// progs/cyrax_wrap.md3 entity following target
-.float	cy_hold_kind;		// 0=player/bot, 1=Winged John Bird, 2=Milky Grenade
+.float	cy_hold_kind;		// 0=player/bot/monster, 1=vehicle, 2=Milky Grenade, 3=other projectile
 .float	cy_hold_end;		// hold timeout timestamp (cyrax_hold_time)
 .float	cy_hold_phase;		// 0=none, 1=pulling, 2=holding ready to bonk
 .float	cy_pull_snd_t;		// next periodic pull.wav timestamp
@@ -124,10 +124,13 @@ float	cy_fx_bonk_launch;
 .float	cy_bonk_end;		// timestamp when swing follow-through ends
 .float	cy_bonk_snd;		// TRUE once charge_full.wav played in windup
 
-// Trapped state on target (player, Winged John Bird, or Milky Grenade)
+// Trapped state on target
 .entity	cy_trapped_by;		// shooter holding this entity in a net
 .float	cy_trapped_end;		// expiry timestamp
 .float	cy_old_movetype;	// saved movetype before net capture
+.float	cy_old_solid;		// saved solid before net capture (projectiles)
+.void()	cy_old_touch;		// saved touch before net capture (projectiles)
+.void()	cy_old_think;		// saved think before net capture (projectiles)
 .float	cy_old_weapon;		// saved player weapon before visual IT_AXE lock
 .float	cy_launch_until;	// brief post-launch ballistic immunity from speed clamping / client prediction
 

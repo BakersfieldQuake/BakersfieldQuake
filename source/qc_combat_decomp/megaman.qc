@@ -820,11 +820,7 @@ void(float delta_frames) MegaMan_AdvanceWheels =
 {
 	local float step;
 
-	step = delta_frames;
-	if (step > 0.95)
-		step = 0.95;
-	if (step < 0)
-		step = 0;
+	step = max (1, rint (delta_frames));
 	self.mm_wheel_f = self.mm_wheel_f + step;
 	self.mm_wheel_f = self.mm_wheel_f - 16 * floor (self.mm_wheel_f / 16);
 	self.frame = floor (self.mm_wheel_f);
@@ -832,7 +828,7 @@ void(float delta_frames) MegaMan_AdvanceWheels =
 
 void() MegaMan_SpinWheels =
 {
-	MegaMan_AdvanceWheels (0.95);
+	MegaMan_AdvanceWheels (1);
 };
 
 // Launch a Mega Man projectile off any trigger_push jump pad or trigger_kart_boost pad

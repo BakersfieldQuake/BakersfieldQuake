@@ -419,10 +419,37 @@ float() WC_DancerCustomize =
 	return TRUE;
 };
 
+entity(entity dancer) WC_FindDancerTarget =
+{
+	local entity e, best;
+	local float bd, d;
+
+	best = world;
+	bd = 1800;
+	e = findradius (dancer.origin, bd);
+	while (e)
+	{
+		if (e != dancer && e != dancer.owner && e.health > 0 && e.takedamage
+			&& ((e.flags & FL_CLIENT) || (e.flags & FL_MONSTER))
+			&& !(teamplay && dancer.owner != world && e.team > 0 && e.team == dancer.owner.team))
+		{
+			d = vlen (e.origin - dancer.origin);
+			if (d < bd)
+			{
+				bd = d;
+				best = e;
+			}
+		}
+		e = e.chain;
+	}
+	return best;
+};
+
 void() WC_DancerThink =
 {
-	local float dt, g, i, rem, frac, grounded, na, yaw, turn;
-	local vector n, nh, f, v0;
+	local float dt, g, i, rem, frac, grounded, na, yaw, turn, wiggle, targ_yaw, dy;
+	local vector n, nh, f, v0, to_targ;
+	local entity targ;
 
 	dt = time - self.wc_t;
 	if (dt > 0.1)
@@ -454,25 +481,48 @@ void() WC_DancerThink =
 			grounded = TRUE;
 	}
 
-	// switch rapidly across all 8 crazy animations while juking and sprinting at hyper-speed
+	targ = WC_FindDancerTarget (self);
+	if (targ != world)
+	{
+		to_targ = targ.origin - self.origin;
+		to_targ_z = 0;
+		if (vlen (to_targ) > 8)
+		{
+			targ_yaw = vectoyaw (to_targ);
+			// Exaggerated goofy sinusoidal zigzag + frantic torso wobble while sprinting toward nearest player!
+			wiggle = sin (time * 9.5 + self.wc_t0) * 34;
+			yaw = vectoyaw (self.wc_dir);
+			dy = (targ_yaw + wiggle) - yaw;
+			while (dy > 180) dy = dy - 360;
+			while (dy < -180) dy = dy + 360;
+			yaw = yaw + bound (-18, dy, 18);
+			makevectors ('0 1 0' * yaw);
+			self.wc_dir = v_forward;
+		}
+	}
+
+	// Cycle wildly through his funniest dance poses & occasional bunny-hops while chasing
 	if (time >= self.wc_anim_t)
 	{
-		self.wc_anim_t = time + 0.55 + random () * 0.55;
+		self.wc_anim_t = time + 0.42 + random () * 0.38;
 		na = floor (random () * 7.99);
 		if (na == self.wc_anim)
 			na = na + 1 - 8 * floor ((na + 1) / 8);
 		self.wc_anim = na;
 		self.wc_t0 = time;
-		self.wc_speed = WC_DANCE_SPEED * (0.9 + random () * 0.35);
-		turn = 45 + random () * 95;
-		if (random () < 0.5)
-			turn = 0 - turn;
-		yaw = vectoyaw (self.wc_dir) + turn;
-		makevectors ('0 1 0' * yaw);
-		self.wc_dir = v_forward;
-		if (grounded && random () < 0.35)
+		self.wc_speed = WC_DANCE_SPEED * (0.88 + random () * 0.28);
+		if (targ == world)
 		{
-			self.velocity_z = 165 + random () * 95;
+			turn = 35 + random () * 75;
+			if (random () < 0.5)
+				turn = 0 - turn;
+			yaw = vectoyaw (self.wc_dir) + turn;
+			makevectors ('0 1 0' * yaw);
+			self.wc_dir = v_forward;
+		}
+		if (grounded && random () < 0.45)
+		{
+			self.velocity_z = 175 + random () * 85;
 			grounded = FALSE;
 		}
 	}

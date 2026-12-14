@@ -2642,7 +2642,7 @@ void() W_FireRocket =
 	missile.velocity = (missile.velocity * 1000);
 	missile.angles = vectoangles(missile.velocity);
 	missile.touch = T_MissileTouch;
-	missile.nextthink = (time + 5);
+	missile.nextthink = (time + 30);
 	missile.think = SUB_Remove;
 	SpawnSpark_Flash(1.3, '5 0 0', '1 0.5 0', 1);
 	SpawnRockFlash('5 -15 48', '1 1 0.7');

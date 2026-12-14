@@ -39,7 +39,7 @@ float(float s) BM_MagSize =
 		if (s == BM_SG)			n = 8;
 		else if (s == BM_SSG)	n = 8;		// DN3DooM Pump Shotgun: 8-shell tube magazine (1 shell a shot)
 		else if (s == BM_NG)	n = 100;	// DN3DooM Chaingun Cannon: 100-round belt
-		else if (s == BM_SNG)	n = 2;		// the Milky Gun: two ladies
+		else if (s == BM_SNG)	n = 6;		// the Milky Gun: six ladies per magazine
 		else if (s == BM_GL)	n = 6;		// KTX Clan Arena: 6 grenades
 		else if (s == BM_RL)	n = 5;
 		else if (s == BM_LG)	n = 36;
@@ -73,15 +73,15 @@ float(float s) BM_ReloadTime =
 	if (s == BM_SG)			t = 1.2;
 	else if (s == BM_SSG)	t = 1.26;	// DN3DooM Pump Shotgun full tube reload
 	else if (s == BM_NG)	t = 1.8;	// DN3DooM Chaingun Cannon belt swap
-	else if (s == BM_SNG)	t = 5;		// Milky Gun
-	else if (s == BM_GL)	t = 2.2;
-	else if (s == BM_RL)	t = 2.4;
-	else if (s == BM_LG)	t = 2.4;
-	else if (s == BM_LASER)	t = 2.2;
-	else if (s == BM_MM)	t = 2.4;	// 0.4 s a Mega Man (6-round mag, GL-like cadence)
+	else if (s == BM_SNG)	t = 2.2;	// Milky Gun fast reload
+	else if (s == BM_GL)	t = 1.9;
+	else if (s == BM_RL)	t = 2.0;
+	else if (s == BM_LG)	t = 2.0;
+	else if (s == BM_LASER)	t = 1.9;
+	else if (s == BM_MM)	t = 2.1;	// 0.35 s a Mega Man (6-round mag, snappy cadence)
 	else if (s == BM_FG1)	t = FG_DOB_REGEN;	// Rob Dob: one head (12 s)
 	else if (s == BM_FG2)	t = FG_PONG_REGEN;	// Jar o' Green Guys: one jar
-	else if (s == BM_FG3)	t = 8;		// Pickle Surprise: 8 s for full magazine of 3
+	else if (s == BM_FG3)	t = 5.5;	// Pickle Surprise: snappier full magazine reload
 	else if (s == BM_FG4)	t = FG_NETSEND_REGEN;		// NetSend: one LOL.BAT (5 s)
 	else if (s == BM_FG5)	t = FG_DOOKIE_REGEN;		// Dookie Bazooka: 3 s full reload (5 canisters)
 	else if (s == BM_FG7)	t = M4_RELOAD_TIME;		// the M4: the whole CS reload animation

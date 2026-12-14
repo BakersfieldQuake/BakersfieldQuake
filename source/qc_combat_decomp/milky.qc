@@ -979,33 +979,28 @@ float() Milky_Room =
 	return FALSE;
 };
 
-// TRUE while one of p's ladies is out there (alive)
+// TRUE when player already has MILKY_PER_PLAYER live Pink Ladies out (still allow up to MILKY_PER_PLAYER simultaneously!)
 float(entity p) Milky_Out =
 {
 	local entity e;
+	local float n;
 
-	e = p.milky_active;
-	return (e != world && e.classname == "milky" && e.milky_owner == p && e.milky_hp > 0 && e.takedamage);
+	n = 0;
+	e = find (world, classname, "milky");
+	while (e)
+	{
+		if (e.milky_owner == p && e.milky_hp > 0 && e.takedamage)
+			n = n + 1;
+		e = find (e, classname, "milky");
+	}
+	return (n >= MILKY_PER_PLAYER);
 };
 
-// W_Attack, before anything is shown: one lady at a time. TRUE if he may start a throw
+// W_Attack, before anything is shown: up to MILKY_PER_PLAYER active ladies at once
 float() Milky_CanFire =
 {
 	if (self.milky_wind > time)
 		return FALSE;		// the last one is still in the fist
-	if (Milky_Out (self))
-	{
-		self.attack_finished = time + 0.4;		// look again in a moment
-		if (time > self.milky_msg)
-		{
-			self.milky_msg = time + 2.5;
-			centerprint (self, "She's still out there.\nThrow the next one when she explodes.\n");
-			Milky_Snd (self, CHAN_WEAPON, "weapons/goostick.wav", 0.5, ATTN_NORM);
-			if (cvar ("milky_debug"))
-				bprint ("milky: refused, one is still out\n");
-		}
-		return FALSE;
-	}
 	return TRUE;
 };
 
@@ -1288,7 +1283,7 @@ void(entity vm) Milky_ViewFrame =
 	if (!vm.mv_on)		// just drawn: raise smoothly from below unless a lady is already out
 	{
 		vm.mv_on = TRUE;
-		if (Milky_Out (p) || time < p.milky_hide)
+		if (time < p.milky_hide)
 		{
 			vm.mv_state = 2;
 			vm.alpha = -1;
@@ -1347,9 +1342,9 @@ void(entity vm) Milky_ViewFrame =
 		vm.angles_x = -4.0 + 12.0 * ease;
 		return;
 	}
-	if (Milky_Out (p) || time < p.milky_hide)
+	if (time < p.milky_hide)
 	{
-		// she has been thrown and is out there: only one at a time, so there is nothing in the hand
+		// brief pause after release before raising a fresh Pink Lady into view
 		vm.mv_state = 2;
 		vm.alpha = -1;
 		return;

@@ -608,7 +608,7 @@ void(float tw, float slot) TW_FireSlot =
 		e.velocity = dir * 1000;
 		e.angles = vectoangles (e.velocity);
 		e.touch = T_MissileTouch;
-		e.nextthink = time + 5;
+		e.nextthink = time + 30;
 		e.think = SUB_Remove;
 		setmodel (e, "progs/missile.mdl");
 		setsize (e, VEC_ORIGIN, VEC_ORIGIN);

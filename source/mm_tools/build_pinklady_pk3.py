@@ -31,9 +31,9 @@ SHADER_PATH = "scripts/pinklady.shader"
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 FILE_ATTR = 0o100644 << 16
 
-GAMMA = 1.22
-DIM = 0.45
-SAT_BOOST = 1.06
+GAMMA = 1.02
+DIM = 0.80
+SAT_BOOST = 1.15
 
 
 def regrade_pinklady_rgba(

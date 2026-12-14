@@ -69,30 +69,29 @@ def build_slinger_gun_schedule():
       Frame  36     ( 1 frame ): Empty standby state ('empty1') while out of ammo.
     """
     sched = []
-    # --- Frames 0..15: Lively Motorized Idle Loop ---
+    # --- Frames 0..15: Smooth Motorized Idle Loop (zero wheel tilt/wobble!) ---
     for i in range(16):
         ph = 2.0 * math.pi * (i / 16.0)
         sched.append(dict(
             name=f"idle{i + 1}",
-            dx=0.18 * math.sin(ph),
-            dy=0.14 * math.cos(ph),
-            dz=0.22 * math.sin(ph * 2.0 + 0.45),
-            kp=0.65 * math.sin(ph + 0.35),
-            kr=0.85 * math.cos(ph),
-            ky=0.55 * math.sin(ph),
+            dx=0.14 * math.sin(ph),
+            dy=0.10 * math.cos(ph),
+            dz=0.14 * math.sin(ph * 2.0 + 0.45),
+            kp=0.45 * math.sin(ph + 0.35),
+            kr=0.55 * math.cos(ph),
+            ky=0.35 * math.sin(ph),
             mm_show=True,
-            mm_x=SLINGER_MM_REST_X + 0.04 * math.sin(ph * 2.0),
-            # Authentic motorized rubber-tire suspension bobble & rock on the drive rollers!
-            mm_z=SLINGER_MM_REST_Z + 0.14 * math.sin(ph * 2.0) + 0.05 * math.cos(ph * 4.0),
-            mm_pitch=1.15 * math.cos(ph * 2.0),
-            mm_roll=2.35 * math.sin(ph * 2.0 + 0.5),
+            mm_x=SLINGER_MM_REST_X,
+            mm_z=SLINGER_MM_REST_Z,
+            mm_pitch=0.0,
+            mm_roll=0.0,
             mm_scale=1.0,
-            mm_spin=i * 22.5,      # exact 360 deg wheel rotation across 16 frames
-            roller_spin=i * 67.5,  # exact 1080 deg (3x) tangent roller spin — 100% seamless loop!
+            mm_spin=i * 22.5,      # exact 360 deg wheel rotation across 16 frames (zero chord shrink)
+            roller_spin=i * 22.5,  # smooth synced 1:1 tangent roller spin (zero aliasing/vibration!)
             ram_x=SLINGER_MM_REST_X - 5.02,
-            clamp_open=0.03 + 0.02 * math.sin(ph * 2.0),
+            clamp_open=0.03,
             elev_z=0.0,
-            psi=195.0 + 6.5 * math.sin(ph * 2.0 + 0.3),
+            psi=195.0 + 4.5 * math.sin(ph * 2.0 + 0.3),
             armed=True,
             trig_pull=0.0,
             blast=0.0,
@@ -100,46 +99,46 @@ def build_slinger_gun_schedule():
             steam=0.0,
         ))
 
-    # --- Frames 16..35: Fire, Launch, Two-Stage Recoil, Gas Blowoff & Full-Scale Reload + Frame 36 Empty ---
+    # --- Frames 16..35: Fire, Launch, Smooth Recoil & Elevator Reload (zero wheel wobble or scale implosion!) ---
+    # Every frame keeps wheel spin steps <= 22.5 deg, mm_p = 0, mm_r = 0, mm_sc = 1.0 (tucked below breech when spent).
     fire_specs = [
-        # 16..17 (fire1..2): Coiled anticipation tuck! Trigger squeezes, retention claws snap wide open, wheels rev hard, PSI redlines!
-        dict(name="fire1",  dx=+0.15, dy=-0.06, dz=-0.10, kp=-0.8, kr=+0.9, ky=-0.3, mm_x=13.52, mm_z=2.50, mm_p=+0.6, mm_r=-1.5, mm_sc=1.0, spin=48,  ram=8.50,  clmp=0.58, elv=0.0,  psi=224, arm=True,  trig=0.60, bl=0.00, arc=0.38, stm=0.00),
-        dict(name="fire2",  dx=+0.28, dy=-0.10, dz=-0.18, kp=-1.5, kr=+1.6, ky=-0.5, mm_x=13.45, mm_z=2.54, mm_p=+1.2, mm_r=+1.8, mm_sc=1.0, spin=118, ram=8.42,  clmp=1.00, elv=0.0,  psi=246, arm=True,  trig=1.00, bl=0.00, arc=0.82, stm=0.00),
-        # 18 (fire3): RAIL SLAM ACCELERATION! Crescent sabot surges forward down glowing rails (no premature shock-ring yet!)
-        dict(name="fire3",  dx=-0.95, dy=+0.12, dz=+0.28, kp=+3.8, kr=-2.2, ky=+0.9, mm_x=19.85, mm_z=2.52, mm_p=-0.8, mm_r=0.0,  mm_sc=1.0, spin=215, ram=14.80, clmp=1.00, elv=0.0,  psi=148, arm=True,  trig=1.00, bl=0.00, arc=1.00, stm=0.28),
-        # 19 (fire4): SUPERSONIC MUZZLE LAUNCH! Full-scale Mega Man blasts off muzzle inside starburst flash + Mach cone!
-        dict(name="fire4",  dx=-2.65, dy=+0.34, dz=+0.68, kp=+9.2, kr=-5.2, ky=+2.2, mm_x=27.20, mm_z=2.66, mm_p=-2.2, mm_r=0.0,  mm_sc=1.0, spin=335, ram=20.65, clmp=1.00, elv=0.0,  psi=28,  arm=False, trig=1.00, bl=1.00, arc=1.00, stm=0.88),
-        # 20..21 (fire5..6): Heavy follow-through recoil absorption & billowing forward compensator gas plumes!
-        dict(name="fire5",  dx=-2.85, dy=+0.38, dz=+0.74, kp=+10.0,kr=-5.8, ky=+2.4, mm_x=26.50, mm_z=2.55, mm_p=0.0,  mm_r=0.0,  mm_sc=0.001, spin=440, ram=20.45, clmp=1.00, elv=0.0, psi=18, arm=False, trig=0.85, bl=0.52, arc=0.48, stm=1.00),
-        dict(name="fire6",  dx=-2.10, dy=+0.26, dz=+0.52, kp=+7.0, kr=-3.8, ky=+1.6, mm_x=6.00,  mm_z=0.35, mm_p=0.0,  mm_r=0.0,  mm_sc=0.001, spin=520, ram=18.10, clmp=1.00, elv=0.0, psi=26, arm=False, trig=0.58, bl=0.18, arc=0.16, stm=0.82),
-        # 22..24 (fire7..9): Hydraulic sabot pistons hiss & retract smoothly back to breech!
-        dict(name="fire7",  dx=-1.30, dy=+0.15, dz=+0.28, kp=+4.0, kr=-2.0, ky=+0.9, mm_x=6.00,  mm_z=0.35, mm_p=0.0,  mm_r=0.0,  mm_sc=0.001, spin=0,   ram=14.40, clmp=1.00, elv=0.0,  psi=48,  arm=False, trig=0.32, bl=0.00, arc=0.00, stm=0.50),
-        dict(name="fire8",  dx=-0.68, dy=+0.06, dz=+0.08, kp=+1.8, kr=-0.8, ky=+0.4, mm_x=6.00,  mm_z=0.35, mm_p=0.0,  mm_r=0.0,  mm_sc=0.001, spin=0,   ram=10.80, clmp=0.96, elv=0.0,  psi=78,  arm=False, trig=0.12, bl=0.00, arc=0.00, stm=0.22),
-        dict(name="fire9",  dx=-0.28, dy=+0.00, dz=-0.08, kp=+0.4, kr=-0.2, ky=+0.1, mm_x=13.60, mm_z=-3.80, mm_p=0.0, mm_r=0.0,  mm_sc=0.001, spin=0,   ram=8.72,  clmp=0.94, elv=-2.4, psi=108, arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.05),
-        # 25..30 (fire10..15): FULL-SCALE (1.0x) spring-elevator pop-up reload from underneath w/ crisp settle bounce!
-        dict(name="fire10", dx=-0.16, dy=-0.04, dz=-0.22, kp=-0.8, kr=+0.5, ky=0.0,  mm_x=13.60, mm_z=-3.60, mm_p=+7.5, mm_r=-2.5, mm_sc=1.00, spin=24,  ram=8.58, clmp=0.94, elv=-2.2, psi=130, arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.00),
-        dict(name="fire11", dx=-0.12, dy=-0.05, dz=-0.26, kp=-1.3, kr=+0.8, ky=0.0,  mm_x=13.60, mm_z=-1.35, mm_p=+5.0, mm_r=-1.6, mm_sc=1.00, spin=62,  ram=8.58, clmp=0.96, elv=-1.1, psi=148, arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.00),
-        dict(name="fire12", dx=-0.06, dy=-0.03, dz=-0.16, kp=-1.0, kr=+0.6, ky=0.0,  mm_x=13.60, mm_z=+0.85, mm_p=+2.5, mm_r=-0.6, mm_sc=1.00, spin=106, ram=8.58, clmp=0.95, elv=-0.1, psi=164, arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.00),
-        dict(name="fire13", dx=+0.02, dy=+0.02, dz=+0.04, kp=+0.2, kr=-0.2, ky=0.0,  mm_x=13.60, mm_z=+2.28, mm_p=+0.6, mm_r=+1.2, mm_sc=1.00, spin=154, ram=8.58, clmp=0.86, elv=+0.6, psi=176, arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.00),
-        dict(name="fire14", dx=+0.08, dy=+0.05, dz=+0.18, kp=+0.9, kr=-0.8, ky=0.0,  mm_x=13.60, mm_z=+2.80, mm_p=-1.2, mm_r=+3.0, mm_sc=1.00, spin=202, ram=8.58, clmp=0.52, elv=+0.9, psi=186, arm=True,  trig=0.00, bl=0.00, arc=0.14, stm=0.00),
-        dict(name="fire15", dx=+0.05, dy=+0.03, dz=+0.08, kp=+0.4, kr=-0.3, ky=0.0,  mm_x=13.60, mm_z=+2.46, mm_p=+0.4, mm_r=-1.4, mm_sc=1.00, spin=245, ram=8.58, clmp=0.12, elv=+0.3, psi=192, arm=True,  trig=0.00, bl=0.00, arc=0.24, stm=0.00),
-        # 31..35 (fire16..20): Retention jaws CLAMP SHUT with tactile downward lock-jolt & cyan spark; settles cleanly to idle1!
-        dict(name="fire16", dx=-0.08, dy=-0.04, dz=-0.16, kp=-1.0, kr=+1.3, ky=-0.2, mm_x=13.60, mm_z=+2.44, mm_p=0.0,  mm_r=+1.2, mm_sc=1.00, spin=280, ram=8.58, clmp=0.00, elv=+0.05,psi=196, arm=True,  trig=0.00, bl=0.00, arc=0.12, stm=0.00),
-        dict(name="fire17", dx=-0.04, dy=+0.02, dz=-0.06, kp=-0.4, kr=+0.9, ky=-0.1, mm_x=13.60, mm_z=+2.52, mm_p=+0.5, mm_r=+1.6, mm_sc=1.00, spin=304, ram=8.58, clmp=0.02, elv=0.0,  psi=198, arm=True,  trig=0.00, bl=0.00, arc=0.00, stm=0.00),
-        dict(name="fire18", dx=+0.02, dy=+0.08, dz=+0.04, kp=+0.1, kr=+0.8, ky=0.0,  mm_x=13.60, mm_z=+2.51, mm_p=+0.8, mm_r=+1.4, mm_sc=1.00, spin=322, ram=8.58, clmp=0.02, elv=0.0,  psi=197, arm=True,  trig=0.00, bl=0.00, arc=0.00, stm=0.00),
-        dict(name="fire19", dx=+0.01, dy=+0.12, dz=+0.08, kp=+0.2, kr=+0.85,ky=0.0,  mm_x=13.60, mm_z=+2.52, mm_p=+1.0, mm_r=+1.2, mm_sc=1.00, spin=338, ram=8.58, clmp=0.03, elv=0.0,  psi=196, arm=True,  trig=0.00, bl=0.00, arc=0.00, stm=0.00),
-        dict(name="fire20", dx=+0.00, dy=+0.14, dz=+0.10, kp=+0.2, kr=+0.85,ky=0.0,  mm_x=13.60, mm_z=+2.53, mm_p=+1.1, mm_r=+1.1, mm_sc=1.00, spin=350, ram=8.58, clmp=0.03, elv=0.0,  psi=196, arm=True,  trig=0.00, bl=0.00, arc=0.00, stm=0.00),
-        # 36 (empty1): Out-of-ammo standby state (megaman.qc)
-        dict(name="empty1", dx=+0.00, dy=+0.00, dz=+0.00, kp=+0.0, kr=+0.0, ky=+0.0, mm_x=6.00,  mm_z=+0.35, mm_p=0.0,  mm_r=0.0,  mm_sc=0.001, spin=0,   ram=8.58, clmp=0.92, elv=0.0,  psi=55,  arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.00),
+        # 16..17 (fire1..2): Trigger squeeze & retention claws open cleanly
+        dict(name="fire1",  dx=+0.15, dy=-0.06, dz=-0.10, kp=-0.8, kr=+0.9, ky=-0.3, mm_x=13.52, mm_z=2.52, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=22.5,  ram=8.50,  clmp=0.58, elv=0.0,  psi=224, arm=True,  trig=0.60, bl=0.00, arc=0.38, stm=0.00),
+        dict(name="fire2",  dx=+0.28, dy=-0.10, dz=-0.18, kp=-1.5, kr=+1.6, ky=-0.5, mm_x=13.52, mm_z=2.52, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=45.0,  ram=8.42,  clmp=1.00, elv=0.0,  psi=246, arm=True,  trig=1.00, bl=0.00, arc=0.82, stm=0.00),
+        # 18 (fire3): Rail slam acceleration forward down rails
+        dict(name="fire3",  dx=-0.95, dy=+0.12, dz=+0.28, kp=+3.8, kr=-2.2, ky=+0.9, mm_x=19.85, mm_z=2.52, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=67.5,  ram=14.80, clmp=1.00, elv=0.0,  psi=148, arm=True,  trig=1.00, bl=0.00, arc=1.00, stm=0.28),
+        # 19 (fire4): Muzzle launch ahead of barrel
+        dict(name="fire4",  dx=-2.65, dy=+0.34, dz=+0.68, kp=+9.2, kr=-5.2, ky=+2.2, mm_x=27.20, mm_z=2.52, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=90.0,  ram=20.65, clmp=1.00, elv=0.0,  psi=28,  arm=False, trig=1.00, bl=1.00, arc=1.00, stm=0.88),
+        # 20..24 (fire5..9): Hidden cleanly below receiver/elevator at full 1.0x scale while sabot retracts (zero scale implode!)
+        dict(name="fire5",  dx=-2.85, dy=+0.38, dz=+0.74, kp=+10.0,kr=-5.8, ky=+2.4, mm_x=34.00, mm_z=2.52,  mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=112.5, ram=20.45, clmp=1.00, elv=0.0,  psi=18,  arm=False, trig=0.85, bl=0.52, arc=0.48, stm=1.00),
+        dict(name="fire6",  dx=-2.10, dy=+0.26, dz=+0.52, kp=+7.0, kr=-3.8, ky=+1.6, mm_x=13.52, mm_z=-18.0, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=135.0, ram=18.10, clmp=1.00, elv=-2.4, psi=26,  arm=False, trig=0.58, bl=0.18, arc=0.16, stm=0.82),
+        dict(name="fire7",  dx=-1.30, dy=+0.15, dz=+0.28, kp=+4.0, kr=-2.0, ky=+0.9, mm_x=13.52, mm_z=-18.0, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=157.5, ram=14.40, clmp=1.00, elv=-2.4, psi=48,  arm=False, trig=0.32, bl=0.00, arc=0.00, stm=0.50),
+        dict(name="fire8",  dx=-0.68, dy=+0.06, dz=+0.08, kp=+1.8, kr=-0.8, ky=+0.4, mm_x=13.52, mm_z=-18.0, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=180.0, ram=10.80, clmp=0.96, elv=-2.4, psi=78,  arm=False, trig=0.12, bl=0.00, arc=0.00, stm=0.22),
+        dict(name="fire9",  dx=-0.28, dy=+0.00, dz=-0.08, kp=+0.4, kr=-0.2, ky=+0.1, mm_x=13.52, mm_z=-14.0, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=202.5, ram=8.72,  clmp=0.94, elv=-2.4, psi=108, arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.05),
+        # 25..30 (fire10..15): Smooth level elevator rise onto the rails at constant 22.5 deg/frame spin (zero wobble!)
+        dict(name="fire10", dx=-0.16, dy=-0.04, dz=-0.22, kp=-0.8, kr=+0.5, ky=0.0,  mm_x=13.52, mm_z=-9.50, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=225.0, ram=8.58, clmp=0.94, elv=-2.0, psi=130, arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.00),
+        dict(name="fire11", dx=-0.12, dy=-0.05, dz=-0.26, kp=-1.3, kr=+0.8, ky=0.0,  mm_x=13.52, mm_z=-5.20, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=247.5, ram=8.58, clmp=0.96, elv=-1.2, psi=148, arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.00),
+        dict(name="fire12", dx=-0.06, dy=-0.03, dz=-0.16, kp=-1.0, kr=+0.6, ky=0.0,  mm_x=13.52, mm_z=-1.60, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=270.0, ram=8.58, clmp=0.95, elv=-0.4, psi=164, arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.00),
+        dict(name="fire13", dx=+0.02, dy=+0.02, dz=+0.04, kp=+0.2, kr=-0.2, ky=0.0,  mm_x=13.52, mm_z=+1.10, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=292.5, ram=8.58, clmp=0.86, elv=+0.2, psi=176, arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.00),
+        dict(name="fire14", dx=+0.08, dy=+0.05, dz=+0.18, kp=+0.9, kr=-0.8, ky=0.0,  mm_x=13.52, mm_z=+2.40, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=315.0, ram=8.58, clmp=0.52, elv=+0.3, psi=186, arm=True,  trig=0.00, bl=0.00, arc=0.14, stm=0.00),
+        dict(name="fire15", dx=+0.05, dy=+0.03, dz=+0.08, kp=+0.4, kr=-0.3, ky=0.0,  mm_x=13.52, mm_z=+2.52, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=337.5, ram=8.58, clmp=0.12, elv=+0.1, psi=192, arm=True,  trig=0.00, bl=0.00, arc=0.24, stm=0.00),
+        # 31..35 (fire16..20): Retention jaws clamp smoothly into idle
+        dict(name="fire16", dx=-0.08, dy=-0.04, dz=-0.16, kp=-1.0, kr=+1.3, ky=-0.2, mm_x=13.52, mm_z=+2.52, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=0.0,   ram=8.58, clmp=0.00, elv=0.0,  psi=196, arm=True,  trig=0.00, bl=0.00, arc=0.12, stm=0.00),
+        dict(name="fire17", dx=-0.04, dy=+0.02, dz=-0.06, kp=-0.4, kr=+0.9, ky=-0.1, mm_x=13.52, mm_z=+2.52, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=22.5,  ram=8.58, clmp=0.02, elv=0.0,  psi=198, arm=True,  trig=0.00, bl=0.00, arc=0.00, stm=0.00),
+        dict(name="fire18", dx=+0.02, dy=+0.08, dz=+0.04, kp=+0.1, kr=+0.8, ky=0.0,  mm_x=13.52, mm_z=+2.52, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=45.0,  ram=8.58, clmp=0.02, elv=0.0,  psi=197, arm=True,  trig=0.00, bl=0.00, arc=0.00, stm=0.00),
+        dict(name="fire19", dx=+0.01, dy=+0.12, dz=+0.08, kp=+0.2, kr=+0.85,ky=0.0,  mm_x=13.52, mm_z=+2.52, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=67.5,  ram=8.58, clmp=0.03, elv=0.0,  psi=196, arm=True,  trig=0.00, bl=0.00, arc=0.00, stm=0.00),
+        dict(name="fire20", dx=+0.00, dy=+0.14, dz=+0.10, kp=+0.2, kr=+0.85,ky=0.0,  mm_x=13.52, mm_z=+2.52, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=90.0,  ram=8.58, clmp=0.03, elv=0.0,  psi=196, arm=True,  trig=0.00, bl=0.00, arc=0.00, stm=0.00),
+        # 36 (empty1): Out-of-ammo standby state tucked cleanly out of sight below rails
+        dict(name="empty1", dx=+0.00, dy=+0.00, dz=+0.00, kp=+0.0, kr=+0.0, ky=+0.0, mm_x=13.52, mm_z=-18.0, mm_p=0.0, mm_r=0.0, mm_sc=1.0, spin=0.0,   ram=8.58, clmp=0.92, elv=0.0,  psi=55,  arm=False, trig=0.00, bl=0.00, arc=0.00, stm=0.00),
     ]
     for fs in fire_specs:
         sched.append(dict(
             name=fs["name"],
             dx=fs["dx"], dy=fs["dy"], dz=fs["dz"], kp=fs["kp"], kr=fs["kr"], ky=fs["ky"],
-            mm_show=fs["mm_sc"] > 0.01,
+            mm_show=fs["mm_z"] > -10.0,
             mm_x=fs["mm_x"], mm_z=fs["mm_z"], mm_pitch=fs["mm_p"], mm_roll=fs["mm_r"],
             mm_scale=fs["mm_sc"], mm_spin=fs["spin"],
-            roller_spin=fs["spin"] * 3.0,
+            roller_spin=fs["spin"],
             ram_x=fs["ram"],
             clamp_open=fs["clmp"],
             elev_z=fs["elv"],

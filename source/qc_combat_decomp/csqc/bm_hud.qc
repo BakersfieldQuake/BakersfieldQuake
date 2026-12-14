@@ -803,7 +803,7 @@ void(float raw_w, float raw_h) KY_DrawHUD =
 		BM_Centered (sx, sy - r - 11, lbl, 5.8, '1 1 1', 0.96);
 		BM_Centered (sx, sy + r + 5, "^3RELEASE TO LAUNCH KYLE!", 5.5, '1 1 1', 0.96);
 	}
-	else
+	else if (mode == 2)
 	{
 		// Mode 2: Actively Locking On (brackets smoothly close in as prog goes 0..100!)
 		r = 46 - 24 * (prog / 100);
@@ -823,9 +823,44 @@ void(float raw_w, float raw_h) KY_DrawHUD =
 		bh = 4;
 		drawfill ([sx - bw * 0.5 - 1, sy + r + 4, 0], [bw + 2, bh + 2, 0], '0 0 0', 0.72, 0);
 		drawfill ([sx - bw * 0.5, sy + r + 5, 0], [bw * (prog / 100), bh, 0], col, 0.94, 0);
-		lbl = strcat ("^3LOCKING BIRD ", ftos (prog), "% ^7[", ftos (dist), "u]");
+		lbl = strcat ("^3LOCKING TARGET ", ftos (prog), "% ^7[", ftos (dist), "u]");
 		BM_Centered (sx, sy - r - 10, lbl, 5.4, '1 1 1', 0.94);
 	}
+};
+
+void(float raw_w, float raw_h) KY_DrawIncomingWarning =
+{
+	local float w, h, hp, inc, sn, a;
+	local string lbl;
+
+	hp = getstati (STAT_HEALTH);
+	inc = getstati (174);
+	if (hp <= 0 || inc <= 0)
+		return;
+	w = vid_conwidth;
+	h = vid_conheight;
+	if (w <= 0)
+		w = raw_w;
+	if (h <= 0)
+		h = raw_h;
+	if (w <= 0 || h <= 0)
+		return;
+
+	sn = sin (time * ((inc >= 2) ? 24 : 14));
+	a = 0.58 + 0.42 * (0.5 + 0.5 * sn);
+	// Flashing red-amber perimeter border ticks (no opaque center box per CLAUDE.md HUD rules!)
+	if (inc >= 2)
+	{
+		drawfill ('0 0 0', w * '1 0 0' + '0 3 0', '1 0.15 0.1', a * 0.75, 0);
+		drawfill ((h - 3) * '0 1 0', w * '1 0 0' + '0 3 0', '1 0.15 0.1', a * 0.75, 0);
+		lbl = "^1!! KYLE INCOMING AT YOU !!";
+	}
+	else
+		lbl = "^3!! KYLE LOCKING ONTO YOU !!";
+
+	BM_ShadowColorRight (w - 8, bm_topright_y, lbl, 5.8, a);
+	bm_topright_y = bm_topright_y + ((BM_GetUIFont () > 0) ? 10.5 : 9);
+	BM_Centered (w * 0.5, floor (h * 0.15), lbl, 6.2, '1 0.35 0.15', a);
 };
 
 void(float raw_w, float raw_h) GK_DrawHUD =
@@ -1279,6 +1314,7 @@ void(float w, float h) BM_DrawHUD =
 		bm_topright_y = bm_topright_y + row_step;
 	}
 	BM_DrawBakoDestructHUD (w);
+	KY_DrawIncomingWarning (w, h);
 };
 
 // Compact scaled FPS counter in bottom-right corner (replaces Zircon's oversized 16px bitmap showfps)

@@ -824,8 +824,17 @@ void() trigger_hurt =
 	}
 };
 
+float(entity trig) BM_IsJumpPadTrigger =
+{
+	if (trig.classname == "trigger_kart_boost")
+		return TRUE;
+	return (trig.speed >= 65 && (trig.absmax_z - trig.absmin_z) <= 84);
+};
+
 void() trigger_push_touch =
 {
+	if (other.classname == "dookie_shot" && !BM_IsJumpPadTrigger (self))
+		return;		// non-jumppad trigger_push (ladders/water tower climbs) never bounce Indians!
 	if (other.classname == "misc_will_dozer")
 	{
 		local vector pv;

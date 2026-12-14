@@ -479,6 +479,8 @@ void() DK_ProjTouch =
 
 	if (other == self.owner)
 		return;
+	if (other != world && (other.classname == "trigger_push" || other.classname == "trigger_kart_boost" || other.classname == "info_skypad"))
+		return;		// jump pads launch the Indian instead of detonating him
 	if (other != world && other.pc_kind > PC_KIND_NONE)
 	{
 		PC_HandlePair (self, other);

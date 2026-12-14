@@ -27,7 +27,7 @@ float	NS_SHOT_GAP		= 7;		// seconds between two NET SENDs (funny popup without H
 float	NS_MAX_PCS		= 2;		// PCs one player can have standing at once (oldest pops on #3)
 float	NS_LIFE			= 30;		// battery lifetime (seconds) before a deployed PC powers down & pops
 float	NS_HEALTH		= 75;		// shoot it to bits and it is gone (its owner can have another standing in its place)
-float	NS_THROW		= 620;		// the disk's speed when thrown
+float	NS_THROW		= 860;		// snappy throwing speed for LOL.BAT disk
 // NS_THROW_DELAY (when the hand lets go, after the fire) comes with the held model's frame map: netsend_diskvm.qc
 float	NS_LIFE_DISK	= 8;		// a disk that has not stuck by then is lost (and the magazine gets it back)
 float	NS_TURN			= 240;		// degrees a second the PC turns to face its target (the TF sentry's head; no spinning)

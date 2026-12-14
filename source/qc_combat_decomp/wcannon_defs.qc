@@ -21,20 +21,20 @@ name with fg_inflicting = FG_WCANNON, so frags and the obituary just work (wcann
 ================
 */
 
-float	WC_CHARGE_TIME	= 1.5;		// seconds of holding fire for a full charge
+float	WC_CHARGE_TIME	= 1.0;		// snappy hold time for a full charge
 float	WC_MIN_CHARGE	= 0.12;		// let go before this and the shot is a fizzle (no Wheelman, no ammo spent)
 float	WC_SPEED_MIN	= 600;		// units a second at the lowest charge (a rocket is 1000; was 1300 before the 2026-11-01 review)
 float	WC_SPEED_MAX	= 1200;		// at full charge (was 2700)
 float	WC_LIFE			= 6;		// a Wheelman that has not crashed by then blows up where he is
 float	WC_HEALTH		= 80;		// he can be shot (he is a driving projectile, not a rocket): shot down, he blows up where he is
 float	WC_STEPUP		= 32;		// he drives over curbs and downtown steps this high
-float	WC_COOLDOWN		= 1.1;		// seconds after a shot for frames 26..47 (blast, recoil & breech lock) before reload/next charge
+float	WC_COOLDOWN		= 0.65;		// snappy post-shot cooldown before reload/next charge
 float	WC_DMG_DIRECT	= 100;		// extra damage to whoever he rams (+40/tier: T0=360 dir/260 spl, T3=750 dir/530 spl)
 float	WC_DMG_BASE		= 260;		// radius damage of a quick tap (playtest: the Woo Cannon must hit extremely hard)
 float	WC_DMG_STEP		= 90;		// more per tier (tier 3 = 530 splash, reaching about 570 units)
 float	WC_DOWN			= 0.7;		// aim this steeply down (the sine of the pitch) near the floor and he crashes at once under you: a rocket jump
 float	WC_DANCE_LIFE	= 6.5;		// seconds Larry tears around playing crazy animations & shouting lines after exploding (progs/wheelman_dance.spr32)
-float	WC_DANCE_SPEED	= 540;		// how fast he sprints around after crashing (a player runs at 320)
+float	WC_DANCE_SPEED	= 215;		// comedic slower chase speed (was 540) so he clearly runs at people
 float	WC_SCALE		= 1.0417;	// the projectile sprite's scale (0.5 * 300/144; old 300x212 monster was 0.64 -> 1.3333)
 
 float	WC_LINE_VOL		= 0.55;		// Larry's explosion clips and shouted lines

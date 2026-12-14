@@ -25,21 +25,21 @@ Test aid: cvar milky_test 1 makes the shooter a target too (zz_milky.cfg).
 ================
 */
 
-float	MILKY_REFIRE		= 0.75;		// cool-down after she is thrown
-float	MILKY_WIND			= 0.50;		// fire pressed to her leaving the open palm (mvm_f_00..35, build_milky_view.py)
-float	MILKY_FLYOUT		= 0.30;		// empty open hand follows through and drops away (mvm_f_36..55)
-float	MILKY_HIDE			= 0.45;		// minimum pause out of sight before a fresh lady rises into the fist
-float	MILKY_RAISE			= 0.28;		// seconds the fist takes to rise smoothly from below onto the screen
-float	MILKY_EMERGE		= 0.56;		// seconds the 3D Pink Lady glides & twirls from palm size to MILKY_SCALE
+float	MILKY_REFIRE		= 0.35;		// snappy cool-down after she is thrown
+float	MILKY_WIND			= 0.22;		// snappy windup before she leaves the open palm
+float	MILKY_FLYOUT		= 0.22;		// empty open hand follows through and drops away
+float	MILKY_HIDE			= 0.14;		// brief pause out of sight before a fresh lady rises into the fist
+float	MILKY_RAISE			= 0.22;		// seconds the fist takes to rise smoothly from below onto the screen
+float	MILKY_EMERGE		= 0.28;		// fast surge from palm size to MILKY_SCALE
 float	MILKY_IDLE_FRAMES	= 96;		// skins 0..95 (idle A) and 96..191 (idle B), native 24 fps, ping-ponged in QuakeC
 float	MILKY_IDLE_FPS		= 24;		// 190 ping-pong steps at 24 fps = 7.92 s per idle cycle
 float	MILKY_SKIN_B		= 96;		// first skin of idle B
 float	MILKY_SKIN_F		= 192;		// first skin of the shot (192..247)
 float	MILKY_WIND_FRAMES	= 36;		// mvm_f_00..35 (skins 192..227): windup & fingers opening
 float	MILKY_FOLLOW_FRAMES	= 20;		// mvm_f_36..55 (skins 228..247): empty open hand dropping away
-float	MILKY_SPEED			= 265;		// brisk stalker speed so she keeps pressure on strafing players
-float	MILKY_SPEED_LOST	= 150;		// cruising while searching for a target
-float	MILKY_TURN			= 190;		// degrees a second she turns toward her target/waypoints
+float	MILKY_SPEED			= 480;		// fast menacing chase speed so she catches strafing players
+float	MILKY_SPEED_LOST	= 320;		// brisk cruising while searching for a target
+float	MILKY_TURN			= 240;		// degrees a second she turns toward her target/waypoints
 float	MILKY_HEALTH		= 200;		// ~2 rockets or quick M4 burst to shoot down harmlessly
 float	MILKY_LIFE			= 60;		// tone-down 2026-11-02, was 214 (the 105 s song twice): she no longer sings across a whole match
 float	MILKY_SONG_LEN		= 105.2;	// sound/milky/song.ogg: replayed once when it ends
@@ -50,7 +50,7 @@ float	MILKY_SEEK			= 2500;		// how far she can spot someone
 float	MILKY_LOST			= 6;
 float	MILKY_REACH			= 78;		// tighter contact trigger so blast lands right in their face
 float	MILKY_BLAST			= 255;		// punishing blast damage (even through 100 green armor; 0 dmg when shot down)
-float	MILKY_PER_PLAYER	= 1;
+float	MILKY_PER_PLAYER	= 4;
 float	MILKY_SCALE			= 13;		// the 20 unit card is 260 units; she fills 0.72 of it (build_pinklady_assets.py ROOM): about 190 tall, three players
 vector	MILKY_MIN			= '-16 -16 -24';	// player-sized hull so she clears doorways, stairs & props cleanly
 vector	MILKY_MAX			= '16 16 28';

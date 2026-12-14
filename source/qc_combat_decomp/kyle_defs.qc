@@ -44,19 +44,19 @@ float	KY_VM_FIRE_COUNT	= 42;
 float	KY_VM_DRAW_SKIN		= 138;		// pull-out draw pop-up (skins 138..149)
 float	KY_VM_DRAW_COUNT	= 12;
 
-float	KY_LOCK_TIME		= 0.48;		// seconds to lock onto sky bird / vehicle inside hairspray range
-float	KY_LOCK_BIRD_TIME	= 0.48;		// deliberate, dramatic lock-on animation onto diving Winged John Bird
-float	KY_BIRD_LOCK_RANGE	= 780;		// hairspray-counter range (JB spray cone = 520u; far birds > 780u can't be locked!)
-float	KY_LOCK_RANGE		= 780;		// max lock-on range (close-range anti-dive counter, not cross-map sniper)
-float	KY_WINDUP_MAX_T		= 1.10;		// seconds of holding Mouse1 to reach 100% long-distance throw power
-float	KY_THROW_DELAY		= 0.50;		// deep overhand cock-back + forward Superman drive before open-palm release!
-float	KY_FOLLOW_TIME		= 1.10;		// splayed follow-through + goose-neck flick + "WHOA!" pop-up
-float	KY_DRAW_TIME		= 0.50;		// 12f @ 24 FPS draw pop-up
-float	KY_COOLDOWN			= 0.65;		// post-throw cooldown before next windup
+float	KY_LOCK_TIME		= 0.16;		// snappy lock onto targets/projectiles at any range
+float	KY_LOCK_BIRD_TIME	= 0.15;		// fast anti-air lock-on onto Winged John Birds & aircraft
+float	KY_BIRD_LOCK_RANGE	= 8192;		// lock onto flying birds/aircraft at any distance across the map
+float	KY_LOCK_RANGE		= 8192;		// max lock-on range across any arena
+float	KY_WINDUP_MAX_T		= 0.55;		// seconds of holding Mouse1 to reach 100% long-distance throw power
+float	KY_THROW_DELAY		= 0.14;		// snappy overhand whip before release
+float	KY_FOLLOW_TIME		= 0.35;		// quick follow-through
+float	KY_DRAW_TIME		= 0.22;		// snappy draw pop-up
+float	KY_COOLDOWN			= 0.20;		// brisk post-throw cooldown before next windup
 
-float	KY_PLANE_SPEED		= 360;		// base torpedo speed vs slow/hovering targets
-float	KY_BIRD_SPEED		= 460;		// minimum torpedo speed vs Winged John Bird (dynamically = bird_speed + 85 u/s!)
-float	KY_RUN_SPEED		= 315;		// brisk readable ground chase speed
+float	KY_PLANE_SPEED		= 720;		// fast torpedo base speed vs slow targets & projectiles
+float	KY_BIRD_SPEED		= 850;		// high base torpedo speed vs aircraft & P-ability birds
+float	KY_RUN_SPEED		= 360;		// brisk readable ground chase speed
 float	KY_HEALTH			= 55;		// shootable HP (blast him -> explodes into money + bouncing 3D scissors!)
 float	KY_LATCH_TIME		= 5.0;		// max latch duration before popping
 float	KY_CHOP_INTERVAL	= 0.45;		// seconds between scissor chops while latched
@@ -127,13 +127,17 @@ entity	ky_cash_qtail;
 .entity	ky_pending_targ;	// locked bird/vehicle carried across KY_THROW_DELAY
 .float	kyvm_on;			// viewmodel entity: TRUE while showing v_kyle.md3
 
-// CSQC HUD clientstats (slots 103..108, bm_match.qc -> csqc/bm_hud.qc)
-.float	ky_st_mode;			// 0=off, 1=windup power, 2=locking bird, 3=locked, 4=bird too far (>780u)
+// CSQC HUD clientstats (slots 103..108, 174, bm_match.qc -> csqc/bm_hud.qc)
+.float	ky_st_mode;			// 0=off, 1=windup power, 2=locking target, 3=locked
 .float	ky_st_prog;			// 0..100
-.float	ky_st_dist;			// distance in units to aimed bird/vehicle
+.float	ky_st_dist;			// distance in units to aimed target
 .float	ky_st_tx;
 .float	ky_st_ty;
 .float	ky_st_tz;
+.float	ky_st_incoming;		// 0=none, 1=enemy Kyle locking onto you, 2=Kyle homing in / latched!
+.float	ky_in_lock_t;		// timestamp until target incoming-lock warning expires
+.float	ky_in_fly_t;		// timestamp until target homing-pursuit warning expires
+.float	ky_in_warn_snd_t;	// throttle audio lock-warning beeps on targeted player
 
 entity	ky_far_bird;		// scratch global: distant bird (>780u) spotted in aim
 float	ky_far_dist;

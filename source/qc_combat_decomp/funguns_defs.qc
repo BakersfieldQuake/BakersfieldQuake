@@ -130,12 +130,12 @@ float	BN_ZOOM_START	= 5;
 
 // ammo: max, seconds per round recharged
 float	FG_DOB_MAX		= 1;	float	FG_DOB_REGEN	= 12;
-float	FG_PONG_MAX		= 2;	float	FG_PONG_REGEN	= 8;	// two Jars o' Green Guys; 8 s per jar recharge (greenjar.qc)
-float	FG_PICKLE_MAX	= 6;	float	FG_PICKLE_REGEN	= 3;
-float	FG_DOOKIE_MAX	= 3;	float	FG_DOOKIE_REGEN	= 6;	// three canisters; 6 s reload (dookie.qc)
-float	FG_WCANNON_MAX	= 2;	float	FG_WCANNON_REGEN	= 12;	// two Wheelmans, 12 s full reload (6 s each)
+float	FG_PONG_MAX		= 2;	float	FG_PONG_REGEN	= 5.5;	// two Jars o' Green Guys; snappy recharge (greenjar.qc)
+float	FG_PICKLE_MAX	= 6;	float	FG_PICKLE_REGEN	= 2.2;
+float	FG_DOOKIE_MAX	= 3;	float	FG_DOOKIE_REGEN	= 5.0;	// three canisters; snappy reload (dookie.qc)
+float	FG_WCANNON_MAX	= 2;	float	FG_WCANNON_REGEN	= 9.0;	// two Wheelmans, 9 s full reload (4.5 s each)
 float	FG_M4_MAX	= 30;	float	FG_M4_REGEN	= 0.2;	// the M4's magazine; REGEN is only used with bm_reload 0 (m4_defs.qc)
-float	FG_KYLE_MAX	= 2;	float	FG_KYLE_REGEN	= 6;	// 2 Pocket Kyles; 6 s recharge per Kyle (kyle.qc)
+float	FG_KYLE_MAX	= 3;	float	FG_KYLE_REGEN	= 4.0;	// 3 Pocket Kyles; 4 s recharge per Kyle (kyle.qc)
 float	FG_TOMMY_MAX	= 3;	float	FG_TOMMY_REGEN	= 5;
-float	FG_NETSEND_MAX		= 1;	float	FG_NETSEND_REGEN		= 5;	// one disk; 5 s to write the next LOL.BAT (netsend_defs.qc)
+float	FG_NETSEND_MAX		= 2;	float	FG_NETSEND_REGEN		= 3.5;	// two disks; 3.5 s to write the next LOL.BAT (netsend_defs.qc)
 float	FG_CYRAX_MAX	= 1;	float	FG_CYRAX_REGEN	= 0;	// Cyrax Net: 1 net, instant refire (no reload, cyrax.qc)

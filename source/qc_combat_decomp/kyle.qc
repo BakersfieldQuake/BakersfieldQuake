@@ -287,22 +287,83 @@ void(vector org, float count, float speed_mult) KY_SpawnCashBurst =
 
 // ---------------------------------------------------------------- enemy & lock-on targeting
 
+float(entity own, entity e) KY_IsProjectileTarget =
+{
+	local entity proj_own;
+	local string c;
+
+	if (e == world || bm_wasfreed (e) || e.solid == SOLID_NOT)
+		return FALSE;
+	c = e.classname;
+	if (!(e.pc_kind > PC_KIND_NONE
+		|| c == "missile" || c == "grenade" || c == "spike" || c == "superspike"
+		|| c == "wizspike" || c == "knightspike" || c == "milky" || c == "megaman"
+		|| c == "dookie_shot" || c == "wc_shot" || c == "greenjar_proj" || c == "greenguy_mini"
+		|| c == "pickle" || c == "netsend_disk" || c == "cyrax_net_proj"
+		|| c == "jb_hairspray" || c == "jb_bomb" || c == "fv_proj" || c == "jj_milky_rocket"
+		|| c == "mm_tank_bar" || c == "ec_tube" || c == "foreloco_proj"
+		|| c == "bigbanana" || c == "minibanana" || c == "robdob"))
+		return FALSE;
+	if (c == "kyle_proj" && e.owner == own)
+		return FALSE;
+	if (c == "dookie_shot" && e.dk_done)
+		return FALSE;
+	if (c == "milky" && e.milky_hp <= 0)
+		return FALSE;
+	if (c == "robdob" && (e.fd_boom || e.fd_blowing || e.health <= 0))
+		return FALSE;
+
+	proj_own = e.owner;
+	if (proj_own == world && c == "milky")
+		proj_own = e.milky_owner;
+	if (own != world && !bm_wasfreed (own))
+	{
+		if (proj_own == own && !autocvar_kyle_test)
+			return FALSE;
+		if (teamplay && proj_own != world && proj_own.team > 0 && proj_own.team == own.team)
+			return FALSE;
+	}
+	return TRUE;
+};
+
 float(entity own, entity e) KY_IsValidTarget =
 {
 	local float own_ok;
+	local entity drv;
 
 	if (e == world || bm_wasfreed (e))
 		return FALSE;
+	if (KY_IsProjectileTarget (own, e))
+		return TRUE;
 	if (e.health <= 0 || !e.takedamage || e.solid == SOLID_NOT)
 		return FALSE;
 	own_ok = (own != world && !bm_wasfreed (own));
-	if (e.classname == "misc_vehicle_johnbird")
+
+	if (e.classname == "misc_vehicle_johnbird" || FV_IsVehicleClass (e)
+		|| e.classname == "misc_vehicle_rocketrider" || JJ_IsVehicle (e)
+		|| e.classname == "misc_will_dozer" || e.classname == "misc_mm_tank" || e.veh_kind > 0)
 	{
-		if (e.jb_dying)
+		if (e.jb_dying || e.fv_dying || e.fv_crashing || e.rr_dying)
 			return FALSE;
-		if (own_ok && e.jb_pilot == own && !autocvar_kyle_test)
+		if (e.classname == "misc_will_dozer" && e.wd_state == WD_STATE_WRECK)
 			return FALSE;
-		if (teamplay && own_ok && e.jb_pilot != world && e.jb_pilot.team > 0 && e.jb_pilot.team == own.team)
+		if (e.classname == "misc_mm_tank" && e.mmt_state == MMT_STATE_WRECK)
+			return FALSE;
+		if (JJ_IsVehicle (e) && e.jj_state != JJ_STATE_IDLE)
+			return FALSE;
+
+		drv = world;
+		if (e.classname == "misc_vehicle_johnbird") drv = e.jb_pilot;
+		else if (FV_IsVehicleClass (e)) drv = e.fv_pilot;
+		else if (e.classname == "misc_vehicle_rocketrider") drv = e.rr_pilot;
+		else if (JJ_IsVehicle (e)) drv = e.jj_pilot;
+		else if (e.classname == "misc_will_dozer") drv = e.wd_driver;
+		else if (e.classname == "misc_mm_tank") drv = e.mmt_driver;
+		else if (e.veh_kind > 0) drv = e.veh_driver;
+
+		if (own_ok && drv == own && !autocvar_kyle_test)
+			return FALSE;
+		if (teamplay && own_ok && drv != world && drv.team > 0 && drv.team == own.team)
 			return FALSE;
 		return TRUE;
 	}
@@ -312,8 +373,9 @@ float(entity own, entity e) KY_IsValidTarget =
 			return FALSE;
 		if (own_ok && e == own)
 			return (autocvar_kyle_test != 0);
-		if (e.jb_vehicle != world || e.rr_vehicle != world)
-			return FALSE;		// target the sky vehicle itself, not the hidden SOLID_NOT pilot!
+		if (e.jb_vehicle != world || e.fv_vehicle != world || e.rr_vehicle != world
+			|| e.jj_jet != world || e.wd_dozer != world || e.mmt_tank != world || e.veh_van != world || e.fd_head != world)
+			return FALSE;		// target the vehicle / drone itself!
 		if (teamplay && own_ok && e.team > 0 && e.team == own.team)
 			return FALSE;
 		return TRUE;
@@ -323,25 +385,69 @@ float(entity own, entity e) KY_IsValidTarget =
 	return FALSE;
 };
 
-// Returns TRUE if entity is an airborne bird, plane, sky vehicle, or flying enemy!
+// Returns TRUE if entity is an airborne bird, aircraft, sky vehicle, drone, or projectile!
 float(entity e) KY_IsSkyVehicle =
 {
-	if (e.classname == "misc_vehicle_johnbird")
+	if (e == world)
+		return FALSE;
+	if (e.classname == "misc_vehicle_johnbird" || FV_IsVehicleClass (e)
+		|| e.classname == "misc_vehicle_rocketrider" || JJ_IsVehicle (e)
+		|| e.classname == "robdob" || e.classname == "monster_floathead")
 		return TRUE;
-	if (e.classname == "monster_floathead")
+	if (e.classname == "player" && (e.jp_on || e.jj_onfoot))
 		return TRUE;
-	if (e.classname == "player" && e.jp_on)
+	if (KY_IsProjectileTarget (world, e))
 		return TRUE;
 	return FALSE;
 };
 
-// Scans ONLY sky birds / airborne vehicles inside hairspray-counter range (<= KY_BIRD_LOCK_RANGE = 780u)!
-// If a bird is spotted in the crosshair cone beyond 780u, sets ky_far_bird so CSQC shows "BIRD TOO FAR" cleanly!
+entity(entity targ) KY_GetNotifyPlayer =
+{
+	if (targ == world || bm_wasfreed (targ))
+		return world;
+	if (targ.classname == "player") return targ;
+	if (targ.classname == "misc_vehicle_johnbird") return targ.jb_pilot;
+	if (FV_IsVehicleClass (targ)) return targ.fv_pilot;
+	if (targ.classname == "misc_vehicle_rocketrider") return targ.rr_pilot;
+	if (JJ_IsVehicle (targ)) return targ.jj_pilot;
+	if (targ.classname == "misc_will_dozer") return targ.wd_driver;
+	if (targ.classname == "misc_mm_tank") return targ.mmt_driver;
+	if (targ.veh_kind > 0) return targ.veh_driver;
+	if (targ.classname == "robdob") return targ.owner;
+	return world;
+};
+
+void(entity targ, float is_homing) KY_WarnVictim =
+{
+	local entity p;
+	local float gap;
+
+	p = KY_GetNotifyPlayer (targ);
+	if (p == world || bm_wasfreed (p) || p.classname != "player" || p.health <= 0 || p.deadflag)
+		return;
+
+	if (is_homing)
+		p.ky_in_fly_t = time + 0.35;
+	else
+		p.ky_in_lock_t = time + 0.30;
+
+	gap = is_homing ? 0.16 : 0.24;
+	if (p.ishuman == 1 && time >= p.ky_in_warn_snd_t)
+	{
+		p.ky_in_warn_snd_t = time + gap;
+		if (is_homing)
+			sound (p, CHAN_AUTO, "kyle/lock_ready.wav", 0.72, ATTN_NONE);
+		else
+			sound (p, CHAN_AUTO, "kyle/lock_tick.wav", 0.58, ATTN_NONE);
+	}
+};
+
+// Scans across ANY range (up to KY_LOCK_RANGE = 8192u) for birds, aircraft, vehicles, players, and projectiles!
 entity(entity p) KY_FindLockTarget =
 {
-	local vector eye, delta;
+	local vector eye, delta, tc;
 	local entity e, best;
-	local float best_score, dist, dot, score;
+	local float best_score, dist, dot, score, cone, is_sky, is_proj;
 
 	makevectors (p.v_angle);
 	eye = p.origin + p.view_ofs;
@@ -350,72 +456,43 @@ entity(entity p) KY_FindLockTarget =
 	ky_far_bird = world;
 	ky_far_dist = 0;
 
-	// Scan Winged John Birds (hairspray-counter range <= 780u; sticky hysteresis cone once locking!)
-	e = find (world, classname, "misc_vehicle_johnbird");
-	while (e)
+	e = nextent (world);
+	while (e != world)
 	{
-		if (KY_IsValidTarget (p, e))
+		if (e != p && KY_IsValidTarget (p, e))
 		{
-			delta = (e.origin + '0 0 24') - eye;
+			tc = e.origin + (e.mins + e.maxs) * 0.5;
+			if (e.mins == VEC_ORIGIN && e.maxs == VEC_ORIGIN)
+				tc = e.origin + '0 0 12';
+			delta = tc - eye;
 			dist = vlen (delta);
-			if (dist > 32 && dist <= 2400)
+			if (dist > 24 && dist <= KY_LOCK_RANGE)
 			{
+				is_sky = KY_IsSkyVehicle (e);
+				is_proj = KY_IsProjectileTarget (p, e);
+				if (e == p.ky_lock_ent)
+					cone = 0.74;
+				else if (is_sky)
+					cone = 0.85;
+				else
+					cone = 0.90;
 				dot = normalize (delta) * v_forward;
-				if (dot >= ((e == p.ky_lock_ent) ? 0.76 : 0.86))	// ~31 deg acquire, sticky ~40 deg track on diving birds!
+				if (dot >= cone)
 				{
-					traceline (eye, e.origin + '0 0 24', TRUE, p);
-					if (trace_fraction >= 0.94)
+					traceline (eye, tc, TRUE, p);
+					if (trace_fraction >= 0.92)
 					{
-						if (dist <= ((e == p.ky_lock_ent) ? (KY_BIRD_LOCK_RANGE + 80) : KY_BIRD_LOCK_RANGE))
+						score = dot + (is_sky ? 0.18 : 0.0) - (is_proj ? 0.04 : 0.0);
+						if (score > best_score)
 						{
-							score = dot + 0.15;
-							if (score > best_score)
-							{
-								best_score = score;
-								best = e;
-							}
-						}
-						else if (ky_far_bird == world || dist < ky_far_dist)
-						{
-							ky_far_bird = e;
-							ky_far_dist = dist;
+							best_score = score;
+							best = e;
 						}
 					}
 				}
 			}
 		}
-		e = find (e, classname, "misc_vehicle_johnbird");
-	}
-
-	// Also allow locking onto flying Floatheads or airborne jetpackers within 780u!
-	if (best == world)
-	{
-		e = findradius (eye, KY_BIRD_LOCK_RANGE);
-		while (e)
-		{
-			if (e.classname != "misc_vehicle_johnbird" && KY_IsSkyVehicle (e) && KY_IsValidTarget (p, e))
-			{
-				delta = (e.origin + '0 0 18') - eye;
-				dist = vlen (delta);
-				if (dist > 32)
-				{
-					dot = normalize (delta) * v_forward;
-					if (dot >= 0.92)
-					{
-						traceline (eye, e.origin + '0 0 18', TRUE, p);
-						if (trace_fraction >= 0.94)
-						{
-							if (dot > best_score)
-							{
-								best_score = dot;
-								best = e;
-							}
-						}
-					}
-				}
-			}
-			e = e.chain;
-		}
+		e = nextent (e);
 	}
 	return best;
 };
@@ -782,8 +859,37 @@ void() KY_ProjDie =
 	self.nextthink = time + 0.03;
 };
 
+void(entity targ) KY_ChopProjectile =
+{
+	local vector org;
+	local entity drv;
+
+	org = targ.origin;
+	if (targ.classname == "robdob" || targ.classname == "milky" || targ.classname == "megaman" || targ.classname == "dookie_shot" || targ.classname == "wc_shot")
+	{
+		drv = self.owner;
+		T_Damage (targ, self, (drv != world ? drv : self), 200);
+	}
+	else if (!bm_wasfreed (targ))
+	{
+		sound (targ, CHAN_VOICE, "misc/null.wav", 1, ATTN_NONE);
+		remove (targ);
+	}
+	KY_Snd (self, CHAN_WEAPON, "kyle/snip_heavy.wav", 0.95, 1.08, KY_ATTN_DEATH);
+	KY_SpawnCashBurst (org + '0 0 10', 8, 1.15);
+	KY_SpawnBouncingScissors (org + '0 0 10', 1);
+	if (self.owner != world && self.owner.ishuman == 1)
+		centerprint (self.owner, "KYLE SLICED THE PROJECTILE!\n");
+	KY_Pop ();
+};
+
 void(entity targ) KY_StartLatch =
 {
+	if (KY_IsProjectileTarget (self.owner, targ))
+	{
+		KY_ChopProjectile (targ);
+		return;
+	}
 	if (self.model != "progs/kyle_proj.spr32")
 	{
 		setmodel (self, "progs/kyle_proj.spr32");
@@ -810,6 +916,8 @@ void(entity targ) KY_StartLatch =
 		centerprint (targ, "KYLE WANTS HIS 50% CUT! SHOOT HIM OFF!\n");
 	else if (targ.classname == "misc_vehicle_johnbird" && targ.jb_pilot != world)
 		centerprint (targ.jb_pilot, "KYLE IS CHOPPING YOUR BIRD'S WINGS! (-50% CUT!)\n");
+	else if (KY_GetNotifyPlayer (targ) != world)
+		centerprint (KY_GetNotifyPlayer (targ), "KYLE LATCHED ONTO YOUR RIDE! (-50% CUT!)\n");
 };
 
 void() KY_EnterGroundStep =
@@ -1031,7 +1139,7 @@ void() KY_ProjThink =
 		return;
 	}
 
-	// ---- MODE 3: PERIPHERAL LATCH (PLAYER OR WINGED JOHN BIRD!) ----
+	// ---- MODE 3: PERIPHERAL LATCH (PLAYER OR VEHICLE!) ----
 	if (self.ky_mode == KY_MODE_LATCHED)
 	{
 		targ = self.ky_targ;
@@ -1040,15 +1148,17 @@ void() KY_ProjThink =
 			KY_Pop ();
 			return;
 		}
-		is_bird = (targ.classname == "misc_vehicle_johnbird");
+		KY_WarnVictim (targ, TRUE);
+		is_bird = (targ.classname == "misc_vehicle_johnbird" || FV_IsVehicleClass (targ) || JJ_IsVehicle (targ) || targ.classname == "misc_vehicle_rocketrider");
 		if (is_bird)
 		{
 			makevectors (targ.angles);
 			pos = targ.origin + v_right * (34 * self.ky_latch_side) + v_forward * 14 - '0 0 18';
 			setorigin (self, pos);
 			self.angles_y = targ.angles_y + 180;
-			// Slow down John Bird's wings while Kyle clings on!
-			targ.jb_slow_t = max (targ.jb_slow_t, time + 0.9);
+			// Slow down aircraft/bird while Kyle clings on!
+			if (targ.classname == "misc_vehicle_johnbird" || FV_IsVehicleClass (targ))
+				targ.jb_slow_t = max (targ.jb_slow_t, time + 0.9);
 		}
 		else
 		{
@@ -1131,12 +1241,15 @@ void() KY_ProjThink =
 			self.scale = 1.35;
 
 		targ = self.ky_targ;
-		if (KY_IsValidTarget (self.owner, targ) && time < self.fg_born + 10.0)
+		if (KY_IsValidTarget (self.owner, targ) && time < self.fg_born + 15.0)
 		{
-			is_bird = (targ.classname == "misc_vehicle_johnbird");
-			aim = (targ.origin + (is_bird ? '0 0 18' : '0 0 12')) - self.origin;
+			KY_WarnVictim (targ, TRUE);
+			is_bird = KY_IsSkyVehicle (targ);
+			aim = (targ.origin + (targ.mins + targ.maxs) * 0.5) - self.origin;
+			if (targ.mins == VEC_ORIGIN && targ.maxs == VEC_ORIGIN)
+				aim = targ.origin - self.origin;
 			dist = vlen (aim);
-			if (dist <= (is_bird ? 92 : 62))
+			if (dist <= (is_bird ? 92 : 64))
 			{
 				KY_StartLatch (targ);
 				self.nextthink = time + 0.03;
@@ -1144,14 +1257,13 @@ void() KY_ProjThink =
 			}
 			if (time >= self.skypad_steer_t)
 			{
-				// Dynamic Bird-Counter Speed: ONLY a little bit faster than the bird (+85 u/s closing speed!)
-				// Slow, tense, hilarious torpedo chase vs diving/cruising birds; full-carve fleeing birds can juke!
-				spd = vlen (targ.velocity) + 85;
+				// Fast aggressive homing so Kyle intercepts diving birds, jets, and rockets at any distance
+				spd = vlen (targ.velocity) + 260;
 				if (is_bird)
-					spd = bound (410, spd, 920);
+					spd = bound (KY_BIRD_SPEED, spd, 1650);
 				else
-					spd = bound (320, spd, 620);
-				desired = self.velocity * 0.72 + normalize (aim) * spd * 0.28;
+					spd = bound (KY_PLANE_SPEED, spd, 1150);
+				desired = self.velocity * 0.52 + normalize (aim) * spd * 0.48;
 				if (vlen (desired) < 10)
 					desired = normalize (aim);
 				self.velocity = normalize (desired) * spd;
@@ -1431,8 +1543,8 @@ void(entity p, float is_homing, entity targ, float power) KY_Launch =
 		k.ky_sky_throw = FALSE;
 		k.ky_targ = targ;
 		k.movetype = MOVETYPE_FLYMISSILE;
-		spd = bound (410, vlen (targ.velocity) + 85, 920);
-		vel = normalize ((targ.origin + '0 0 18') - org);
+		spd = bound (KY_BIRD_SPEED, vlen (targ.velocity) + 260, 1650);
+		vel = normalize ((targ.origin + '0 0 14') - org);
 		k.velocity = vel * spd;
 		desired = vectoangles (vel);
 		if (desired_x > 180)
@@ -1657,8 +1769,9 @@ void() KY_Frame =
 			self.ky_lock_prog = 0;
 			self.ky_lock_ready = FALSE;
 		}
-		req_t = (t.classname == "misc_vehicle_johnbird") ? KY_LOCK_BIRD_TIME : KY_LOCK_TIME;
+		req_t = KY_IsSkyVehicle (t) ? KY_LOCK_BIRD_TIME : KY_LOCK_TIME;
 		self.ky_lock_prog = min (1.0, self.ky_lock_prog + frametime / req_t);
+		KY_WarnVictim (t, FALSE);
 		tp = t.origin + '0 0 24';
 		d = floor (vlen (tp - (self.origin + self.view_ofs)));
 		self.ky_st_dist = d;

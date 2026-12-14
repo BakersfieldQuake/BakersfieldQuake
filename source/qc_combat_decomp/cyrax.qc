@@ -46,12 +46,79 @@ vector(entity p) Cyrax_MuzzlePos =
 	return trace_endpos - v_forward * 2;
 };
 
+float(entity e) Cyrax_IsVehicle =
+{
+	if (e == world)
+		return FALSE;
+	return (e.classname == "misc_vehicle_johnbird" || FV_IsVehicleClass (e)
+		|| e.classname == "misc_vehicle_rocketrider" || JJ_IsVehicle (e)
+		|| e.classname == "misc_will_dozer" || e.classname == "misc_mm_tank" || e.veh_kind > 0);
+};
+
+entity(entity v) Cyrax_VehDriver =
+{
+	if (v == world) return world;
+	if (v.classname == "misc_vehicle_johnbird") return v.jb_pilot;
+	if (FV_IsVehicleClass (v)) return v.fv_pilot;
+	if (v.classname == "misc_vehicle_rocketrider") return v.rr_pilot;
+	if (JJ_IsVehicle (v)) return v.jj_pilot;
+	if (v.classname == "misc_will_dozer") return v.wd_driver;
+	if (v.classname == "misc_mm_tank") return v.mmt_driver;
+	if (v.veh_kind > 0) return v.veh_driver;
+	return world;
+};
+
+float(entity e) Cyrax_IsProjectile =
+{
+	local string c;
+
+	if (e == world)
+		return FALSE;
+	c = e.classname;
+	if (c == "cyrax_net_proj" || c == "cyrax_wrap" || c == "cyrax_crumb" || c == "robdob")
+		return FALSE;
+	return (e.pc_kind > PC_KIND_NONE
+		|| c == "missile" || c == "grenade" || c == "spike" || c == "superspike"
+		|| c == "wizspike" || c == "knightspike" || c == "milky" || c == "megaman"
+		|| c == "dookie_shot" || c == "wc_shot" || c == "greenjar_proj" || c == "greenguy_mini"
+		|| c == "pickle" || c == "netsend_disk" || c == "kyle_proj"
+		|| c == "jb_hairspray" || c == "jb_bomb" || c == "fv_proj" || c == "jj_milky_rocket"
+		|| c == "mm_tank_bar" || c == "ec_tube" || c == "foreloco_proj"
+		|| c == "bigbanana" || c == "minibanana" || c == "ShalrathMissile" || c == "slimeball" || c == "fireball");
+};
+
+entity(entity e) Cyrax_ResolveTarget =
+{
+	if (e == world || bm_wasfreed (e))
+		return world;
+	if (e.classname == "veh_van_clip" && e.owner != world && !bm_wasfreed (e.owner))
+		e = e.owner;
+	if (e.classname == "player")
+	{
+		if (e.jb_vehicle != world) return e.jb_vehicle;
+		if (e.fv_vehicle != world) return e.fv_vehicle;
+		if (e.rr_vehicle != world) return e.rr_vehicle;
+		if (e.jj_jet != world) return e.jj_jet;
+		if (e.wd_dozer != world) return e.wd_dozer;
+		if (e.mmt_tank != world) return e.mmt_tank;
+		if (e.veh_van != world) return e.veh_van;
+		if (e.fd_head != world) return e.fd_head;
+	}
+	return e;
+};
+
 vector(entity targ) Cyrax_TargetCenter =
 {
-	if (targ.classname == "misc_vehicle_johnbird")
+	if (targ.classname == "misc_vehicle_johnbird" || FV_IsVehicleClass (targ) || targ.classname == "misc_vehicle_rocketrider")
 		return targ.origin + '0 0 26';
+	if (JJ_IsVehicle (targ))
+		return targ.origin + '0 0 36';
+	if (targ.classname == "misc_will_dozer" || targ.classname == "misc_mm_tank" || targ.veh_kind > 0)
+		return targ.origin + '0 0 38';
 	if (targ.classname == "milky")
 		return targ.origin - '0 0 18';
+	if (Cyrax_IsProjectile (targ))
+		return targ.origin + (targ.mins + targ.maxs) * 0.5;
 	return targ.origin + '0 0 10';
 };
 
@@ -155,22 +222,20 @@ vector(entity p, float i) Cyrax_RoutePoint =
 
 float(entity shooter, entity e) Cyrax_IsValidTarget =
 {
+	local entity drv, p_own;
+
+	e = Cyrax_ResolveTarget (e);
 	if (e == world || bm_wasfreed (e))
 		return FALSE;
 
-	// Redirect a flying Winged John pilot or Will Dozer hull to the rider/driver
-	if (e.classname == "misc_will_dozer" && e.wd_driver != world)
-		e = e.wd_driver;
-	if (e.classname == "player" && e.jb_vehicle != world)
-		e = e.jb_vehicle;
+	if (e.cy_trapped_by != world && e.cy_trapped_by != shooter)
+		return FALSE;
 
 	if (e.classname == "player")
 	{
 		if (e.health <= 0 || e.deadflag || e.bm_obs || e.solid == SOLID_NOT || !e.takedamage)
 			return FALSE;
-		if (e.veh_van != world || e.veh_ride != world || e.mmt_tank != world || e.rr_vehicle != world || FD_Flying (e) || EricCannon_Active (e))
-			return FALSE;
-		if (e.cy_trapped_by != world && e.cy_trapped_by != shooter)
+		if (e.veh_ride != world || EricCannon_Active (e))
 			return FALSE;
 		if (e == shooter)
 			return Cyrax_TestOn (shooter);
@@ -179,17 +244,24 @@ float(entity shooter, entity e) Cyrax_IsValidTarget =
 		return TRUE;
 	}
 
-	if (e.classname == "misc_vehicle_johnbird")
+	if (Cyrax_IsVehicle (e))
 	{
-		if (e.health <= 0 || e.jb_dying)
+		if (e.health <= 0 || e.jb_dying || e.fv_dying || e.fv_crashing || e.rr_dying)
 			return FALSE;
-		if (e.cy_trapped_by != world && e.cy_trapped_by != shooter)
+		if (e.classname == "misc_will_dozer" && e.wd_state == WD_STATE_WRECK)
 			return FALSE;
-		if (e.jb_pilot != world)
+		if (e.classname == "misc_mm_tank" && e.mmt_state == MMT_STATE_WRECK)
+			return FALSE;
+		if (JJ_IsVehicle (e) && e.jj_state != JJ_STATE_IDLE)
+			return FALSE;
+		if (e.veh_kind > 0 && e.veh_state == VEH_STATE_WRECK)
+			return FALSE;
+		drv = Cyrax_VehDriver (e);
+		if (drv != world)
 		{
-			if (e.jb_pilot == shooter)
+			if (drv == shooter)
 				return Cyrax_TestOn (shooter);
-			if ((teamplay == 1 || CTF_ENABLED) && shooter != world && e.jb_pilot.team > 0 && e.jb_pilot.team == shooter.team)
+			if ((teamplay == 1 || CTF_ENABLED) && shooter != world && drv.team > 0 && drv.team == shooter.team)
 				return FALSE;
 		}
 		return TRUE;
@@ -201,19 +273,45 @@ float(entity shooter, entity e) Cyrax_IsValidTarget =
 			return FALSE;
 		if (!e.milky_emerged && e.milky_owner == shooter)
 			return FALSE;
-		if (e.cy_trapped_by != world && e.cy_trapped_by != shooter)
-			return FALSE;
 		if ((teamplay == 1 || CTF_ENABLED) && shooter != world && e.milky_owner != world && e.milky_owner != shooter && e.milky_owner.team > 0 && e.milky_owner.team == shooter.team)
 			return FALSE;
 		return TRUE;
 	}
+
+	if (e.classname == "robdob")
+	{
+		if (e.fd_boom || e.fd_blowing || e.health <= 0)
+			return FALSE;
+		if (e.owner == shooter)
+			return Cyrax_TestOn (shooter);
+		if ((teamplay == 1 || CTF_ENABLED) && shooter != world && e.owner != world && e.owner.team > 0 && e.owner.team == shooter.team)
+			return FALSE;
+		return TRUE;
+	}
+
+	if (Cyrax_IsProjectile (e))
+	{
+		if (e.classname == "dookie_shot" && e.dk_done)
+			return FALSE;
+		if (e.solid == SOLID_NOT && e.cy_trapped_by != shooter)
+			return FALSE;
+		p_own = e.owner;
+		if (p_own == shooter && time < e.fg_born + 0.15 && !Cyrax_TestOn (shooter))
+			return FALSE;
+		if ((teamplay == 1 || CTF_ENABLED) && shooter != world && p_own != world && p_own != shooter && p_own.team > 0 && p_own.team == shooter.team)
+			return FALSE;
+		return TRUE;
+	}
+
+	if (e.flags & FL_MONSTER)
+		return (e.health > 0 && e.takedamage && e.solid != SOLID_NOT);
 
 	return FALSE;
 };
 
 void(entity targ) Cyrax_RestoreVictimState =
 {
-	local entity oself;
+	local entity oself, drv;
 
 	if (targ == world || bm_wasfreed (targ))
 		return;
@@ -246,20 +344,27 @@ void(entity targ) Cyrax_RestoreVictimState =
 		return;
 	}
 
-	if (targ.classname == "misc_vehicle_johnbird")
+	if (Cyrax_IsVehicle (targ))
 	{
-		if (targ.jb_pilot != world && !bm_wasfreed (targ.jb_pilot))
+		drv = Cyrax_VehDriver (targ);
+		if (drv != world && !bm_wasfreed (drv))
 		{
-			targ.jb_pilot.cy_trapped_by = world;
-			targ.jb_pilot.cy_trapped_end = 0;
-			targ.jb_pilot.cy_st_mode = 0;
-			targ.jb_pilot.cy_st_prog = 0;
-			targ.jb_pilot.cy_st_dist = 0;
+			drv.cy_trapped_by = world;
+			drv.cy_trapped_end = 0;
+			drv.cy_st_mode = 0;
+			drv.cy_st_prog = 0;
+			drv.cy_st_dist = 0;
 		}
-		if (targ.health > 0 && !targ.jb_dying)
+		if (targ.health > 0 && !targ.jb_dying && !targ.fv_dying && !targ.rr_dying)
 		{
-			if (targ.jb_pilot == world && !targ.jb_ai)
+			if (drv == world && !targ.jb_ai && !targ.fv_ai)
+			{
 				targ.movetype = MOVETYPE_TOSS;
+				if (targ.classname == "misc_will_dozer") targ.wd_air = TRUE;
+				if (targ.classname == "misc_mm_tank") targ.mmt_air = TRUE;
+			}
+			else if (targ.cy_old_movetype)
+				targ.movetype = targ.cy_old_movetype;
 			else
 				targ.movetype = MOVETYPE_NONE;
 		}
@@ -277,7 +382,34 @@ void(entity targ) Cyrax_RestoreVictimState =
 				targ.movetype = MOVETYPE_FLY;
 		}
 		targ.cy_old_movetype = 0;
+		return;
 	}
+
+	if (Cyrax_IsProjectile (targ))
+	{
+		if (targ.cy_old_solid)
+			targ.solid = targ.cy_old_solid;
+		else
+			targ.solid = SOLID_BBOX;
+		if (targ.cy_old_touch)
+			targ.touch = targ.cy_old_touch;
+		if (targ.cy_old_think)
+		{
+			targ.think = targ.cy_old_think;
+			targ.nextthink = time + 0.05;
+		}
+		if (targ.cy_old_movetype && targ.cy_old_movetype != MOVETYPE_NONE)
+			targ.movetype = targ.cy_old_movetype;
+		else
+			targ.movetype = MOVETYPE_FLYMISSILE;
+		targ.cy_old_movetype = 0;
+		targ.cy_old_solid = 0;
+		return;
+	}
+
+	if (targ.cy_old_movetype && targ.cy_old_movetype != MOVETYPE_NONE)
+		targ.movetype = targ.cy_old_movetype;
+	targ.cy_old_movetype = 0;
 };
 
 void(entity p) Cyrax_ReleaseHold =
@@ -621,15 +753,20 @@ void(entity wrap, entity targ) Cyrax_PositionWrap =
 	local vector ofs;
 	local float f;
 
-	if (targ.classname == "misc_vehicle_johnbird")
+	if (Cyrax_IsVehicle (targ))
 	{
-		wrap.scale = 1.65;
-		ofs = '0 0 18';
+		wrap.scale = JJ_IsVehicle (targ) ? 2.15 : 1.75;
+		ofs = JJ_IsVehicle (targ) ? '0 0 32' : '0 0 18';
 	}
 	else if (targ.classname == "milky")
 	{
 		wrap.scale = 2.10;
 		ofs = '0 0 -18';
+	}
+	else if (Cyrax_IsProjectile (targ))
+	{
+		wrap.scale = 0.72;
+		ofs = '0 0 0';
 	}
 	else
 	{
@@ -701,21 +838,15 @@ void(entity victim) Cyrax_ForceVictimAxe =
 
 void(entity shooter, entity targ, vector hit_org) Cyrax_Capture =
 {
-	local entity wrap;
+	local entity wrap, drv;
 	local float kind;
 	local vector cpos;
 
 	if (shooter == world || bm_wasfreed (shooter) || shooter.classname != "player" || shooter.health <= 0)
 		return;
+	targ = Cyrax_ResolveTarget (targ);
 	if (!Cyrax_IsValidTarget (shooter, targ))
 		return;
-
-	if (targ.classname == "misc_will_dozer" && targ.wd_driver != world)
-		targ = targ.wd_driver;
-	if (targ.classname == "player" && targ.wd_dozer != world)
-		WD_LeaveDozer (targ.wd_dozer, targ, FALSE);
-	if (targ.classname == "player" && targ.jb_vehicle != world)
-		targ = targ.jb_vehicle;
 
 	if (shooter.cy_hold_targ != world)
 		return;		// a net still in flight never swaps out the catch you already hold (2026-11-26b)
@@ -725,10 +856,12 @@ void(entity shooter, entity targ, vector hit_org) Cyrax_Capture =
 		Cyrax_StopCharge (shooter);
 	shooter.cy_need_release = shooter.button0;
 
-	if (targ.classname == "misc_vehicle_johnbird")
+	if (Cyrax_IsVehicle (targ))
 		kind = 1;
 	else if (targ.classname == "milky")
 		kind = 2;
+	else if (Cyrax_IsProjectile (targ))
+		kind = 3;
 	else
 		kind = 0;
 
@@ -754,20 +887,31 @@ void(entity shooter, entity targ, vector hit_org) Cyrax_Capture =
 		// Do not let a netted victim hold someone else or keep charging weapons
 		if (targ != shooter && targ.cy_hold_targ != world)
 			Cyrax_ReleaseHold (targ);
-		if (targ != shooter)
+		if (targ != shooter && targ.classname == "player")
 		{
 			targ.cy_old_weapon = targ.weapon;
 			Cyrax_ForceVictimAxe (targ);
 		}
-		targ.disableclientprediction = 1;
+		if (targ.classname == "player")
+			targ.disableclientprediction = 1;
 	}
 	else if (kind == 1)
 	{
-		if (targ.jb_pilot != world && !bm_wasfreed (targ.jb_pilot))
+		drv = Cyrax_VehDriver (targ);
+		if (drv != world && !bm_wasfreed (drv))
 		{
-			targ.jb_pilot.cy_trapped_by = shooter;
-			targ.jb_pilot.cy_trapped_end = targ.cy_trapped_end;
+			drv.cy_trapped_by = shooter;
+			drv.cy_trapped_end = targ.cy_trapped_end;
 		}
+	}
+	else if (kind == 3)
+	{
+		targ.cy_old_solid = targ.solid;
+		targ.cy_old_touch = targ.touch;
+		targ.cy_old_think = targ.think;
+		targ.solid = SOLID_NOT;
+		targ.touch = SUB_Null;
+		targ.think = SUB_Null;
 	}
 
 	wrap = spawn ();
@@ -879,40 +1023,13 @@ void() Cyrax_NetTouch =
 	}
 
 	shooter = self.owner;
-	targ = other;
-	if (targ.classname == "misc_will_dozer" && targ.wd_driver != world)
-		targ = targ.wd_driver;
-	if (targ.classname == "player" && targ.jb_vehicle != world)
-		targ = targ.jb_vehicle;
+	targ = Cyrax_ResolveTarget (other);
 
 	if (Cyrax_IsValidTarget (shooter, targ))
 	{
 		Cyrax_Capture (shooter, targ, self.origin);
 		remove (self);
 		return;
-	}
-
-	// Fly through rockets, grenades, and other fun-gun projectiles
-	if (other != world && other.solid != SOLID_BSP)
-	{
-		if (other.movetype == MOVETYPE_FLYMISSILE || other.movetype == MOVETYPE_BOUNCE
-			|| other.movetype == MOVETYPE_TOSS || other.movetype == MOVETYPE_FLY)
-		{
-			self.velocity = self.cy_vel;
-			if (vlen (self.cy_vel) > 1)
-			{
-				fwd_step = normalize (self.cy_vel) * 14;
-				tracebox (self.origin, self.mins, self.maxs, self.origin + fwd_step, TRUE, self);
-				if (trace_fraction < 1)
-				{
-					setorigin (self, trace_endpos);
-					Cyrax_NetSplat ();
-					return;
-				}
-				setorigin (self, self.origin + fwd_step);
-			}
-			return;
-		}
 	}
 
 	Cyrax_NetSplat ();
@@ -922,22 +1039,21 @@ void() Cyrax_NetTouch =
 float(entity net) Cyrax_NetProximity =
 {
 	local entity head, targ;
-	local vector cpos;
-	local float r;
+	local vector cpos, bmin, bmax;
+	local float r, rad_pad;
 
 	r = net.cy_radius;
-	head = findradius (net.origin, r + 24);
+	head = findradius (net.origin, r + 96);
 	while (head != world)
 	{
-		targ = head;
-		if (targ.classname == "misc_will_dozer" && targ.wd_driver != world)
-			targ = targ.wd_driver;
-		if (targ.classname == "player" && targ.jb_vehicle != world)
-			targ = targ.jb_vehicle;
-		if (!(targ == net.owner && time < net.fg_born + 0.15) && Cyrax_IsValidTarget (net.owner, targ))
+		targ = Cyrax_ResolveTarget (head);
+		if (targ != world && !(targ == net.owner && time < net.fg_born + 0.15) && Cyrax_IsValidTarget (net.owner, targ))
 		{
 			cpos = Cyrax_TargetCenter (targ);
-			if (vlen (targ.origin - net.origin) <= r || vlen (cpos - net.origin) <= r)
+			bmin = targ.mins;
+			bmax = targ.maxs;
+			rad_pad = min (72, vlen (bmax - bmin) * 0.35);
+			if (vlen (targ.origin - net.origin) <= r + rad_pad || vlen (cpos - net.origin) <= r + rad_pad)
 			{
 				traceline (net.origin, cpos, TRUE, net);
 				if (trace_fraction == 1)
@@ -1104,10 +1220,12 @@ vector(entity p, entity targ) Cyrax_CalcHoldPoint =
 
 	makevectors (p.v_angle);
 	eye = p.origin + p.view_ofs;
-	if (targ.classname == "misc_vehicle_johnbird")
+	if (Cyrax_IsVehicle (targ))
 		ofs = '0 0 -18';
 	else if (targ.classname == "milky")
 		ofs = '0 0 10';
+	else if (Cyrax_IsProjectile (targ))
+		ofs = '0 0 2';
 	else
 		ofs = '0 0 -10';
 
@@ -1365,14 +1483,15 @@ void(entity p) Cyrax_ExecuteBonkLaunch =
 	{
 		if (targ.health > 0 && !targ.deadflag)
 		{
-			targ.movetype = MOVETYPE_WALK;
+			targ.movetype = (targ.classname == "player") ? MOVETYPE_WALK : MOVETYPE_STEP;
 			targ.flags = targ.flags - (targ.flags & FL_ONGROUND);
-			tracebox (targ.origin, VEC_HULL_MIN, VEC_HULL_MAX, targ.origin + '0 0 4', TRUE, targ);
+			tracebox (targ.origin, Cyrax_HullMins (targ), Cyrax_HullMaxs (targ), targ.origin + '0 0 4', TRUE, targ);
 			if (!trace_startsolid)
 				setorigin (targ, trace_endpos);
 			targ.velocity = launch_vel;
 			targ.cy_launch_until = time + 0.55;
-			targ.disableclientprediction = 1;
+			if (targ.classname == "player")
+				targ.disableclientprediction = 1;
 			fg_inflicting = FG_CYRAX;
 			T_Damage (targ, p, p, CY_BONK_DMG);
 			fg_inflicting = 0;
@@ -1380,13 +1499,18 @@ void(entity p) Cyrax_ExecuteBonkLaunch =
 	}
 	else if (kind == 1)
 	{
-		if (targ.health > 0 && !targ.jb_dying)
+		if (targ.health > 0 && !targ.jb_dying && !targ.fv_dying && !targ.rr_dying)
 		{
-			if (targ.jb_pilot == world && !targ.jb_ai)
+			if (Cyrax_VehDriver (targ) == world && !targ.jb_ai && !targ.fv_ai)
+			{
 				targ.movetype = MOVETYPE_TOSS;
+				if (targ.classname == "misc_will_dozer") targ.wd_air = TRUE;
+				if (targ.classname == "misc_mm_tank") targ.mmt_air = TRUE;
+			}
 			targ.flags = targ.flags - (targ.flags & FL_ONGROUND);
 			targ.velocity = launch_vel;
 			targ.cy_launch_until = time + 0.75;
+			if (targ.classname == "misc_will_dozer") { targ.wd_ext_vel = launch_vel; targ.wd_ext_vel_z = 0; targ.wd_vz = launch_vel_z; }
 			fg_inflicting = FG_CYRAX;
 			T_Damage (targ, p, p, CY_BONK_DMG);
 			fg_inflicting = 0;
@@ -1416,6 +1540,18 @@ void(entity p) Cyrax_ExecuteBonkLaunch =
 			targ.milky_dir = aim_dir;
 			targ.movetype = MOVETYPE_FLY;
 			targ.velocity = launch_vel;
+			targ.cy_launch_until = time + 0.45;
+		}
+	}
+	else if (kind == 3)
+	{
+		if (!bm_wasfreed (targ))
+		{
+			targ.owner = p;
+			targ.fg_born = time;
+			targ.flags = targ.flags - (targ.flags & FL_ONGROUND);
+			targ.velocity = aim_dir * CY_BONK_SPEED;
+			targ.angles = vectoangles (aim_dir);
 			targ.cy_launch_until = time + 0.45;
 		}
 	}
@@ -1600,7 +1736,7 @@ void(entity p) Cyrax_BreakNet =
 
 void(entity p) Cyrax_HoldTick =
 {
-	local entity targ;
+	local entity targ, drv;
 	local vector hold_pt, goal, hsep;
 	local float d, rem_tenths, dt, spd, u;
 
@@ -1615,7 +1751,7 @@ void(entity p) Cyrax_HoldTick =
 	}
 
 	if (bm_wasfreed (targ) || p.health <= 0 || p.deadflag || intermission_running
-		|| time >= p.cy_hold_end || p.jb_vehicle != world || p.veh_van != world || p.mmt_tank != world || p.rr_vehicle != world || FD_Flying (p) || EricCannon_Active (p))
+		|| time >= p.cy_hold_end || p.jb_vehicle != world || p.veh_van != world || p.mmt_tank != world || p.rr_vehicle != world || FD_Flying (p) || EricCannon_Active (p) || FlyVeh_Flying (p) || WD_Active (p) || JJ_Active (p))
 	{
 		Cyrax_ReleaseHold (p);
 		return;
@@ -1623,17 +1759,30 @@ void(entity p) Cyrax_HoldTick =
 
 	if (p.cy_hold_kind == 0)
 	{
-		if (targ.classname != "player" || targ.health <= 0 || targ.deadflag || targ.bm_obs)
+		if (targ.health <= 0 || targ.deadflag || (targ.classname == "player" && targ.bm_obs))
 		{
 			Cyrax_ReleaseHold (p);
 			return;
 		}
-		if (targ != p && targ.weapon != IT_AXE)
+		if (targ != p && targ.classname == "player" && targ.weapon != IT_AXE)
 			Cyrax_ForceVictimAxe (targ);
 	}
 	else if (p.cy_hold_kind == 1)
 	{
-		if (targ.classname != "misc_vehicle_johnbird" || targ.health <= 0 || targ.jb_dying)
+		if (!Cyrax_IsVehicle (targ) || targ.health <= 0 || targ.jb_dying || targ.fv_dying || targ.rr_dying)
+		{
+			Cyrax_ReleaseHold (p);
+			return;
+		}
+		if (JJ_IsVehicle (targ) && targ.jj_state != JJ_STATE_IDLE)
+		{
+			Cyrax_ReleaseHold (p);
+			return;
+		}
+	}
+	else if (p.cy_hold_kind == 2)
+	{
+		if (targ.classname != "milky" || targ.milky_hp <= 0 || !targ.takedamage)
 		{
 			Cyrax_ReleaseHold (p);
 			return;
@@ -1641,7 +1790,7 @@ void(entity p) Cyrax_HoldTick =
 	}
 	else
 	{
-		if (targ.classname != "milky" || targ.milky_hp <= 0 || !targ.takedamage)
+		if (!Cyrax_IsProjectile (targ) || (targ.classname == "dookie_shot" && targ.dk_done))
 		{
 			Cyrax_ReleaseHold (p);
 			return;
@@ -1726,12 +1875,17 @@ void(entity p) Cyrax_HoldTick =
 		targ.cy_st_kind = 0;
 		targ.cy_st_dist = p.cy_st_dist;
 	}
-	else if (p.cy_hold_kind == 1 && targ.jb_pilot != world && !bm_wasfreed (targ.jb_pilot))
+	else if (p.cy_hold_kind == 1)
 	{
-		targ.jb_pilot.cy_st_mode = 4;
-		targ.jb_pilot.cy_st_prog = rem_tenths;
-		targ.jb_pilot.cy_st_kind = 1;
-		targ.jb_pilot.cy_st_dist = p.cy_st_dist;
+		drv = Cyrax_VehDriver (targ);
+		if (drv != world && !bm_wasfreed (drv))
+		{
+			setorigin (drv, targ.origin + '0 0 42');
+			drv.cy_st_mode = 4;
+			drv.cy_st_prog = rem_tenths;
+			drv.cy_st_kind = 1;
+			drv.cy_st_dist = p.cy_st_dist;
+		}
 	}
 };
 

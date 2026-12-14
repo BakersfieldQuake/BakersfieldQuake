@@ -124,6 +124,9 @@ void() FloatHead_Precache =
 	precache_model ("progs/robhead_proj.spr32");
 	precache_model ("progs/robhead_impact.spr32");
 	precache_model ("progs/s_bubble.spr");
+	precache_model ("progs/hat_fedora.md3");
+	precache_model ("progs/netsend_sentry_gib0.md3");
+	precache_model ("progs/netsend_sentry_gib1.md3");
 	precache_sound ("robhead/charge.wav");
 	precache_sound ("robhead/pain.wav");
 	precache_sound ("robhead/idle.wav");
@@ -442,11 +445,68 @@ void() FD_Minis =
 	}
 };
 
+void() FD_DeathPropTouch =
+{
+	if (other != world || self.cnt >= 3 || vlen (self.velocity) < 70)
+		return;
+	self.cnt = self.cnt + 1;
+	if (self.model == "progs/hat_fedora.md3")
+		sound7 (self, CHAN_BODY, "robhead/boing.wav", 0.72, ATTN_NORM, 112 + random () * 18);
+	else
+		sound7 (self, CHAN_BODY, "weapons/tink1.wav", 0.65, ATTN_NORM, 92 + random () * 20);
+};
+
+void(string mdl, vector org, vector vel, vector avel, float sc, float life) FD_SpawnDeathProp =
+{
+	local entity d;
+
+	d = spawn ();
+	d.classname = "fh_death_part";
+	d.movetype = MOVETYPE_BOUNCE;
+	d.solid = SOLID_NOT;
+	d.cnt = 0;
+	setmodel (d, mdl);
+	setsize (d, '0 0 0', '0 0 0');
+	setorigin (d, org);
+	d.scale = sc;
+	d.angles_x = random () * 360;
+	d.angles_y = random () * 360;
+	d.angles_z = random () * 360;
+	d.velocity = vel;
+	d.avelocity = avel;
+	d.touch = FD_DeathPropTouch;
+	d.think = SUB_Remove;
+	d.nextthink = time + life;
+};
+
+void(vector org) FD_SpawnDeathDebris =
+{
+	local vector fvel, g1vel, g2vel;
+
+	// 1. Flung red fedora goes flying far and high!
+	fvel_x = crandom () * 260;
+	fvel_y = crandom () * 260;
+	if (vlen (fvel) < 120)
+		fvel = normalize (fvel + '40 25 0') * 220;
+	fvel_z = 380 + random () * 180;
+	FD_SpawnDeathProp ("progs/hat_fedora.md3", org + '0 0 12', fvel, '420 -680 540', 1.35, 3.8);
+
+	// 2. Two computer parts scatter outward (low debris count for FPS)
+	g1vel = normalize ('1 0.4 0' * (crandom () + 0.35) + '0 1 0' * crandom ()) * (240 + random () * 140);
+	g1vel_z = 210 + random () * 150;
+	FD_SpawnDeathProp ("progs/netsend_sentry_gib0.md3", org, g1vel, '560 440 -500', 1.05, 3.2);
+
+	g2vel = -g1vel;
+	g2vel_z = 240 + random () * 160;
+	FD_SpawnDeathProp ("progs/netsend_sentry_gib1.md3", org, g2vel, '-520 620 390', 1.05, 3.2);
+};
+
 // the head goes off: self = the head. Its pilot is not sent back to his body yet: the camera stays
 // behind the blast for FD_WATCH seconds (see FD_Frame), so he can see it
 void() FD_Detonate =
 {
-	local entity	p;
+	local entity	p, kr;
+	local vector	kdir;
 
 	if (self.fd_boom)
 		return;
@@ -462,7 +522,7 @@ void() FD_Detonate =
 	self.touch = SUB_Null;
 	self.takedamage = DAMAGE_NO;
 	FD_ImpactFX (self.origin);			// ...fedora-pop & comic stars burst
-	sound (self, CHAN_VOICE, FD_QuipClip (), 1, ATTN_NORM);		// ...and a Rob quip on top of the bang
+	sound (self, CHAN_VOICE, FD_QuipClip (), 1, ATTN_NORM);		// ...and a Rob quip on top of the pop
 	self.effects = 0;
 	self.customizeentityforclient = SUB_Null;
 	setmodel (self, "");
@@ -470,18 +530,35 @@ void() FD_Detonate =
 	if (self.enemy && !bm_wasfreed (self.enemy) && self.enemy.health > 0 && self.enemy.takedamage)
 	{
 		T_Damage (self.enemy, self, p, 175);
-		T_RadiusDamage (self, p, autocvar_player_rocket_radius + 15, self.enemy);
+		T_RadiusDamage (self, p, autocvar_player_rocket_radius + 35, self.enemy);
 	}
 	else
-		T_RadiusDamage (self, p, autocvar_player_rocket_radius + 15, world);
+		T_RadiusDamage (self, p, autocvar_player_rocket_radius + 35, world);
 	fg_inflicting = 0;
-	sound (self, CHAN_AUTO, "weapons/r_exp3.wav", 1, ATTN_NORM);
-	WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
-	WriteByte (MSG_BROADCAST, TE_EXPLOSION);
-	WriteCoord (MSG_BROADCAST, self.origin_x);
-	WriteCoord (MSG_BROADCAST, self.origin_y);
-	WriteCoord (MSG_BROADCAST, self.origin_z);
-	BecomeExplosion ();
+
+	// Hilarious exaggerated ragdoll/yeet kick on anyone caught nearby
+	kr = findradius (self.origin, 185);
+	while (kr != world)
+	{
+		if (kr != self && kr != p && kr.health > 0 && kr.takedamage && (kr.movetype == MOVETYPE_WALK || kr.movetype == MOVETYPE_STEP) && !(teamplay && kr.team == p.team))
+		{
+			kdir = ((kr.absmin + kr.absmax) * 0.5) - self.origin;
+			kdir_z = 0;
+			if (vlen (kdir) < 4)
+				kdir = '1 0 0';
+			kdir = normalize (kdir);
+			kr.flags = kr.flags - (kr.flags & FL_ONGROUND);
+			kr.velocity = kr.velocity + kdir * 460 + '0 0 320';
+			if (kr.classname == "player")
+				kr.punchangle = '16 20 -18';
+		}
+		kr = kr.chain;
+	}
+
+	sound (self, CHAN_AUTO, "robhead/pop.wav", 1, ATTN_NORM);
+	sound7 (self, CHAN_BODY, "robhead/boing.wav", 0.92, ATTN_NORM, 118);
+	FD_SpawnDeathDebris (self.origin);
+	remove (self);
 };
 
 // a think has no 'other': an explosion in mid air
@@ -538,10 +615,9 @@ void() FD_Pop =
 	sound (self, FD_SONG_CHAN, "misc/null.wav", 1, ATTN_NORM);		// cut the calc song off
 	sound (self, CHAN_ITEM, "misc/null.wav", 1, ATTN_NORM);		// the hum stops
 	sound (self, CHAN_VOICE, "robhead/pop.wav", 1, ATTN_NORM);
-	sound (self, CHAN_WEAPON, "robhead/pain.wav", 1, ATTN_NORM);
-	SpawnBlood (self.origin, '0 0 120', 40);
+	sound (self, CHAN_WEAPON, "robhead/boing.wav", 0.9, ATTN_NORM);
 	FD_ImpactFX (self.origin);
-	FD_Minis ();
+	FD_SpawnDeathDebris (self.origin);
 	remove (self);
 };
 
@@ -632,6 +708,106 @@ void() FD_HeadThink =
 //   the floor (dash)                always goes off immediately
 //   a wall hit straight on (dash)   goes off, once the click is FD_DASH_ARM old
 //   a graze, a corner (dash)        slides on; only FD_GRACE seconds of unbroken scraping set it off
+float(entity p, entity e) FD_IsEnemyTarget =
+{
+	local entity drv;
+
+	if (!e || e == p || bm_wasfreed (e) || e.health <= 0 || !e.takedamage)
+		return FALSE;
+	if (e.classname == "player")
+	{
+		if (e.bm_obs || (e.flags & FL_NOTARGET))
+			return FALSE;
+		if (teamplay && e.team > 0 && e.team == p.team)
+			return FALSE;
+		return TRUE;
+	}
+	if (e.flags & FL_MONSTER)
+		return TRUE;
+	drv = e.jb_pilot;
+	if (!drv) drv = e.fv_pilot;
+	if (!drv) drv = e.rr_pilot;
+	if (!drv) drv = e.jj_pilot;
+	if (!drv) drv = e.wd_driver;
+	if (!drv) drv = e.mmt_driver;
+	if (!drv) drv = e.veh_driver;
+	if (drv != world)
+	{
+		if (drv == p)
+			return FALSE;
+		if (teamplay && drv.team > 0 && drv.team == p.team)
+			return FALSE;
+		return TRUE;
+	}
+	return FALSE;
+};
+
+entity(entity p, entity h, float max_dist, float min_cos) FD_FindDashAssistTarget =
+{
+	local entity e, best;
+	local float d, score, best_score;
+	local vector org, aim, dir, tpos;
+
+	if (p.fd_cam)
+		org = p.fd_cam.origin;
+	else
+		org = h.origin;
+	makevectors (p.v_angle);
+	aim = v_forward;
+
+	best = world;
+	best_score = 99999;
+	e = findradius (h.origin, max_dist);
+	while (e != world)
+	{
+		if (FD_IsEnemyTarget (p, e))
+		{
+			tpos = (e.absmin + e.absmax) * 0.5;
+			dir = tpos - h.origin;
+			d = vlen (dir);
+			if (d > 4 && (aim * normalize (dir)) >= min_cos)
+			{
+				traceline (h.origin, tpos, TRUE, h);
+				if (trace_fraction >= 0.92)
+				{
+					score = d * (1.25 - 0.5 * (aim * normalize (dir)));
+					if (score < best_score)
+					{
+						best_score = score;
+						best = e;
+					}
+				}
+			}
+		}
+		e = e.chain;
+	}
+	return best;
+};
+
+entity(entity p, entity h, float hit_rad) FD_FindDashProximityHit =
+{
+	local entity e, best;
+	local float d, bd;
+
+	best = world;
+	bd = hit_rad;
+	e = findradius (h.origin, hit_rad);
+	while (e != world)
+	{
+		if (FD_IsEnemyTarget (p, e))
+		{
+			d = vlen (((e.absmin + e.absmax) * 0.5) - h.origin);
+			if (d < bd)
+			{
+				bd = d;
+				best = e;
+			}
+		}
+		e = e.chain;
+	}
+	return best;
+};
+
 void(entity p, entity h) FD_Touched =
 {
 	local entity	e;
@@ -644,7 +820,7 @@ void(entity p, entity h) FD_Touched =
 		return;
 	}
 	boom = FALSE;
-	if (e && e != p && e.health > 0 && e.takedamage && (e.classname == "player" || (e.flags & FL_MONSTER)))
+	if (e && FD_IsEnemyTarget (p, e))
 	{
 		h.enemy = e;
 		boom = TRUE;
@@ -664,10 +840,10 @@ void(entity p, entity h) FD_Touched =
 		FD_Blow (h);
 };
 
-// fire pressed: the head shoots off to whatever is under the crosshair; from now on it steers to where the pilot looks
+// fire pressed: the head shoots off to whatever is under the crosshair (with forgiving lock/aim assist)
 void(entity p) FD_Dash =
 {
-	local entity	h;
+	local entity	h, lock_t;
 	local vector	org, dir;
 
 	h = p.fd_head;
@@ -677,7 +853,16 @@ void(entity p) FD_Dash =
 	else
 		org = h.origin;
 	traceline (org, org + v_forward * 4096, FALSE, h);
-	dir = trace_endpos - h.origin;
+	if (FD_IsEnemyTarget (p, trace_ent))
+		dir = ((trace_ent.absmin + trace_ent.absmax) * 0.5) - h.origin;
+	else
+	{
+		lock_t = FD_FindDashAssistTarget (p, h, 3600, 0.90);
+		if (lock_t != world)
+			dir = ((lock_t.absmin + lock_t.absmax) * 0.5) - h.origin;
+		else
+			dir = trace_endpos - h.origin;
+	}
 	if (vlen (dir) < 80)
 		dir = v_forward;
 	dir = normalize (dir);
@@ -856,22 +1041,38 @@ void(entity h, entity pilot, entity targ) FD_XRayTrack =
 	else
 		nm = "HOSTILE";
 	hp = max (0, floor (targ.health));
-	dyaw = targ.angles_y - n.fd_xray_yaw;
+	local entity	vis_ent;
+	vis_ent = targ;
+	if (targ.jj_jet != world && !bm_wasfreed (targ.jj_jet))
+		vis_ent = targ.jj_jet;
+	else if (targ.jb_vehicle != world && !bm_wasfreed (targ.jb_vehicle))
+		vis_ent = targ.jb_vehicle;
+	else if (targ.fv_vehicle != world && !bm_wasfreed (targ.fv_vehicle))
+		vis_ent = targ.fv_vehicle;
+	else if (targ.rr_vehicle != world && !bm_wasfreed (targ.rr_vehicle))
+		vis_ent = targ.rr_vehicle;
+	else if (targ.wd_dozer != world && !bm_wasfreed (targ.wd_dozer))
+		vis_ent = targ.wd_dozer;
+	else if (targ.mmt_tank != world && !bm_wasfreed (targ.mmt_tank))
+		vis_ent = targ.mmt_tank;
+	else if (targ.veh_van != world && !bm_wasfreed (targ.veh_van))
+		vis_ent = targ.veh_van;
+	dyaw = vis_ent.angles_y - n.fd_xray_yaw;
 	dyaw = dyaw - 360 * rint (dyaw / 360);
 	// ~75 bytes a target: resend only on a change (or the heartbeat), not 20 times a second.
 	// The strings ride the same bit: the CSQC reader (robhead_xray.qc) expects them with every update
-	if (time < n.fd_xray_sent_t && vlen (targ.origin - n.fd_xray_pos) <= 8 && n.fd_xray_hp == hp && n.fd_xray_flags == fl
-		&& n.fd_xray_frame == targ.frame && n.fd_xray_skin == targ.skin && fabs (dyaw) <= 4 && n.fd_xray_scale == targ.scale
-		&& n.fd_xray_mdl == targ.model && n.netname == nm)
+	if (time < n.fd_xray_sent_t && vlen (vis_ent.origin - n.fd_xray_pos) <= 8 && n.fd_xray_hp == hp && n.fd_xray_flags == fl
+		&& n.fd_xray_frame == vis_ent.frame && n.fd_xray_skin == vis_ent.skin && fabs (dyaw) <= 4 && n.fd_xray_scale == vis_ent.scale
+		&& n.fd_xray_mdl == vis_ent.model && n.netname == nm)
 		return;
-	n.fd_xray_pos = targ.origin;
+	n.fd_xray_pos = vis_ent.origin;
 	n.fd_xray_hp = hp;
 	n.fd_xray_flags = fl;
-	n.fd_xray_mdl = targ.model;
-	n.fd_xray_frame = targ.frame;
-	n.fd_xray_skin = targ.skin;
-	n.fd_xray_yaw = targ.angles_y;
-	n.fd_xray_scale = targ.scale;
+	n.fd_xray_mdl = vis_ent.model;
+	n.fd_xray_frame = vis_ent.frame;
+	n.fd_xray_skin = vis_ent.skin;
+	n.fd_xray_yaw = vis_ent.angles_y;
+	n.fd_xray_scale = vis_ent.scale;
 	n.netname = nm;
 	n.fd_xray_sent_t = time + 0.4;	// CSQC hides a target not heard from for 0.6 s
 	n.SendFlags = n.SendFlags | 1;
@@ -1202,14 +1403,33 @@ float() FD_Frame =
 		}
 		else
 		{
-			k = FD_Clamp (dt * FD_STEER, 0, 1);
-			h.movedir = normalize (h.movedir + (v_forward - h.movedir) * k);
+			local entity assist_t, prox_t;
+			local vector steer_dir;
+			steer_dir = v_forward;
+			assist_t = FD_FindDashAssistTarget (self, h, 880, 0.78);
+			if (assist_t != world)
+				steer_dir = normalize (((assist_t.absmin + assist_t.absmax) * 0.5) - h.origin);
+			k = FD_Clamp (dt * ((assist_t != world) ? 11.5 : 8.5), 0, 1);
+			h.movedir = normalize (h.movedir + (steer_dir - h.movedir) * k);
 			h.velocity = h.movedir * autocvar_fd_dash;
 			h.angles = vectoangles (h.movedir);
-			if (FD_Move (h, h.velocity, dt))
+			prox_t = FD_FindDashProximityHit (self, h, 64);
+			if (prox_t != world)
+			{
+				h.enemy = prox_t;
+				FD_Blow (h);
+			}
+			else if (FD_Move (h, h.velocity, dt))
 			{
 				h.fd_scrape = 0;		// a clear step: the scrape (if any) is over
-				FD_CheckNearMiss (self, h);
+				prox_t = FD_FindDashProximityHit (self, h, 64);
+				if (prox_t != world)
+				{
+					h.enemy = prox_t;
+					FD_Blow (h);
+				}
+				else
+					FD_CheckNearMiss (self, h);
 			}
 			else
 				FD_Touched (self, h);

@@ -211,26 +211,22 @@ void() RH_AddXRayEntities =
 		if (time - t.rh_last_t <= 0.6 && !(t.rh_flags & 2) && t.rh_mdlname != "")
 		{
 			dist = vlen (t.origin - cam_org);
-			if (dist <= 3600)
+			if (dist <= 8192)
 			{
-				// Only hidden targets: a target in plain sight needs no glow over it
 				traceline (cam_org, t.origin + '0 0 24', TRUE, world);
-				if (trace_fraction < 0.995)
-				{
-					t.rh_occl = TRUE;
-					a = 1 - bound (0, (dist - 2200) / 1400, 0.45);
-					if (dist < 460)
-						col = '3.2 0.45 0.35';		// close: hot red
-					else
-						col = '0.55 2.8 3.2';		// bright cyan
-					if (!t.rh_sil)
-						t.rh_sil = spawn ();
-					if (!t.rh_sil2)
-						t.rh_sil2 = spawn ();
-					// solid bright body (EF_NODEPTHTEST | EF_FULLBRIGHT) + an additive glow shell around it
-					RH_SetupSil (t.rh_sil, t, 1, col, 0.95 * a, 8192 | 512);
-					RH_SetupSil (t.rh_sil2, t, 1.14, col * 0.7, (0.30 + 0.25 * pul) * a, 8192 | 512 | 32);
-				}
+				t.rh_occl = (trace_fraction < 0.995);
+				a = 1 - bound (0, (dist - 3200) / 4800, 0.35);
+				if (t.rh_occl)
+					col = (dist < 700) ? '4.5 0.35 0.25' : '0.35 3.6 4.5';
+				else
+					col = (dist < 700) ? '4.0 0.75 0.20' : '0.85 3.8 1.2';
+				if (!t.rh_sil)
+					t.rh_sil = spawn ();
+				if (!t.rh_sil2)
+					t.rh_sil2 = spawn ();
+				// Bright through-wall X-ray highlight + crisp neon glow rim on all enemies
+				RH_SetupSil (t.rh_sil, t, 1, col, 1.0 * a, 8192 | 512);
+				RH_SetupSil (t.rh_sil2, t, 1.18, col * 0.95, (t.rh_occl ? (0.52 + 0.32 * pul) : (0.35 + 0.25 * pul)) * a, 8192 | 512 | 32);
 			}
 		}
 		t = t.rh_next;
@@ -901,40 +897,32 @@ void(float w, float h) RH_DrawXRayHUD =
 					sp = cs_project (t.origin + '0 0 24');
 					if (sp_z > 0 && sp_x >= 12 && sp_x <= w - 12 && sp_y >= 12 && sp_y <= h - 12)
 					{
-						if (dist <= 3200)
+						if (dist <= 6500)
 						{
-							dfade = 1 - bound (0, (dist - 1500) / 1700, 0.55);
-							sp_top = cs_project (t.origin + '0 0 40');
+							dfade = 1 - bound (0, (dist - 2400) / 4100, 0.35);
+							sp_top = cs_project (t.origin + '0 0 42');
 							sp_bot = cs_project (t.origin - '0 0 22');
-							rad = bound (6, fabs (sp_bot_y - sp_top_y) * 0.5, 22);
-							locked = (fabs (sp_x - cx) < 26 && fabs (sp_y - cy) < 26);
-							tcol = (dist < 460 || locked) ? col_red : col_cyan;
-							if (!t.rh_occl)
-								RH_DrawTargetBracket (sp_x, sp_y, rad, 0.75 * dfade, tcol);
-							if (dist <= 2200 || locked)
-							{
-								tname = t.netname;
-								if (tname == "")
-									tname = "HOSTILE";
-								if (strlen (tname) > 14)
-									tname = substring (tname, 0, 14);
-								BM_ShadowCentered (sp_x, sp_y - rad - sz - 2, tname, sz, locked ? col_red : col_white, 0.85 * dfade);
-								if (locked)
-									BM_ShadowCentered (sp_x, sp_y + rad + 2, "LOCKED", sz * 0.85, col_red, 0.9);
-							}
+							rad = bound (9, fabs (sp_bot_y - sp_top_y) * 0.55, 28);
+							locked = (fabs (sp_x - cx) < 34 && fabs (sp_y - cy) < 34);
+							tcol = (dist < 650 || locked) ? col_red : (t.rh_occl ? col_cyan : col_amber);
+							RH_DrawTargetBracket (sp_x, sp_y, rad, 0.92 * dfade, tcol);
+							RH_DrawTargetBracket (sp_x, sp_y, max (4, rad - 2), 0.72 * dfade, tcol);
+							tname = t.netname;
+							if (tname == "")
+								tname = "HOSTILE";
+							if (strlen (tname) > 14)
+								tname = substring (tname, 0, 14);
+							tname = strcat (tname, " [", ftos (floor (dist)), "u]");
+							BM_ShadowCentered (sp_x, sp_y - rad - sz - 2, tname, sz, locked ? col_red : col_white, 0.92 * dfade);
+							if (locked)
+								BM_ShadowCentered (sp_x, sp_y + rad + 2, "LOCKED", sz * 0.9, col_red, 0.95);
+							else if (t.rh_occl)
+								BM_ShadowCentered (sp_x, sp_y + rad + 2, strcat ("HP ", ftos (floor (t.rh_hp))), sz * 0.8, col_cyan, 0.85 * dfade);
 						}
 					}
-					else if (dist <= 2400)
+					else if (dist <= 6500)
 					{
-						if (dist < off1_d)
-						{
-							off2 = off1; off2_d = off1_d;
-							off1 = t;    off1_d = dist;
-						}
-						else if (dist < off2_d)
-						{
-							off2 = t;    off2_d = dist;
-						}
+						RH_DrawEdgePip (t, cam_org, w, h, (dist < 900) ? col_red : col_cyan);
 					}
 				}
 			}
