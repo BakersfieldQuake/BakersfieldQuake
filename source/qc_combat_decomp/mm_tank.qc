@@ -1833,7 +1833,11 @@ void(entity p, entity tank) MMT_Enter =
 	}
 
 	pack = MMT_ClampPack (autocvar_mm_tank_soundpack);
-	sound (tank, CHAN_VOICE, MMT_Snd (pack, 5), 1.0, 0.30);
+	if (p.ishuman == 1 && time >= tank.mmt_horn_t)
+	{
+		tank.mmt_horn_t = time + 6.5;
+		sound (tank, CHAN_VOICE, MMT_Snd (pack, 5), 0.72, ATTN_NORM);
+	}
 	tank.mmt_eng_t = time + 0.05;
 	if (!p.mmt_hint_shown)
 	{
@@ -1968,10 +1972,10 @@ void(entity tank, entity driver) MMT_CheckPads =
 		}
 	}
 
-	e = find (world, classname, "trigger_push");
+	e = bm_push_head;
 	while (e != world)
 	{
-		if (MMT_OverlapPad (bmin, bmax, e))
+		if (!bm_wasfreed (e) && MMT_OverlapPad (bmin, bmax, e))
 		{
 			spd = e.speed;
 			if (!spd)
@@ -2000,7 +2004,7 @@ void(entity tank, entity driver) MMT_CheckPads =
 				BM_PushRemove (e);
 			return;
 		}
-		e = find (e, classname, "trigger_push");
+		e = e.bm_push_next;
 	}
 };
 
@@ -2159,8 +2163,8 @@ float() MMTank_DriveFrame =
 	pack = MMT_ClampPack (autocvar_mm_tank_soundpack);
 	if (brake_on && time >= tank.mmt_horn_t)
 	{
-		tank.mmt_horn_t = time + 1.15;
-		sound (tank, CHAN_VOICE, MMT_Snd (pack, 5), 1.0, 0.22);
+		tank.mmt_horn_t = time + 6.5;
+		sound (tank, CHAN_VOICE, MMT_Snd (pack, 5), 0.72, ATTN_NORM);
 	}
 
 	if (tank.mmt_state == MMT_STATE_FIRE)
@@ -2409,8 +2413,13 @@ void(entity tank, float forced) MMT_CatastrophicExplode =
 
 	MMT_ShakePlayers (org, 1300, 14.0);
 
-	// Flying tank bar + shrapnel (no tank wheels in explosion)
+	// Flying tank bar + 4 flying tank wheels + shrapnel
 	MMT_SpawnShrap ("progs/mm_tank_bar.md3", org + '0 0 24', '0 0 480' + ('1 0 0' * crandom () + '0 1 0' * crandom ()) * 240, 8.5);
+	makevectors ('0 1 0' * tank.angles_y);
+	MMT_SpawnWheelDebris (org + v_forward * 52 + v_right * 68 + '0 0 18', v_right * (240 + random () * 140) + v_forward * (90 + crandom () * 80) + '0 0 1' * (310 + random () * 150), 1, 9.0);
+	MMT_SpawnWheelDebris (org + v_forward * 52 - v_right * 68 + '0 0 18', v_right * (-240 - random () * 140) + v_forward * (90 + crandom () * 80) + '0 0 1' * (320 + random () * 150), -1, 9.0);
+	MMT_SpawnWheelDebris (org - v_forward * 52 + v_right * 68 + '0 0 18', v_right * (230 + random () * 140) - v_forward * (90 + crandom () * 80) + '0 0 1' * (295 + random () * 150), 1, 9.0);
+	MMT_SpawnWheelDebris (org - v_forward * 52 - v_right * 68 + '0 0 18', v_right * (-230 - random () * 140) - v_forward * (90 + crandom () * 80) + '0 0 1' * (305 + random () * 150), -1, 9.0);
 	i = 0;
 	while (i < 8)
 	{
@@ -2868,8 +2877,8 @@ void() MMTank_ClientGone =
 {
 	local entity tmp;
 
-	self.mmt_alias_sent = FALSE;
 	MMTank_Reset (self);
+	self.mmt_alias_sent = FALSE;
 	tmp = self.mmt_my_temp;
 	if (tmp != world && !bm_wasfreed (tmp) && tmp.classname == "misc_mm_tank" && tmp.mmt_temp && tmp.mmt_summoner == self && tmp.mmt_driver == world)
 	{

@@ -1146,6 +1146,8 @@ void() Veh_SecBlastThink =
 	fb.classname = "veh_fireball";
 	fb.movetype = MOVETYPE_NONE;
 	fb.solid = SOLID_NOT;
+	fb.effects = EF_FULLBRIGHT | EF_ADDITIVE;
+	fb.alpha = 0.85;
 	fb.scale = self.scale;
 	setmodel (fb, "progs/s_explodbig.spr");
 	setsize (fb, VEC_ORIGIN, VEC_ORIGIN);
@@ -1298,7 +1300,9 @@ void() Veh_ExplodeNow =
 	fb.classname = "veh_fireball";
 	fb.movetype = MOVETYPE_NONE;
 	fb.solid = SOLID_NOT;
-	fb.scale = Veh_IsKart (kind) ? 1.55 : 2.15;
+	fb.effects = EF_FULLBRIGHT | EF_ADDITIVE;
+	fb.alpha = 0.85;
+	fb.scale = Veh_IsKart (kind) ? 1.25 : 1.65;
 	setmodel (fb, "progs/s_explodbig.spr");
 	setsize (fb, VEC_ORIGIN, VEC_ORIGIN);
 	setorigin (fb, blast_org + '0 0 12');
@@ -1311,7 +1315,7 @@ void() Veh_ExplodeNow =
 	b.classname = "veh_sec_blast";
 	b.movetype = MOVETYPE_NONE;
 	b.solid = SOLID_NOT;
-	b.scale = Veh_IsKart (kind) ? 1.2 : 1.75;
+	b.scale = Veh_IsKart (kind) ? 0.95 : 1.35;
 	setsize (b, VEC_ORIGIN, VEC_ORIGIN);
 	setorigin (b, blast_org + crash_vel * 0.10 + '0 0 28');
 	b.think = Veh_SecBlastThink;
@@ -1810,6 +1814,11 @@ void() Veh_Think =
 			self.nextthink = time + autocvar_veh_respawn;
 			return;
 		}
+		if (self.gk_spawned || self.veh_temp)
+		{
+			Veh_RemoveSpawnKart (self);
+			return;
+		}
 		self.nextthink = -1;
 		return;
 	}
@@ -1871,10 +1880,10 @@ void() Veh_Think =
 	// ---- STATE 0: Intact Running Idle (frames 0..15, or 16..21 during bullet hit flinch)
 	if (self.veh_driver == world && self.veh_coast_until <= 0 && time >= self.veh_flinch_end)
 	{
+		if (self.gk_spawned && Veh_SpawnKartExpired (self))
+			return;
 		if (Veh_IsKart (self.veh_kind))
 		{
-			if (Veh_SpawnKartExpired (self))
-				return;
 			self.frame = 0;
 			self.nextthink = time + 0.5;
 			return;

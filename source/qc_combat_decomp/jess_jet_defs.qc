@@ -22,8 +22,11 @@ JESS JET - Definitions & Entity Fields (Combat+)
 
 float	JJ_SCALE			= 0.80;
 float	JJ_ONFOOT_SPEED		= 440;
-float	JJ_MAX_HSPEED		= 470;
-float	JJ_MAX_VSPEED		= 290;
+float	JJ_MAX_HSPEED		= 780;		// matches John Bird cruise speed (JB_SPEED_CRUISE)
+float	JJ_SPEED_SWOOP		= 1280;		// SHIFT (+button4) boost speed (matches JB_SPEED_SWOOP)
+float	JJ_SPEED_CARVE_MAX	= 440;		// extra airspeed from sweeping/carving mouse
+float	JJ_SPEED_STRAFE		= 500;		// lateral strafe speed
+float	JJ_MAX_VSPEED		= 460;		// SPACE / C vertical climb & dive speed (matches JB_SPEED_CLIMB)
 float	JJ_REFIRE			= 0.62;
 float	JJ_ROCKET_SPEED		= 920;
 float	JJ_ROCKET_DMG		= 42;
@@ -31,8 +34,8 @@ float	JJ_ROCKET_RADIUS	= 115;
 float	JJ_MAX_AMMO			= 10;
 float	JJ_AMMO_RECHARGE_DELAY = 0.90;
 float	JJ_AMMO_RECHARGE_TIME = 1.65;
-float	JJ_MAX_FUEL			= 24.0;
-float	JJ_FUEL_REGEN		= 2.6;
+float	JJ_MAX_FUEL			= 25.0;
+float	JJ_FUEL_REGEN		= 4.0;
 
 float	JJ_TRANS_NONE		= 0;
 float	JJ_TRANS_CHARGE		= 1;
@@ -134,6 +137,11 @@ entity	jj_jet_head;
 .entity	jj_seek;
 .float	jj_safe_t;
 .float	jj_born;
+.float	jj_prev_yaw;
+.float	jj_prev_pitch;
+.float	jj_carve_spd;
+.float	jj_spin_end;
+.float	jj_spin_cd;
 
 void() JJ_Precache;
 void() JJ_MapInit;

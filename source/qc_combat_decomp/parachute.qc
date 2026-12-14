@@ -577,7 +577,9 @@ float() Para_Frame =
 	if (!self.para_on)
 		return FALSE;
 
-	if (self.health <= 0 || self.deadflag || self.veh_van != world || self.mmt_tank != world || self.jb_vehicle != world || self.rr_vehicle != world || EricCannon_Active (self))
+	if (self.health <= 0 || self.deadflag || self.veh_van != world || self.veh_ride != world || self.mmt_tank != world
+		|| self.jb_vehicle != world || self.rr_vehicle != world || self.fv_vehicle != world
+		|| WD_Active (self) || JJ_Active (self) || FD_Flying (self) || EricCannon_Active (self))
 	{
 		Para_Reset (self);
 		return FALSE;
@@ -1186,13 +1188,14 @@ void(entity p, entity tank) Para_TankBailToChute =
 	tank.mmt_yawrate = 0;
 	sound (tank, CHAN_BODY, "misc/null.wav", 1, ATTN_NORM);
 	sound (tank, CHAN_ITEM, "misc/null.wav", 1, ATTN_NORM);
-	if (tank.mmt_cam != world)
+	if (tank.mmt_cam != world && !bm_wasfreed (tank.mmt_cam))
 	{
 		remove (tank.mmt_cam);
 		tank.mmt_cam = world;
 	}
 	p.mmt_tank = world;
 	p.mmt_st_active = 0;
+	MMT_UnhidePlayer (p);
 
 	Para_TankDetach (tank, FALSE);
 	Para_StartFootDrop (p, exit_org, yaw, exit_vel);

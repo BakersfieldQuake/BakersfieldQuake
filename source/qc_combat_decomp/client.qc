@@ -1094,6 +1094,7 @@ void() execute_changelevel =
 		MMTank_ClientGone();
 		WD_ClientGone();
 		JJ_ClientGone();
+		Para_Reset(e);
 		FD_Reset(e);
 		e = find(e, classname, "player");
 	}
@@ -1187,14 +1188,14 @@ void() changelevel_touch =
 void() spawn_teleporter_particles_big =
 {
 	pointparticles(particleeffectnum(/*42590i*/"teleporter_particles_big"), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 	self.think = spawn_teleporter_particles_big;
 };
 
 void() spawn_slipgate_soak_in_effect =
 {
 	pointparticles(particleeffectnum(/*42615i*/"slipgate_soak_in_effect"), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 	self.think = spawn_slipgate_soak_in_effect;
 };
 
@@ -1203,14 +1204,14 @@ void() spawn_slipgate_soak_in_and_fog =
 	particleeffectnum(/*42615i*/"slipgate_soak_in_effect");
 	pointparticles(particleeffectnum(/*42615i*/"slipgate_soak_in_effect"), (self.origin - '0 0 80'), VEC_ORIGIN, 1);
 	pointparticles(particleeffectnum(/*42639i*/"slipgate_red_fog_effect"), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 	self.think = spawn_slipgate_soak_in_and_fog;
 };
 
 void() spawn_slipgate_rising_stars_effect =
 {
 	pointparticles(particleeffectnum(/*42663i*/"slipgate_rising_stars_effect"), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 	self.think = spawn_slipgate_rising_stars_effect;
 };
 
@@ -1219,14 +1220,14 @@ void() spawn_slipgate_red_fog_and_stars =
 	particleeffectnum(/*42663i*/"slipgate_rising_stars_effect");
 	pointparticles(particleeffectnum(/*42663i*/"slipgate_rising_stars_effect"), (self.origin - '0 0 85'), VEC_ORIGIN, 1);
 	pointparticles(particleeffectnum(/*42639i*/"slipgate_red_fog_effect"), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 	self.think = spawn_slipgate_red_fog_and_stars;
 };
 
 void() spawn_slipgate_red_fog_effect =
 {
 	pointparticles(particleeffectnum(/*42639i*/"slipgate_red_fog_effect"), self.origin, VEC_ORIGIN, 1);
-	self.nextthink = (time + 0.000650);
+	self.nextthink = (time + 0.04);
 	self.think = spawn_slipgate_red_fog_effect;
 };
 
@@ -1490,7 +1491,7 @@ void() ClientKill =
 	// get out of any vehicle first: T_Damage routes a driver's damage to the van/tank/bird,
 	// so the 50000 would blow up the vehicle (and credit its last shooter) instead of killing him
 	v = self.veh_van;
-	if (((v != world) && (v.veh_driver == self)))
+	if (((v != world) && !bm_wasfreed(v) && (v.veh_driver == self)))
 	{
 		pos = v.origin + '0 0 40';
 		if (Veh_ExitSpot(v, self))
@@ -1512,13 +1513,13 @@ void() ClientKill =
 	}
 	self.mmt_tank = world;
 	v = self.jb_vehicle;
-	if (((v != world) && (v.jb_pilot == self)))
+	if (((v != world) && !bm_wasfreed(v) && (v.jb_pilot == self)))
 	{
 		JB_Leave(v, JB_FindExitPos(v, self), '0 0 0', FALSE);
 	}
 	self.jb_vehicle = world;
 	v = self.rr_vehicle;
-	if (((v != world) && (v.rr_pilot == self)))
+	if (((v != world) && !bm_wasfreed(v) && (v.rr_pilot == self)))
 	{
 		RR_Leave(v, RR_FindExitPos(v, self), '0 0 0', FALSE);
 	}
@@ -1527,6 +1528,12 @@ void() ClientKill =
 	{
 		EricCannon_Reset(self);	// also gives back takedamage, so the kill below lands
 	}
+	Para_Reset(self);
+	WD_Reset(self);
+	JJ_Reset(self);
+	FlyVeh_Reset(self);
+	FD_Reset(self);
+	Cyrax_ResetPlayer(self);
 	self.bm_prot_t = 0;
 	self.invincible_finished = 0;
 	self.deathtype = "suicide";
@@ -3060,7 +3067,7 @@ float(entity p) CL_InVehicleHidden =
 		return TRUE;
 	if (p.rr_vehicle != world && !bm_wasfreed(p.rr_vehicle) && p.rr_vehicle.rr_pilot == p)
 		return TRUE;
-	if ((p.ec_cannon_ent != world && !bm_wasfreed(p.ec_cannon_ent)) || p.ec_watch_until > time)
+	if ((p.ec_cannon_ent != world && !bm_wasfreed(p.ec_cannon_ent) && p.ec_cannon_ent.ec_state != EC_STATE_MOUNTED) || p.ec_watch_until > time)
 		return TRUE;
 	if (p.para_on)
 		return TRUE;
@@ -3259,13 +3266,16 @@ void() PlayerPreThink =
 											self.skin = 0;
 											self.colormod = '1 1 1';
 										}
-										if ((oldnodraw && CL_InVehicleHidden(self)))
-										{
-											self.effects = (self.effects | EF_NODRAW);	// a vehicle hid him: keep it
-										}
 									}
-									modelindex_player = self.modelindex;
-									setsize(self, VEC_HULL_MIN, VEC_HULL_MAX);
+									if (CL_InVehicleHidden(self))
+									{
+										self.effects = (self.effects | EF_NODRAW);
+									}
+									else if (self.health > 0 && !self.deadflag)
+									{
+										modelindex_player = self.modelindex;
+										setsize(self, VEC_HULL_MIN, VEC_HULL_MAX);
+									}
 								}
 							}
 						}

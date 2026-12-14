@@ -2662,6 +2662,7 @@ void() setDamageSkin =
 void() PlayerDie =
 {
 	local float i;
+	local entity dv;
 
 	FunGun_PlayerDie();
 	HeldVwep_Clear(self);
@@ -2669,6 +2670,38 @@ void() PlayerDie =
 	Para_Reset(self);
 	WD_Reset(self);
 	JJ_Reset(self);
+	TW_Reset(self);
+	FD_Reset(self);
+	if (EricCannon_Active(self))
+		EricCannon_Reset(self);
+	Cyrax_ResetPlayer(self);
+	dv = self.veh_van;
+	if (dv != world && !bm_wasfreed(dv) && dv.veh_driver == self)
+		Veh_Leave(dv, dv.origin + '0 0 40', '0 0 0', (dv.veh_state == VEH_STATE_WRECK));
+	self.veh_van = world;
+	if (Veh_Riding(self))
+		Veh_LeavePassenger(self, TRUE);
+	dv = self.mmt_tank;
+	if (dv != world && !bm_wasfreed(dv) && dv.classname == "misc_mm_tank" && dv.mmt_driver == self)
+		MMT_Leave(dv, self, TRUE);
+	self.mmt_tank = world;
+	dv = self.jb_vehicle;
+	if (dv != world && !bm_wasfreed(dv) && dv.jb_pilot == self)
+		JB_Leave(dv, self.origin, '0 0 0', dv.jb_dying);
+	self.jb_vehicle = world;
+	dv = self.rr_vehicle;
+	if (dv != world && !bm_wasfreed(dv) && dv.rr_pilot == self)
+		RR_Leave(dv, self.origin, '0 0 0', dv.rr_dying);
+	self.rr_vehicle = world;
+	if (self.fv_vehicle != world)
+		FlyVeh_Reset(self);
+	if (self.ishuman == 1 && self.clientcamera != self)
+	{
+		self.clientcamera = self;
+		msg_entity = self;
+		WriteByte(MSG_ONE, 5);		// svc_setview
+		WriteEntity(MSG_ONE, self);
+	}
 	if ((autocvar_chasecam_death_view && !cvar("chase_active")))
 	{
 		stuffcmd(self, "chase_active 1\n");

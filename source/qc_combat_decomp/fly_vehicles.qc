@@ -478,14 +478,18 @@ void(entity p, vector pos, vector vel, float yaw) FV_ReleasePlayer =
 		WriteEntity (MSG_ONE, p);
 	}
 	p.fv_vehicle = world;
-	p.movetype = (p.fv_oldmove > 0) ? p.fv_oldmove : MOVETYPE_WALK;
-	p.solid = (p.fv_oldsolid > 0) ? p.fv_oldsolid : SOLID_SLIDEBOX;
-	p.alpha = 1;
 	p.effects = p.effects - (p.effects & EF_NODRAW);
-	setmodel (p, "progs/player_torso.mdl");
-	setsize (p, VEC_HULL_MIN, VEC_HULL_MAX);
-	setorigin (p, pos);
+	p.alpha = 1;
+	if (p.health > 0 && !p.deadflag && p.classname == "player")
+	{
+		p.movetype = (p.fv_oldmove > 0 && p.fv_oldmove != MOVETYPE_NONE) ? p.fv_oldmove : MOVETYPE_WALK;
+		p.solid = (p.fv_oldsolid > 0 && p.fv_oldsolid != SOLID_NOT) ? p.fv_oldsolid : SOLID_SLIDEBOX;
+		setmodel (p, "progs/player_torso.mdl");
+		setsize (p, VEC_HULL_MIN, VEC_HULL_MAX);
+		setorigin (p, pos);
+	}
 	p.velocity = vel;
+	p.flags = p.flags - (p.flags & FL_ONGROUND);
 	p.angles = '0 0 0';
 	p.angles_y = yaw;
 	p.v_angle = '0 0 0';
@@ -502,7 +506,7 @@ void(entity p, vector pos, vector vel, float yaw) FV_ReleasePlayer =
 
 void(entity p, entity fv) FV_UpdateCamera =
 {
-	local vector cam_pos, eye, fwd, ang;
+	local vector cam_pos, eye, fwd;
 	local float back_d, up_d;
 
 	if (fv.fv_cam == world)
@@ -530,9 +534,8 @@ void(entity p, entity fv) FV_UpdateCamera =
 		cam_pos = trace_endpos + fwd * 8;
 
 	setorigin (fv.fv_cam, cam_pos);
-	ang = vectoangles (fv.origin + '0 0 34' + fwd * 120 - cam_pos);
-	ang_x = 0 - ang_x;
-	fv.fv_cam.angles = ang;
+	fv.fv_cam.angles = p.v_angle;
+	fv.fv_cam.angles_z = 0;
 };
 
 void(entity fv, vector exit_pos, vector exit_vel, float exploding) FV_Leave =
@@ -612,7 +615,7 @@ void(entity p, entity fv) FV_Enter =
 	local entity cam, oldself;
 
 	if (p.health <= 0 || p.fv_vehicle != world || p.jb_vehicle != world || p.rr_vehicle != world
-		|| p.veh_van != world || p.veh_ride != world || FD_Flying (p) || EricCannon_Active (p) || MMTank_Driving (p) || WD_Active (p) || JJ_Active (p))
+		|| p.veh_van != world || p.veh_ride != world || p.para_on || FD_Flying (p) || EricCannon_Active (p) || MMTank_Driving (p) || WD_Active (p) || JJ_Active (p))
 		return;
 
 	KY_CamDetach (p);
@@ -1068,7 +1071,7 @@ float() FlyVeh_Frame =
 	local float dt, fwd_in, str_in, up_in, swooping, max_spd, yaw_rate, target_roll, k, shot_spd, best_d, d;
 	local float yaw_delta, pitch_delta, ang_rate, carve_bonus, prev_carve, pull_tgt, grav, maxv;
 	local float slow_mult, combat_on, c_flags, s_flags, ammo_prog;
-	local vector wish, dir_ang, muz, aim_dir;
+	local vector wish, dir_ang, muz, aim_dir, aim_start, aim_pt;
 
 	fv = self.fv_vehicle;
 	if (fv == world)
@@ -1386,10 +1389,18 @@ float() FlyVeh_Frame =
 	{
 		if (fv.fv_ammo > 0)
 		{
-			muz = FV_LocalToWorld (fv, '28 0 26');
 			makevectors (self.v_angle);
-			traceline (FV_LocalToWorld (fv, '22 0 42'), FV_LocalToWorld (fv, '22 0 42') + v_forward * 2048, FALSE, fv);
-			aim_dir = normalize (trace_endpos - muz);
+			aim_start = (fv.fv_cam != world && !bm_wasfreed (fv.fv_cam)) ? fv.fv_cam.origin : (fv.origin + '0 0 36');
+			muz = fv.origin + '0 0 26' + v_forward * 28;
+			traceline (fv.origin + '0 0 26', muz, TRUE, fv);
+			if (trace_fraction < 1.0)
+				muz = trace_endpos - v_forward * 6;
+			traceline (aim_start, aim_start + v_forward * 4096, FALSE, fv);
+			aim_pt = trace_endpos;
+			if (vlen (aim_pt - aim_start) > 120 && ((aim_pt - muz) * v_forward) > 48)
+				aim_dir = normalize (aim_pt - muz);
+			else
+				aim_dir = v_forward;
 			if (time >= fv.fv_fire_t)
 			{
 				fv.fv_fire_t = time + 0.24;
@@ -1976,7 +1987,7 @@ float() FlyVeh_TryEnterKey =
 	local float df;
 
 	if (self.health <= 0 || self.fv_vehicle != world || self.jb_vehicle != world || self.rr_vehicle != world
-		|| self.veh_van != world || self.veh_ride != world || EricCannon_Active (self) || MMTank_Driving (self) || FD_Flying (self) || WD_Active (self) || JJ_Active (self))
+		|| self.veh_van != world || self.veh_ride != world || self.para_on || EricCannon_Active (self) || MMTank_Driving (self) || FD_Flying (self) || WD_Active (self) || JJ_Active (self))
 		return FALSE;
 	fv = FlyVeh_NearParked (self);
 	if (fv == world)
@@ -2073,7 +2084,8 @@ float(float kind) FlyVeh_SummonKind =
 	local float cd_until;
 
 	if (self.health <= 0 || self.fv_vehicle != world || self.jb_vehicle != world || self.rr_vehicle != world
-		|| self.veh_van != world || self.veh_ride != world || self.fd_head != world)
+		|| self.veh_van != world || self.veh_ride != world || self.fd_head != world
+		|| self.para_on || EricCannon_Active (self) || MMTank_Driving (self) || WD_Active (self) || JJ_Active (self))
 		return FALSE;
 
 	cd_until = max (self.fv_cooldown_t, self.jb_cooldown_t);

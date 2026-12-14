@@ -593,10 +593,10 @@ float(entity rr, entity pilot) RR_CheckPads =
 		}
 	}
 
-	e = find (world, classname, "trigger_push");
+	e = bm_push_head;
 	while (e != world)
 	{
-		if (RR_OverlapPad (bmin, bmax, e))
+		if (!bm_wasfreed (e) && RR_OverlapPad (bmin, bmax, e))
 		{
 			spd = e.speed;
 			if (!spd)
@@ -631,7 +631,7 @@ float(entity rr, entity pilot) RR_CheckPads =
 				BM_PushRemove (e);
 			return TRUE;
 		}
-		e = find (e, classname, "trigger_push");
+		e = e.bm_push_next;
 	}
 	return FALSE;
 };
@@ -978,7 +978,6 @@ float() RocketRider_Frame =
 		rr.rr_boosting = FALSE;
 		if (up_in > 0)
 			up_in = 0;
-		rr.velocity_z = max (-460, rr.velocity_z - 320 * dt);
 		if (self.ishuman == 1 && time >= rr.rr_fuel_empty_t)
 		{
 			rr.rr_fuel_empty_t = time + 2.4;
@@ -986,8 +985,8 @@ float() RocketRider_Frame =
 		}
 	}
 
-	// SHIFT (+button4): Rechargeable Afterburner Boost (1280 u/s)
-	if (self.button4)
+	// SHIFT (+button4): Rechargeable Afterburner Boost (1280 u/s) — requires fuel!
+	if (self.button4 && rr.rr_fuel > 0)
 	{
 		if (rr.rr_boosting)
 		{
@@ -1100,6 +1099,12 @@ float() RocketRider_Frame =
 			rr.velocity_z = rr.velocity_z * bound (0, 1 - dt * 2.8, 1) - 24 * dt;
 		}
 
+		if (rr.rr_fuel <= 0)
+		{
+			max_spd = min (max_spd, RR_SPEED_CRUISE * 0.55);
+			rr.velocity_z = max (-460, min (rr.velocity_z, 0) - 320 * dt);
+		}
+
 		if (vlen (rr.velocity) > max_spd)
 			rr.velocity = normalize (rr.velocity) * max_spd;
 	}
@@ -1154,6 +1159,8 @@ void() RR_Respawn =
 	self.enemy = world;
 	self.health = RR_MAX_HP;
 	self.max_health = RR_MAX_HP;
+	self.rr_fuel = RR_MAX_FUEL;
+	self.rr_boost_energy = 100;
 	self.skin = 0;
 	self.alpha = 1;
 	self.scale = 1.0;

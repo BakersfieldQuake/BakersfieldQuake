@@ -69,7 +69,7 @@ void(float raw_w, float raw_h) JJ_DrawHUD =
 
 	if (mode == 1)
 	{
-		lbl = strcat ("^6JESS POWER-UP ^7HP ", ftos (hp), " ^6| ^7SPD ", ftos (spd), " u/s ^6| ^2M1: COPTER  ^3SPACE/H: EXIT");
+		lbl = strcat ("^6JESS POWER-UP ^7HP ", ftos (hp), " ^6| ^7SPD ", ftos (spd), " u/s ^6| ^2M1: COPTER  ^3H: EXIT");
 		BM_ShadowColorRight (rx, ry, lbl, 5.0, 0.95);
 		bm_topright_y = ry + row_step;
 		return;
@@ -100,7 +100,7 @@ void(float raw_w, float raw_h) JJ_DrawHUD =
 		lbl = strcat ("^6JESS COPTER ^7HP ", ftos (hp), " ^6| ^7FUEL ", ftos (fuel), "% ^6| ^7AMMO ", rkt_s);
 		BM_ShadowColorRight (rx, ry, lbl, 5.0, 0.95);
 		ry = ry + row_step;
-		BM_ShadowColorRight (rx, ry, "^7M1: FIRE  ^6|  ^7WASD+AIM: FLY  ^6|  ^7C: DOWN  ^6|  ^7K: CAM  ^6|  ^3SPACE / H: JUMP OUT", 4.4, 0.92);
+		BM_ShadowColorRight (rx, ry, "^7M1: FIRE ^6| ^7SPACE: UP ^6| ^7C: DOWN ^6| ^7SHIFT: BOOST ^6| ^7R: FLIP ^6| ^7K: CAM ^6| ^3H/P: EXIT", 4.2, 0.92);
 		bm_topright_y = ry + row_step;
 	}
 };

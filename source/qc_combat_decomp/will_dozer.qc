@@ -709,18 +709,19 @@ void(entity dozer, entity target, float kind) WD_CaptureIntoOrbit =
 	}
 	if (kind == WD_ORB_VEH)
 	{
-		// Eject any driver/pilot safely before lifting the vehicle
+		// Eject any driver/pilot & passengers safely before lifting the vehicle
 		if (target.veh_driver != world && !bm_wasfreed (target.veh_driver))
-		{
 			Veh_DriverBail (target);
+		if (target.veh_kind > 0)
 			Veh_AllPassengersBail (target, FALSE);
-		}
 		if (target.classname == "misc_mm_tank" && target.mmt_driver != world && !bm_wasfreed (target.mmt_driver))
 			MMT_Leave (target, target.mmt_driver, FALSE);
 		if (target.fv_pilot != world && !bm_wasfreed (target.fv_pilot))
-		{
 			FV_Leave (target, FV_FindExitPos (target, target.fv_pilot), '0 0 260', TRUE);
-		}
+		if (target.classname == "misc_vehicle_johnbird" && target.jb_pilot != world && !bm_wasfreed (target.jb_pilot))
+			JB_Leave (target, JB_FindExitPos (target, target.jb_pilot), '0 0 260', TRUE);
+		if (target.classname == "misc_vehicle_rocketrider" && target.rr_pilot != world && !bm_wasfreed (target.rr_pilot))
+			RR_Leave (target, RR_FindExitPos (target, target.rr_pilot), '0 0 260', TRUE);
 		// No orphaned tank accessories while the body is being carried.
 		if (target.classname == "misc_mm_tank")
 		{
@@ -1482,9 +1483,28 @@ void() WD_DozerThink =
 		self.frame = 36 + min (3, floor ((time - self.wd_wreck_t) * 6));
 		if (time >= self.wd_wreck_t + 6.0)
 		{
-			// Clean up wrecked dozer; power-up respawns on its own timer
-			if (self.wd_driver != world)
+			// Unlink from wd_dozer_head before removing so remaining dozers stay traversable!
+			local entity prev_d, cur_d;
+			if (self.wd_driver != world && !bm_wasfreed (self.wd_driver))
 				WD_LeaveDozer (self, self.wd_driver, TRUE);
+			if (wd_dozer_head == self)
+				wd_dozer_head = self.wd_list_next;
+			else
+			{
+				prev_d = wd_dozer_head;
+				cur_d = (prev_d != world) ? prev_d.wd_list_next : world;
+				while (cur_d != world && !bm_wasfreed (cur_d))
+				{
+					if (cur_d == self)
+					{
+						prev_d.wd_list_next = self.wd_list_next;
+						break;
+					}
+					prev_d = cur_d;
+					cur_d = cur_d.wd_list_next;
+				}
+			}
+			self.wd_list_next = world;
 			remove (self);
 			return;
 		}
@@ -2270,8 +2290,12 @@ float() WD_TryEnterKey =
 	d = WD_NearFreeDozer (self);
 	if (d != world)
 	{
+		if (self.veh_van != world || self.veh_ride != world || self.mmt_tank != world || self.jb_vehicle != world
+			|| self.fv_vehicle != world || self.rr_vehicle != world || self.jj_jet != world || self.jj_onfoot
+			|| self.para_on || FD_Flying (self) || EricCannon_Active (self))
+			return FALSE;
 		WD_EnterDozer (self, d);
-		return TRUE;
+		return (self.wd_dozer == d);
 	}
 	return FALSE;
 };
@@ -2309,7 +2333,10 @@ void() WD_Impulse =
 	if (self.impulse == 183)
 	{
 		self.impulse = 0;
-		if (self.health <= 0 || self.wd_dozer != world)
+		if (self.health <= 0 || self.wd_dozer != world || self.veh_van != world || self.veh_ride != world
+			|| self.mmt_tank != world || self.jb_vehicle != world || self.fv_vehicle != world
+			|| self.rr_vehicle != world || self.jj_jet != world || self.jj_onfoot || self.para_on
+			|| FD_Flying (self) || EricCannon_Active (self))
 			return;
 		WD_SummonDozer (self);
 		return;
@@ -2322,6 +2349,8 @@ void(entity p) WD_Reset =
 
 	if (!p || p == world)
 		return;
+	if (p.wd_orb_owner != world)
+		WD_DetachFromOrbit (p);
 	d = p.wd_dozer;
 	if (d != world && !bm_wasfreed (d) && d.wd_driver == p)
 		WD_LeaveDozer (d, p, TRUE);
@@ -2340,6 +2369,12 @@ void(entity p) WD_Reset =
 	p.wd_st_flags = 0;
 	WD_ClearCamera (p);
 	WD_UnhidePlayer (p);
+	if (p.health > 0 && !p.deadflag && !p.bm_obs && p.classname == "player" && p.movetype == MOVETYPE_NONE)
+	{
+		p.movetype = MOVETYPE_WALK;
+		p.solid = SOLID_SLIDEBOX;
+		p.takedamage = DAMAGE_AIM;
+	}
 };
 
 void() WD_ClientGone =

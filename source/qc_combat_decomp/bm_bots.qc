@@ -1796,9 +1796,9 @@ float(vector dir) BM_BotSlopeOpen =
 float() BM_BotDriveVehicle =
 {
 	local entity veh, p, foe, vis_foe;
-	local float is_tank, is_kart, probe_dist, fwd_f, left_f, right_f, on_fire;
+	local float is_tank, is_kart, probe_dist, fwd_f, left_f, right_f, left_w, right_w, rear_f, on_fire, piv_only;
 	local float dist, foe_d, vis_d, steer_yaw, diff, veh_yaw, aim_err_y, aim_err_x;
-	local vector org, aim_vec, ang, delta, fwd, lft, rgt;
+	local vector org, aim_vec, ang, delta, fwd, lft, rgt, bmin, bmax;
 
 	is_tank = (self.mmt_tank != world);
 	veh = is_tank ? self.mmt_tank : self.veh_van;
@@ -1866,7 +1866,7 @@ float() BM_BotDriveVehicle =
 	if (is_kart && autocvar_bm_kartmode > 0 && !on_fire && self.bm_bot_veh_stuck_n < 3 && time >= self.bm_bot_veh_end && foe != world && foe_d < 950)
 		self.bm_bot_veh_end = time + 12;
 
-	if (on_fire || time >= self.bm_bot_veh_end || self.bm_bot_veh_stuck_n >= 3)
+	if (on_fire || time >= self.bm_bot_veh_end || self.bm_bot_veh_stuck_n >= (is_tank ? 5 : 3))
 	{
 		self.button0 = FALSE;
 		self.button2 = FALSE;
@@ -1879,19 +1879,19 @@ float() BM_BotDriveVehicle =
 		return TRUE;
 	}
 
-	// Periodic movement progress check to detect wall wedges
+	// Periodic movement progress check to detect wall wedges (ignore intentional in-place tank pivot turns)
 	if (time >= self.bm_bot_veh_stuck_t)
 	{
 		delta = veh.origin - self.bm_bot_veh_stuck_org;
 		delta_z = 0;
 		self.bm_bot_veh_stuck_org = veh.origin;
 		self.bm_bot_veh_stuck_t = time + 0.75;
-		if (vlen (delta) < 36)
+		if (vlen (delta) < 32 && !(is_tank && fabs (veh.mmt_yawrate) > 38 && time >= self.bm_bot_veh_rev))
 		{
 			self.bm_bot_veh_stuck_n = self.bm_bot_veh_stuck_n + 1;
 			if (time >= self.bm_bot_veh_rev)
 			{
-				self.bm_bot_veh_rev = time + 0.75 + random () * 0.45;
+				self.bm_bot_veh_rev = time + 0.85 + random () * 0.45;
 				self.bm_bot_veh_rev_dir = (random () < 0.5) ? -1 : 1;
 			}
 		}
@@ -1899,30 +1899,65 @@ float() BM_BotDriveVehicle =
 			self.bm_bot_veh_stuck_n = 0;
 	}
 
-	// Forward & angled wall whiskers from vehicle chassis
+	// Hull-aware probes from vehicle chassis (tank uses full chassis tracebox vs entities & walls)
 	veh_yaw = veh.angles_y;
-	probe_dist = is_tank ? 280 : 220;
-	org = veh.origin + '0 0 28';
+	probe_dist = is_tank ? 340 : 220;
+	org = veh.origin + (is_tank ? '0 0 24' : '0 0 28');
+	bmin = is_tank ? '-86 -86 0' : '-28 -28 0';
+	bmax = is_tank ? '86 86 96' : '28 28 52';
 	makevectors ('0 1 0' * veh_yaw);
 	fwd = v_forward;
-	traceline (org, org + fwd * probe_dist, TRUE, veh);
+	if (is_tank)
+		tracebox (org, bmin, bmax, org + fwd * probe_dist, FALSE, veh);
+	else
+		traceline (org, org + fwd * probe_dist, TRUE, veh);
 	fwd_f = trace_fraction;
+
 	makevectors ('0 1 0' * frik_anglemod (veh_yaw + 34));
 	lft = v_forward;
-	traceline (org, org + lft * probe_dist, TRUE, veh);
+	if (is_tank)
+		tracebox (org, bmin, bmax, org + lft * probe_dist, FALSE, veh);
+	else
+		traceline (org, org + lft * probe_dist, TRUE, veh);
 	left_f = trace_fraction;
+
 	makevectors ('0 1 0' * frik_anglemod (veh_yaw - 34));
 	rgt = v_forward;
-	traceline (org, org + rgt * probe_dist, TRUE, veh);
+	if (is_tank)
+		tracebox (org, bmin, bmax, org + rgt * probe_dist, FALSE, veh);
+	else
+		traceline (org, org + rgt * probe_dist, TRUE, veh);
 	right_f = trace_fraction;
 
-	if (fwd_f < 0.30 && time >= self.bm_bot_veh_rev)
+	left_w = left_f;
+	right_w = right_f;
+	rear_f = 1.0;
+	if (is_tank)
 	{
-		self.bm_bot_veh_rev = time + 0.65 + random () * 0.45;
-		self.bm_bot_veh_rev_dir = (left_f > right_f) ? -1 : 1;
+		makevectors ('0 1 0' * frik_anglemod (veh_yaw + 68));
+		tracebox (org, bmin, bmax, org + v_forward * (probe_dist * 0.75), FALSE, veh);
+		left_w = trace_fraction;
+		makevectors ('0 1 0' * frik_anglemod (veh_yaw - 68));
+		tracebox (org, bmin, bmax, org + v_forward * (probe_dist * 0.75), FALSE, veh);
+		right_w = trace_fraction;
+		tracebox (org, bmin, bmax, org - fwd * 180, FALSE, veh);
+		rear_f = trace_fraction;
 	}
 
-	// Determine desired travel yaw: direct pursuit if enemy is in sight, otherwise cruise the most open street lane
+	if (fwd_f < 0.28 && time >= self.bm_bot_veh_rev)
+	{
+		if (is_tank && rear_f < 0.25)
+			self.bm_bot_veh_rev = 0;		// wall behind tank too: pivot in place instead of reversing into wall
+		else
+		{
+			self.bm_bot_veh_rev = time + 0.75 + random () * 0.45;
+			self.bm_bot_veh_rev_dir = ((left_f + left_w) > (right_f + right_w)) ? -1 : 1;
+		}
+	}
+	if (is_tank && time < self.bm_bot_veh_rev && rear_f < 0.18)
+		self.bm_bot_veh_rev = 0;
+
+	// Determine desired travel yaw: direct pursuit if enemy is in sight, otherwise cruise open lanes
 	if (vis_foe != world)
 	{
 		delta = vis_foe.origin - veh.origin;
@@ -1934,9 +1969,9 @@ float() BM_BotDriveVehicle =
 	{
 		diff = 0;
 		if (left_f > fwd_f + 0.12 && left_f >= right_f)
-			diff = 35;
+			diff = 38;
 		else if (right_f > fwd_f + 0.12)
-			diff = -35;
+			diff = -38;
 		else if (self.enemy != world)
 		{
 			delta = self.enemy.origin - veh.origin;
@@ -1944,14 +1979,15 @@ float() BM_BotDriveVehicle =
 			steer_yaw = vectoyaw (delta);
 			diff = angcomp (steer_yaw, veh_yaw);
 			if (fwd_f < 0.72)
-				diff = (left_f > right_f) ? 45 : -45;
+				diff = ((left_f + left_w) > (right_f + right_w)) ? 55 : -55;
 		}
 	}
 	if (fwd_f < 0.55)
-		diff = (left_f > right_f) ? 60 : -60;
+		diff = ((left_f + left_w) > (right_f + right_w)) ? 70 : -70;
 
-	// Throttle & steering keys (CL_KeyMove turns self.keys into self.movement)
+	// Throttle & steering keys (tanks pivot in place when severely misaligned or facing a close wall!)
 	self.keys = 0;
+	piv_only = (is_tank && (fwd_f < 0.34 || fabs (diff) > 68));
 	if (time < self.bm_bot_veh_rev)
 	{
 		self.keys = KEY_MOVEBACK;
@@ -1962,7 +1998,8 @@ float() BM_BotDriveVehicle =
 	}
 	else
 	{
-		self.keys = KEY_MOVEFORWARD;
+		if (!piv_only)
+			self.keys = KEY_MOVEFORWARD;
 		if (diff > 10)
 			self.keys = self.keys | KEY_MOVELEFT;
 		else if (diff < -10)
@@ -2007,8 +2044,9 @@ float() BM_BotDriveVehicle =
 		}
 		else if (vis_foe == world && time >= self.bm_bot_veh_horn_t)
 		{
-			self.bm_bot_veh_horn_t = time + 5.0 + random () * 6.0;
-			self.button2 = TRUE;
+			self.bm_bot_veh_horn_t = time + 28.0 + random () * 20.0;
+			if (random () < 0.35 && fwd_f > 0.65)
+				self.button2 = TRUE;
 		}
 		return TRUE;
 	}

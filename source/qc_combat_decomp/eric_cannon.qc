@@ -1592,7 +1592,15 @@ void(entity p) EricCannon_Reset =
 	if (p.ec_cam != world)
 		EC_RestoreViewAndBody (p);
 	else
+	{
 		EC_UnhidePlayer (p);
+		if (p.health > 0 && !p.deadflag && !p.bm_obs && p.classname == "player" && p.movetype == MOVETYPE_NONE)
+		{
+			p.movetype = MOVETYPE_WALK;
+			p.solid = SOLID_SLIDEBOX;
+			p.takedamage = DAMAGE_AIM;
+		}
+	}
 };
 
 // Clean up when a player disconnects

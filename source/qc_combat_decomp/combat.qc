@@ -105,7 +105,7 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 		if ((targ != targ.cy_trapped_by) && (vlen (targ.origin - targ.cy_trapped_by.origin) > CY_BONK_RANGE))
 			return;
 	}
-	if ((targ.jb_vehicle != world))
+	if ((targ.jb_vehicle != world) && !bm_wasfreed (targ.jb_vehicle))
 	{
 		if (((inflictor != world) && (targ.jb_vehicle.jb_last_inflictor == inflictor)) && (targ.jb_vehicle.jb_last_inflictor_t == time))
 		{
@@ -124,7 +124,7 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 		T_Damage(targ.jj_jet, inflictor, attacker, damage);
 		return;
 	}
-	if ((targ.rr_vehicle != world))
+	if ((targ.rr_vehicle != world) && !bm_wasfreed (targ.rr_vehicle))
 	{
 		if (((inflictor != world) && (targ.rr_vehicle.rr_last_inflictor == inflictor)) && (targ.rr_vehicle.rr_last_inflictor_t == time))
 		{
@@ -133,7 +133,16 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 		T_Damage(targ.rr_vehicle, inflictor, attacker, damage);
 		return;
 	}
-	if (((targ.veh_van != world) && (targ.veh_van.veh_state != VEH_STATE_WRECK)))
+	if ((targ.fv_vehicle != world) && !bm_wasfreed (targ.fv_vehicle) && !targ.fv_vehicle.fv_dying && targ.fv_vehicle.takedamage)
+	{
+		if (inflictor == targ.fv_vehicle || attacker == targ)
+			return;
+		if ((inflictor != world) && (targ.fv_vehicle.veh_blast_infl == inflictor) && (targ.fv_vehicle.veh_blast_t == time))
+			return;
+		T_Damage(targ.fv_vehicle, inflictor, attacker, damage);
+		return;
+	}
+	if (((targ.veh_van != world) && !bm_wasfreed (targ.veh_van) && (targ.veh_van.veh_state != VEH_STATE_WRECK)))
 	{
 		// Vehicle cab shields the driver from hull-piercing splash: route external damage to the vehicle hull!
 		if ((targ.veh_van.veh_driver == targ))
@@ -142,7 +151,7 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 			return;
 		}
 	}
-	if (((targ.mmt_tank != world) && (targ.mmt_tank.mmt_state != MMT_STATE_WRECK) && (inflictor.classname != "mm_tank_eject")))
+	if (((targ.mmt_tank != world) && !bm_wasfreed (targ.mmt_tank) && (targ.mmt_tank.mmt_state != MMT_STATE_WRECK) && (inflictor.classname != "mm_tank_eject")))
 	{
 		// Mega Man Tank hull absorbs external fire for its driver until destroyed
 		if ((targ.mmt_tank.mmt_driver == targ))
@@ -151,10 +160,12 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 			return;
 		}
 	}
-	if (((targ.wd_dozer != world) && (targ.wd_dozer.wd_state != WD_STATE_WRECK)))
+	if (((targ.wd_dozer != world) && !bm_wasfreed (targ.wd_dozer) && (targ.wd_dozer.wd_state != WD_STATE_WRECK)))
 	{
 		if ((targ.wd_dozer.wd_driver == targ))
 		{
+			if ((inflictor != world) && (targ.wd_dozer.veh_blast_infl == inflictor) && (targ.wd_dozer.veh_blast_t == time))
+				return;
 			T_Damage(targ.wd_dozer, inflictor, attacker, damage);
 			return;
 		}
@@ -163,6 +174,27 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 	{
 		if (WD_CheckMagnetAbsorb (targ, attacker, inflictor, damage))
 			return;
+		if ((inflictor != world) && (inflictor != attacker))
+		{
+			if ((targ.veh_blast_infl == inflictor) && (targ.veh_blast_t == time))
+				return;
+			targ.veh_blast_infl = inflictor;
+			targ.veh_blast_t = time;
+		}
+	}
+	if (JJ_IsVehicle (targ) && (inflictor != world))
+	{
+		if ((targ.jj_last_inflictor == inflictor) && (targ.jj_last_inflictor_t == time))
+			return;
+		targ.jj_last_inflictor = inflictor;
+		targ.jj_last_inflictor_t = time;
+	}
+	if (FV_IsVehicleClass (targ) && (inflictor != world) && (inflictor != attacker))
+	{
+		if ((targ.veh_blast_infl == inflictor) && (targ.veh_blast_t == time))
+			return;
+		targ.veh_blast_infl = inflictor;
+		targ.veh_blast_t = time;
 	}
 	if (((targ.classname == "misc_mm_tank") && (inflictor != world) && (inflictor != attacker)))
 	{
@@ -177,7 +209,7 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 	{
 		return;
 	}
-	if (((targ.veh_ride != world) && (targ.veh_ride.veh_state != VEH_STATE_WRECK)))
+	if (((targ.veh_ride != world) && !bm_wasfreed (targ.veh_ride) && (targ.veh_ride.veh_state != VEH_STATE_WRECK)))
 	{
 		// Drive-by party passengers take half external damage while riding!
 		if (((inflictor != world) && (attacker != targ)))
@@ -193,7 +225,7 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 	if ((targ.classname == "veh_van_clip"))
 	{
 		// a walk-in van's 12 solid clip boxes: the hit goes to the van itself (its armor, quad, pain and death rules)
-		if (((targ.owner == world) || (targ.owner.veh_state == VEH_STATE_WRECK)))
+		if (((targ.owner == world) || bm_wasfreed (targ.owner) || (targ.owner.veh_state == VEH_STATE_WRECK)))
 		{
 			return;
 		}

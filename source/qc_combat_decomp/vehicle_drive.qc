@@ -351,7 +351,7 @@ float(entity v, entity driver) Veh_CheckPads =
 				if (vlen (hvel) > 120)
 					v.angles_y = vectoyaw (hvel);
 				v.veh_yawrate = 0;
-				dprint (strcat ("veh skypad: kind=", ftos (v.veh_kind), " pad_spin=", ftos (v.veh_pad_spin), " yaw=", ftos (v.angles_y), " vel=", vtos (v.velocity), "\n"));
+				dprint (strcat (strcat ("veh skypad: kind=", ftos (v.veh_kind), " pad_spin=", ftos (v.veh_pad_spin)), " yaw=", ftos (v.angles_y), " vel=", vtos (v.velocity), "\n"));
 				setorigin (v, v.origin + '0 0 12');
 				sound7 (v, CHAN_AUTO, "skypad/launch.wav", 0.90, ATTN_NORM, SNDSPD * (0.96 + random () * 0.08));
 				pointparticles (particleeffectnum ("TE_TELEPORT"), e.origin + '0 0 12', '0 0 0', 1);
@@ -1341,7 +1341,7 @@ void(entity p, float forced) Veh_LeavePassenger =
 		p.movetype = MOVETYPE_WALK;
 		p.solid = SOLID_SLIDEBOX;
 	}
-	if (v == world)
+	if (v == world || bm_wasfreed (v))
 		return;
 
 	p.veh_last_van = v;
@@ -1402,8 +1402,7 @@ void(entity v) Veh_SyncPassengers =
 		{
 			if (e.health <= 0 || e.deadflag != 0)
 			{
-				e.veh_ride = world;
-				e.veh_seat = 0;
+				Veh_LeavePassenger (e, TRUE);
 			}
 			else
 			{
@@ -1424,7 +1423,8 @@ float(entity p, entity v) Veh_EnterPassenger =
 	local float s;
 	local entity oldself;
 
-	if (p.health <= 0 || p.veh_van != world || p.veh_ride != world || p.jb_vehicle != world || p.rr_vehicle != world || p.fd_head != world || p.mmt_tank != world)
+	if (p.health <= 0 || p.veh_van != world || p.veh_ride != world || p.jb_vehicle != world || p.rr_vehicle != world || p.fd_head != world || p.mmt_tank != world
+		|| p.fv_vehicle != world || p.wd_onfoot || p.wd_dozer != world || p.jj_onfoot || p.jj_jet != world || p.jj_trans_state > 0 || p.para_on)
 		return FALSE;
 	if (EricCannon_Active (p))
 		return FALSE;		// cannon riders are not seated (audit 2026-11-26)
@@ -1489,7 +1489,7 @@ void() Veh_PassengerFrame =
 // give the player back to himself
 void(entity p, vector pos, vector vel, float yaw) Veh_ReleasePlayer =
 {
-	if (p.veh_van != world && Veh_IsKart (p.veh_van.veh_kind))
+	if (p.veh_van != world && !bm_wasfreed (p.veh_van) && Veh_IsKart (p.veh_van.veh_kind))
 	{
 		p.veh_van.gk_m1_prev = FALSE;
 		p.veh_van.gk_m1_hold_t = 0;
@@ -1955,7 +1955,8 @@ void(entity v, entity drv) Veh_BoardCargoRiders =
 	while (e != world)
 	{
 		nxt = e.chain;
-		if (e != drv && e.classname == "player" && e.health > 0 && e.veh_van == world && e.veh_ride == world)
+		if (e != drv && e.classname == "player" && e.health > 0 && e.veh_van == world && e.veh_ride == world
+			&& e.fv_vehicle == world && !e.wd_onfoot && e.wd_dozer == world && !e.jj_onfoot && e.jj_jet == world && !e.jj_trans_state && !e.para_on)
 		{
 			rel = e.origin - v.origin;
 			lx = rel * fwd;
@@ -2186,7 +2187,7 @@ void() Veh_EnterKey =
 	if (self.health <= 0 || self.veh_van != world || self.veh_ride != world || self.rr_vehicle != world)
 		return;
 	v = Veh_SeatOf (self);
-	if (v == world)
+	if (v == world || bm_wasfreed (v))
 		return;
 	if (self.fd_head != world)
 	{
