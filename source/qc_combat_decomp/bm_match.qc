@@ -392,6 +392,65 @@ void() BM_LifeFrame =
 };
 
 // SelectSpawnPoint (client.qc) asks first. Keeps 4-8 friends clustered around the active combat centroid
+// Returns TRUE when a spawn point is uncollapsed, non-solid/hazard-free in Hull-1, and clear of triggers/players/NPCs
+float(entity spot, entity who) BM_SpawnSpotSafe =
+{
+	local float pc;
+	local vector org;
+	local entity e;
+
+	if (!spot || spot.bako_roof_hidden)
+		return FALSE;
+
+	org = spot.origin + '0 0 1';
+	pc = pointcontents (org);
+	if (pc == CONTENT_SOLID || pc == CONTENT_LAVA || pc == CONTENT_SLIME || pc == CONTENT_SKY)
+		return FALSE;
+	pc = pointcontents (org + '0 0 24');
+	if (pc == CONTENT_SOLID || pc == CONTENT_LAVA || pc == CONTENT_SLIME || pc == CONTENT_SKY)
+		return FALSE;
+
+	tracebox (org, VEC_HULL_MIN, VEC_HULL_MAX, org, FALSE, who);
+	if (trace_startsolid || trace_allsolid)
+	{
+		tracebox (org + '0 0 4', VEC_HULL_MIN, VEC_HULL_MAX, org + '0 0 4', FALSE, who);
+		if (trace_startsolid || trace_allsolid)
+			return FALSE;
+	}
+
+	if (skypad_present)
+	{
+		e = skypad_head;
+		while (e != world)
+		{
+			if (org_x >= e.absmin_x - 16 && org_x <= e.absmax_x + 16
+				&& org_y >= e.absmin_y - 16 && org_y <= e.absmax_y + 16
+				&& org_z >= e.absmin_z - 16 && org_z <= e.absmax_z + 16)
+				return FALSE;
+			e = e.skypad_next;
+		}
+	}
+
+	e = findradius (org, 48);
+	while (e != world)
+	{
+		if (e != who && e != spot)
+		{
+			if (e.classname == "player" || e.classname == "npc_soi6" || (e.flags & FL_MONSTER))
+				return FALSE;
+			if ((e.classname == "trigger_push" && e.speed >= 65) || e.classname == "trigger_hurt")
+			{
+				if (org_x >= e.absmin_x - 8 && org_x <= e.absmax_x + 8
+					&& org_y >= e.absmin_y - 8 && org_y <= e.absmax_y + 8
+					&& org_z >= e.absmin_z - 8 && org_z <= e.absmax_z + 8)
+					return FALSE;
+			}
+		}
+		e = e.chain;
+	}
+	return TRUE;
+};
+
 // in the 1,200-3,600u sweet spot while avoiding line-of-sight out to 4,200u and never exiling anyone to empty corners.
 entity() BM_PickSpawn =
 {
@@ -426,10 +485,7 @@ entity() BM_PickSpawn =
 	spot = find (world, classname, "info_player_deathmatch");
 	while (spot)
 	{
-		p = findradius (spot.origin, 36);
-		while (p && p.classname != "player")
-			p = p.chain;
-		if (!p)
+		if (BM_SpawnSpotSafe (spot, self))
 		{
 			dmin = 99999;
 			seen = 0;
@@ -655,6 +711,9 @@ void() BM_Stats =
 	clientstat (171, 2, jj_st_ty);
 	clientstat (172, 2, jj_st_tz);
 	clientstat (173, 2, jj_st_reload);
+	clientstat (174, 2, ky_st_incoming);
+	clientstat (175, 2, jj_st_ammo);
+	clientstat (176, 2, jj_st_fuel);
 	KC_Stats ();
 };
 

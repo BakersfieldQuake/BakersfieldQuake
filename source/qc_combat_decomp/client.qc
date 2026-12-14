@@ -1613,7 +1613,7 @@ entity() SelectSpawnPoint =
 						}
 						thing = thing.chain;
 					}
-					if ((pcount == 0))
+					if ((pcount == 0) && BM_SpawnSpotSafe (spot, self))
 					{
 						lastspawn = spot;
 						return (spot);
@@ -2122,6 +2122,45 @@ void() PutClientInServer =
 		self.angles = spot.angles;
 	}
 	self.fixangle = TRUE;
+	tracebox (self.origin, VEC_HULL_MIN, VEC_HULL_MAX, self.origin, FALSE, self);
+	if (trace_startsolid || trace_allsolid)
+	{
+		local entity alt_sp;
+		local float esc_ok;
+		esc_ok = FALSE;
+		// Try small vertical/horizontal nudges first
+		tracebox (self.origin + '0 0 12', VEC_HULL_MIN, VEC_HULL_MAX, self.origin + '0 0 12', FALSE, self);
+		if (!trace_startsolid && !trace_allsolid)
+		{
+			self.origin = self.origin + '0 0 12';
+			esc_ok = TRUE;
+		}
+		else
+		{
+			tracebox (self.origin + '0 0 32', VEC_HULL_MIN, VEC_HULL_MAX, self.origin + '0 0 32', FALSE, self);
+			if (!trace_startsolid && !trace_allsolid)
+			{
+				self.origin = self.origin + '0 0 32';
+				esc_ok = TRUE;
+			}
+		}
+		if (!esc_ok)
+		{
+			alt_sp = find (world, classname, "info_player_deathmatch");
+			while (alt_sp != world)
+			{
+				if (BM_SpawnSpotSafe (alt_sp, self))
+				{
+					self.origin = alt_sp.origin + '0 0 2';
+					self.angles = alt_sp.angles;
+					self.fixangle = TRUE;
+					break;
+				}
+				alt_sp = find (alt_sp, classname, "info_player_deathmatch");
+			}
+		}
+	}
+	self.bm_spawn_check_t = time + 0.65;
 	if (((coop && (autocvar_coop_life_pool == 1)) && (autocvar_coop_revive == 1)))
 	{
 		if (((((pointcontents(self.oldorigin) != CONTENT_LAVA) && (pointcontents(self.oldorigin) != CONTENT_SLIME)) && (pointcontents(self.oldorigin) != CONTENT_SOLID)) && (pointcontents(self.oldorigin) != CONTENT_WATER)))
@@ -2262,8 +2301,32 @@ void() testplayerstart =
 {
 };
 
+var float bm_spruce_dup_fix;
+
 void() info_player_deathmatch =
 {
+	// Fix known broken map-baked DM spawn coordinates at load
+	if (mapname == "spruce")
+	{
+		if (vlen (self.origin - '-1099 5506 906') < 16)
+			setorigin (self, '-1099 5542 940');
+		else if (vlen (self.origin - '-1224 -3048 30') < 8)
+		{
+			if (bm_spruce_dup_fix)
+				setorigin (self, '-1176 -3048 30');
+			bm_spruce_dup_fix = TRUE;
+		}
+	}
+	else if (mapname == "soicowboy_bkk")
+	{
+		if (vlen (self.origin - '-236 2677 1335') < 20)
+			setorigin (self, '-236 2500 1338');
+	}
+	else if (mapname == "bklan6")
+	{
+		if (vlen (self.origin - '-1164 -2196 26') < 8)
+			setorigin (self, '-1164 -2196 28');
+	}
 };
 
 void() info_player_coop =
@@ -3043,6 +3106,40 @@ void() PlayerPreThink =
 	{
 		return;
 	}
+	if (time < self.bm_spawn_check_t && self.movetype == MOVETYPE_WALK && self.solid == SOLID_SLIDEBOX
+		&& !self.veh_van && !self.veh_ride && !self.jb_vehicle && !self.fv_vehicle
+		&& !self.rr_vehicle && !self.wd_dozer && !self.mmt_tank && !self.jj_jet && !self.fd_head)
+	{
+		tracebox (self.origin, VEC_HULL_MIN, VEC_HULL_MAX, self.origin, FALSE, self);
+		if (trace_startsolid || trace_allsolid)
+		{
+			local entity rescue_sp;
+			tracebox (self.origin + '0 0 18', VEC_HULL_MIN, VEC_HULL_MAX, self.origin + '0 0 18', FALSE, self);
+			if (!trace_startsolid && !trace_allsolid)
+				setorigin (self, self.origin + '0 0 18');
+			else
+			{
+				rescue_sp = find (world, classname, "info_player_deathmatch");
+				while (rescue_sp != world)
+				{
+					if (BM_SpawnSpotSafe (rescue_sp, self))
+					{
+						setorigin (self, rescue_sp.origin + '0 0 2');
+						self.velocity = '0 0 0';
+						break;
+					}
+					rescue_sp = find (rescue_sp, classname, "info_player_deathmatch");
+				}
+			}
+			self.bm_spawn_check_t = 0;
+		}
+	}
+	if (time < self.ky_in_fly_t)
+		self.ky_st_incoming = 2;
+	else if (time < self.ky_in_lock_t)
+		self.ky_st_incoming = 1;
+	else
+		self.ky_st_incoming = 0;
 	makevectors(self.v_angle);
 	if ((autocvar_slowmo_pitch == 1))
 	{
@@ -4199,6 +4296,34 @@ void() PlayerPostThink =
 	if ((self.view_ofs == VEC_ORIGIN))
 	{
 		return;
+	}
+	if (time < self.bm_spawn_check_t && self.movetype == MOVETYPE_WALK && self.solid == SOLID_SLIDEBOX
+		&& !self.veh_van && !self.veh_ride && !self.jb_vehicle && !self.fv_vehicle
+		&& !self.rr_vehicle && !self.wd_dozer && !self.mmt_tank && !self.jj_jet && !self.fd_head)
+	{
+		tracebox (self.origin, VEC_HULL_MIN, VEC_HULL_MAX, self.origin, FALSE, self);
+		if (trace_startsolid || trace_allsolid)
+		{
+			local entity rescue_sp;
+			tracebox (self.origin + '0 0 18', VEC_HULL_MIN, VEC_HULL_MAX, self.origin + '0 0 18', FALSE, self);
+			if (!trace_startsolid && !trace_allsolid)
+				setorigin (self, self.origin + '0 0 18');
+			else
+			{
+				rescue_sp = find (world, classname, "info_player_deathmatch");
+				while (rescue_sp != world)
+				{
+					if (BM_SpawnSpotSafe (rescue_sp, self))
+					{
+						setorigin (self, rescue_sp.origin + '0 0 2');
+						self.velocity = '0 0 0';
+						break;
+					}
+					rescue_sp = find (rescue_sp, classname, "info_player_deathmatch");
+				}
+			}
+			self.bm_spawn_check_t = 0;
+		}
 	}
 	if (self.deadflag)
 	{

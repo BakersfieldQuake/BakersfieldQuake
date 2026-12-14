@@ -1591,10 +1591,7 @@ entity() BM_BotPickSpawn =
 	spot = find (world, classname, "info_player_deathmatch");
 	while (spot)
 	{
-		p = findradius (spot.origin, 48);
-		while (p && p.classname != "player")
-			p = p.chain;
-		if (!p)
+		if (BM_SpawnSpotSafe (spot, self))
 		{
 			if (n == 0)
 				score = random () * 1000;

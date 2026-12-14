@@ -127,6 +127,8 @@ float(entity p) BM_ReloadDrop;		// how far below its usual place it is right now
 .float	bm_holster_dt;		// time gathered for the holstered-gun refill, which runs 10 times a second (BM_Frame)
 .float	bm_lastframe;		// last BM_Frame time (holster refill dt)
 .float	bm_ssgburst;		// QC super shotgun: 15 = one barrel left (was a global shared by everyone)
+.float	bm_spawn_check_t;	// early post-spawn solid-embed recovery window
+float(entity spot, entity who) BM_SpawnSpotSafe;
 
 // HUD stats (addstat, read by csprogs.dat)
 .float	bm_st_mag;			// held magazine (rounds)

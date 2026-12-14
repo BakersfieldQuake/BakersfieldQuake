@@ -590,8 +590,8 @@ void(float grp, entity e, vector drop_pos) Bako_HideOneRoofEnt =
 
 	if (e.classname == "info_player_deathmatch")
 	{
+		// Mark rooftop spawn hidden so SelectSpawnPoint/BM_PickSpawn skip it instead of stacking 8 spawns on rubble
 		e.bako_roof_hidden = TRUE;
-		setorigin (e, drop_pos);
 		return;
 	}
 

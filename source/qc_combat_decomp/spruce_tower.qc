@@ -47,6 +47,8 @@ float	spruce_wt_wave_dist;
 float	spruce_wt_wave_snd_t;
 float	spruce_wt_flood_warn;
 float	spruce_wt_rebuild_snd_t;
+float	spruce_wt_topple_fx_t;
+float	spruce_wt_wave_fx_t;
 float	spruce_tower_precached;
 float	spruce_fx_waterjet;
 float	spruce_fx_tidalfoam;
@@ -212,9 +214,10 @@ void(vector org, vector out_dir, float count, float spd) Spruce_SpawnShrapnelBur
 		v = out_dir * (spd * (0.65 + random () * 0.7))
 			+ ('1 0 0' * crandom () + '0 1 0' * crandom ()) * (spd * 0.65)
 			+ '0 0 1' * (140 + random () * (spd * 0.65));
-		d = Veh_SpawnDebris (Spruce_ShrapnelModel (i), jorg, v, '0 0 0', 5.0 + random () * 2.5);
+		d = Veh_SpawnDebris (Spruce_ShrapnelModel (i), jorg, v, '0 0 0', 2.2 + random () * 1.0);
 		if (d)
 		{
+			d.effects = d.effects | EF_NOSHADOW;
 			if (random () < 0.5)
 				d.colormod = '0.24 0.52 0.30';
 			else
@@ -401,39 +404,28 @@ void() Spruce_BreachThink =
 		return;
 	}
 
-	self.nextthink = time + 0.06;
+	self.nextthink = time + 0.16;
 	org = self.origin;
 	outv = self.wt_node_out;
 
-	// Parabolic pressurized waterfall cascade pouring from breached hole down to compound splash pool
+	// Lightweight parabolic waterfall cascade pouring from breached hole down to compound splash pool
 	v0 = outv * 255 + '0 0 36';
-	t1 = 0.25;
-	t2 = 0.52;
-	t3 = 0.80;
-	t4 = 1.08;
+	t1 = 0.42;
+	t2 = 0.92;
 
 	p1 = org + v0 * t1 - '0 0 380' * (t1 * t1);
 	p2 = org + v0 * t2 - '0 0 380' * (t2 * t2);
-	p3 = org + v0 * t3 - '0 0 380' * (t3 * t3);
-	p4 = org + v0 * t4 - '0 0 380' * (t4 * t4);
 	p1_z = max (16, p1_z);
 	p2_z = max (16, p2_z);
-	p3_z = max (16, p3_z);
-	p4_z = max (16, p4_z);
 
-	pointparticles (spruce_fx_waterjet, org, v0, 2);
-	pointparticles (spruce_fx_waterjet, p1, outv * 235 + '0 0 -180', 1);
-	pointparticles (spruce_fx_waterjet, p2, outv * 210 + '0 0 -380', 1);
-	pointparticles (spruce_fx_waterjet, p3, outv * 180 + '0 0 -560', 1);
-	pointparticles (spruce_fx_waterjet, p4, outv * 140 + '0 0 -680', 1);
-	particle (org, outv * 220, 42, 16);
-	particle (org, '0 0 20', 0, 8);	// Dark jagged breach cavity smoke puff
+	pointparticles (spruce_fx_waterjet, org, v0, 1);
+	pointparticles (spruce_fx_waterjet, p1, outv * 220 + '0 0 -240', 1);
+	pointparticles (spruce_fx_waterjet, p2, outv * 160 + '0 0 -540', 1);
 
 	// Boiling whitewater splash pool on ground below the cascade
 	gpos = org + outv * 270;
 	gpos_z = 14;
 	pointparticles (spruce_fx_tidalfoam, gpos, '0 0 125', 1);
-	particle (gpos, '0 0 110', 42, 14);
 
 	if (time >= self.wt_node_fx_t)
 	{
@@ -473,31 +465,28 @@ void() Spruce_TriggerCollapse =
 	{
 		spruce_wt_legs.takedamage = DAMAGE_NO;
 		spruce_wt_legs.solid = SOLID_NOT;
+		spruce_wt_legs.effects = spruce_wt_legs.effects | EF_NOSHADOW;
 	}
 	if (spruce_wt_catwalk)
 	{
 		spruce_wt_catwalk.takedamage = DAMAGE_NO;
 		spruce_wt_catwalk.solid = SOLID_NOT;
+		spruce_wt_catwalk.effects = spruce_wt_catwalk.effects | EF_NOSHADOW;
 	}
 	if (spruce_wt_tank)
 	{
 		spruce_wt_tank.takedamage = DAMAGE_NO;
 		spruce_wt_tank.solid = SOLID_NOT;
+		spruce_wt_tank.effects = spruce_wt_tank.effects | EF_NOSHADOW;
 	}
 	if (spruce_wt_water)
 		spruce_wt_water.model = string_null;
 
 	ctr = WT_CENTER_X * '1 0 0' + WT_CENTER_Y * '0 1 0';
-	// Initial base demolition bursts + flying steel shrapnel
-	for (i = 0; i < 3; i = i + 1)
-	{
-		borg = ctr;
-		borg_x = borg_x + (random () - 0.5) * 320;
-		borg_y = borg_y + (random () - 0.5) * 320;
-		borg_z = 90 + random () * 160;
-		te_explosion (borg);
-		Spruce_SpawnShrapnelBurst (borg, normalize (borg - ctr + '0 0 80'), 3, 420);
-	}
+	// Clean initial demolition burst + 2 shrapnel pieces (avoid dlight/particle storm FPS drop)
+	borg = ctr + '0 0 160';
+	pointparticles (spruce_fx_vehexplode, borg, '0 0 0', 1);
+	Spruce_SpawnShrapnelBurst (borg, '0 0 1', 2, 400);
 	sound (spruce_wt_ctrl, CHAN_VOICE, "vehicles/car_boom2.wav", 1, ATTN_NONE);
 	sound (spruce_wt_ctrl, CHAN_BODY, "weapons/r_exp3.wav", 1, ATTN_NONE);
 	Spruce_ShockShake (ctr + '0 0 360', 3400, 240);
@@ -615,14 +604,13 @@ void(entity wtpart, vector hit_org, entity inflictor, entity attacker, float dam
 		{
 			match.wt_node_breached = TRUE;
 			spruce_wt_breaches = spruce_wt_breaches + 1;
-			te_explosion (match.origin);
-			pointparticles (spruce_fx_tidalfoam, match.origin, match.wt_node_out * 280, 2);
-			particle (match.origin, match.wt_node_out * 240, 42, 56);
+			pointparticles (spruce_fx_vehexplode, match.origin, '0 0 0', 1);
+			pointparticles (spruce_fx_tidalfoam, match.origin, match.wt_node_out * 280, 1);
 			sound (match, CHAN_VOICE, "vehicles/car_boom1.wav", 0.95, ATTN_NORM);
 			sound (match, CHAN_AUTO, "vehicles/clang2.wav", 1, ATTN_NORM);
-			Spruce_SpawnShrapnelBurst (match.origin, match.wt_node_out, 6, 360);
+			Spruce_SpawnShrapnelBurst (match.origin, match.wt_node_out, 2, 320);
 			match.think = Spruce_BreachThink;
-			match.nextthink = time + 0.05;
+			match.nextthink = time + 0.08;
 			Spruce_CenterprintAll ("HULL BREACHED! Keep shooting to bring the tower down!");
 		}
 	}
@@ -841,29 +829,33 @@ void(float dist) Spruce_UpdateWaveSweep =
 	Spruce_MoveWave (spruce_wave_e_ent, '1 0 0' * dist);
 	Spruce_MoveWave (spruce_wave_w_ent, '-1 0 0' * dist);
 
-	// Emit foaming breaker crests along all 4 advancing wave fronts
-	for (k = -2; k <= 2; k = k + 1)
+	// Emit foaming breaker crests along advancing wave fronts at a modest rate
+	if (time >= spruce_wt_wave_fx_t)
 	{
-		off = k * 900;
-		pos_z = 48;
+		spruce_wt_wave_fx_t = time + 0.16;
+		for (k = -1; k <= 1; k = k + 2)
+		{
+			off = k * 900;
+			pos_z = 48;
 
-		// North (+Y)
-		pos_x = WT_CENTER_X + off;
-		pos_y = WT_CENTER_Y + dist + 200;
-		pointparticles (spruce_fx_tidalfoam, pos, '0 320 140', 1);
+			// North (+Y)
+			pos_x = WT_CENTER_X + off;
+			pos_y = WT_CENTER_Y + dist + 200;
+			pointparticles (spruce_fx_tidalfoam, pos, '0 320 140', 1);
 
-		// South (-Y)
-		pos_y = WT_CENTER_Y - dist - 200;
-		pointparticles (spruce_fx_tidalfoam, pos, '0 -320 140', 1);
+			// South (-Y)
+			pos_y = WT_CENTER_Y - dist - 200;
+			pointparticles (spruce_fx_tidalfoam, pos, '0 -320 140', 1);
 
-		// East (+X)
-		pos_x = WT_CENTER_X + dist + 200;
-		pos_y = WT_CENTER_Y + off;
-		pointparticles (spruce_fx_tidalfoam, pos, '320 0 140', 1);
+			// East (+X)
+			pos_x = WT_CENTER_X + dist + 200;
+			pos_y = WT_CENTER_Y + off;
+			pointparticles (spruce_fx_tidalfoam, pos, '320 0 140', 1);
 
-		// West (-X)
-		pos_x = WT_CENTER_X - dist - 200;
-		pointparticles (spruce_fx_tidalfoam, pos, '-320 0 140', 1);
+			// West (-X)
+			pos_x = WT_CENTER_X - dist - 200;
+			pointparticles (spruce_fx_tidalfoam, pos, '-320 0 140', 1);
+		}
 	}
 
 	if (time >= spruce_wt_wave_snd_t)
@@ -950,6 +942,9 @@ void() Spruce_ResetTowerIntact =
 		spruce_wt_tank.solid = SOLID_BSP;
 		spruce_wt_tank.takedamage = DAMAGE_AIM;
 		spruce_wt_tank.health = 99999;
+		spruce_wt_tank.effects = spruce_wt_tank.effects - (spruce_wt_tank.effects & EF_NOSHADOW);
+		if (spruce_wt_legs) spruce_wt_legs.effects = spruce_wt_legs.effects - (spruce_wt_legs.effects & EF_NOSHADOW);
+		if (spruce_wt_catwalk) spruce_wt_catwalk.effects = spruce_wt_catwalk.effects - (spruce_wt_catwalk.effects & EF_NOSHADOW);
 		Spruce_NudgePlayersClear (spruce_wt_tank);
 	}
 	if (spruce_wt_water)
@@ -985,18 +980,17 @@ void() Spruce_TowerThink =
 			u = dt / WT_TOPPLE_CREAK_T;
 			deg = 14 * (u * u);
 
-			// Sequential base/leg explosions climbing up the steel lattice
-			beat_t = 0.20 + spruce_wt_topple_beat * 0.22;
-			if (spruce_wt_topple_beat < 4 && dt >= beat_t)
+			// Sequential base/leg explosions climbing up the steel lattice (no dlight storm)
+			beat_t = 0.25 + spruce_wt_topple_beat * 0.30;
+			if (spruce_wt_topple_beat < 2 && dt >= beat_t)
 			{
 				spruce_wt_topple_beat = spruce_wt_topple_beat + 1;
 				borg = ctr;
-				borg_x = borg_x + (random () - 0.5) * 280;
-				borg_y = borg_y + (random () - 0.5) * 280;
-				borg_z = 140 + spruce_wt_topple_beat * 155;
-				te_explosion (borg);
+				borg_x = borg_x + (random () - 0.5) * 260;
+				borg_y = borg_y + (random () - 0.5) * 260;
+				borg_z = 180 + spruce_wt_topple_beat * 210;
 				pointparticles (spruce_fx_vehexplode, borg, '0 0 0', 1);
-				Spruce_SpawnShrapnelBurst (borg, normalize (borg - ctr + '0 0 60'), 3, 460);
+				Spruce_SpawnShrapnelBurst (borg, normalize (borg - ctr + '0 0 60'), 1, 420);
 				if (random () < 0.5)
 					sound (self, CHAN_VOICE, "vehicles/car_boom1.wav", 1, ATTN_NONE);
 				else
@@ -1019,34 +1013,27 @@ void() Spruce_TowerThink =
 		if (spruce_wt_catwalk) spruce_wt_catwalk.angles = tilt;
 		if (spruce_wt_tank) spruce_wt_tank.angles = tilt;
 
-		// Trailing water & steam bursts spraying out the falling tank & open hatch
-		if (dt >= WT_TOPPLE_CREAK_T)
+		// Trailing water & steam bursts throttled to preserve FPS during topple
+		if (dt >= WT_TOPPLE_CREAK_T && time >= spruce_wt_topple_fx_t)
 		{
+			spruce_wt_topple_fx_t = time + 0.15;
 			makevectors (tilt);
 			slam_org = ctr + v_up * 960;
 			slam_org_z = max (80, slam_org_z);
 			pointparticles (spruce_fx_waterjet, slam_org, v_up * 180 + '0 0 -120', 1);
-			pointparticles (spruce_fx_tidalfoam, slam_org, '0 0 90', 1);
-			particle (slam_org, '0 0 100', 42, 18);
 		}
 
 		if (dt >= WT_TOPPLE_TOTAL_T)
 		{
-			// Slam Impact: giant fireball shockwave + launch 3D radial tidal waves!
+			// Slam Impact: focused fireball + launch 3D radial tidal waves!
 			makevectors (tilt);
 			slam_org = ctr + v_up * 720;
 			slam_org_z = 64;
 
-			for (i = 0; i < 5; i = i + 1)
-			{
-				borg = slam_org;
-				borg_x = borg_x + (random () - 0.5) * 520;
-				borg_y = borg_y + (random () - 0.5) * 520;
-				borg_z = 48 + random () * 110;
-				te_explosion (borg);
-				pointparticles (spruce_fx_vehexplode, borg, '0 0 0', 1);
-			}
-			Spruce_SpawnShrapnelBurst (slam_org, '0 0 1', 10, 560);
+			te_explosion (slam_org);
+			pointparticles (spruce_fx_vehexplode, slam_org + '140 0 0', '0 0 0', 1);
+			pointparticles (spruce_fx_vehexplode, slam_org - '140 0 0', '0 0 0', 1);
+			Spruce_SpawnShrapnelBurst (slam_org, '0 0 1', 3, 460);
 
 			spruce_wt_state = WT_STATE_FLOODING;
 			spruce_wt_phase_t0 = time;
