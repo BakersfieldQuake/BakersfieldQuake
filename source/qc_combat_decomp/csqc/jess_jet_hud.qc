@@ -69,7 +69,7 @@ void(float raw_w, float raw_h) JJ_DrawHUD =
 
 	if (mode == 1)
 	{
-		lbl = strcat ("^6JESS VEHICLE ^7HP ", ftos (hp), " ^6| ^7SPD ", ftos (spd), " u/s ^6| ^3M1 / H: DEPLOY JESS COPTER");
+		lbl = strcat ("^6JESS POWER-UP ^7HP ", ftos (hp), " ^6| ^7SPD ", ftos (spd), " u/s ^6| ^2M1: COPTER  ^3SPACE/H: EXIT");
 		BM_ShadowColorRight (rx, ry, lbl, 5.0, 0.95);
 		bm_topright_y = ry + row_step;
 		return;
@@ -87,15 +87,20 @@ void(float raw_w, float raw_h) JJ_DrawHUD =
 
 	if (mode == 3)
 	{
-		if (reload >= 100)
-			rkt_s = "^2READY";
+		local float ammo, fuel;
+		ammo = max (0, floor (getstati (175) + 0.5));
+		fuel = bound (0, floor (getstati (176) + 0.5), 100);
+		if (ammo <= 0)
+			rkt_s = "^1RECHARGING";
+		else if (reload >= 100)
+			rkt_s = strcat ("^2", ftos (ammo), "/10 READY");
 		else
-			rkt_s = strcat ("^3", ftos (reload), "%");
+			rkt_s = strcat ("^3", ftos (ammo), "/10 (", ftos (reload), "%)");
 
-		lbl = strcat ("^6JESS COPTER (", vname, ") ^7HP ", ftos (hp), " ^6| ^7SPD ", ftos (spd), " u/s ^6| ^7MILKY GRENADES: ", rkt_s);
+		lbl = strcat ("^6JESS COPTER ^7HP ", ftos (hp), " ^6| ^7FUEL ", ftos (fuel), "% ^6| ^7AMMO ", rkt_s);
 		BM_ShadowColorRight (rx, ry, lbl, 5.0, 0.95);
 		ry = ry + row_step;
-		BM_ShadowColorRight (rx, ry, "^7M1: MILKY GRENADES  ^6|  ^7WASD: FLY  ^6|  ^7SPACE: UP  ^6|  ^7C/M2: DOWN  ^6|  ^7K: CAM  ^6|  ^7H: BAIL", 4.2, 0.86);
+		BM_ShadowColorRight (rx, ry, "^7M1: FIRE  ^6|  ^7WASD+AIM: FLY  ^6|  ^7C: DOWN  ^6|  ^7K: CAM  ^6|  ^3SPACE / H: JUMP OUT", 4.4, 0.92);
 		bm_topright_y = ry + row_step;
 	}
 };

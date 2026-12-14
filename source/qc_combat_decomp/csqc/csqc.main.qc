@@ -129,7 +129,7 @@ void(float bm_intro) BM_Veh_UpdateBindMode =
 	tmask = getstati(BMST_TOYMASK);
 	mmt_on = getstati(86);
 	jb_on = getstati(93);
-	want_veh = (veh_cfg && !bm_intro && hp > 0 && !intermission && (((tmask & 512) != 0) || mmt_on > 0 || jb_on > 0));
+	want_veh = (veh_cfg && !bm_intro && hp > 0 && !intermission && (((tmask & 512) != 0) || mmt_on > 0 || jb_on > 0 || getstati(161) >= 2 || getstati(165) >= 3));
 	rev = cvar("bm_veh_rev");
 	if (want_veh != bm_veh_active || (want_veh && rev != bm_veh_last_rev))
 	{

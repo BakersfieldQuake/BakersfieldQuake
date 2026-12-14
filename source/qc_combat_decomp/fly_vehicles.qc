@@ -449,22 +449,17 @@ void(entity fv) FV_Park =
 	fv.fv_spin_until = 0;
 	fv.fv_combat_until = 0;
 	fv.fv_whip_until = 0;
-	fv.movetype = MOVETYPE_NONE;
+	fv.movetype = MOVETYPE_TOSS;
 	fv.solid = SOLID_BBOX;
 	fv.takedamage = DAMAGE_AIM;
 	fv.touch = SUB_Null;
-	fv.velocity = '0 0 0';
+	fv.velocity = fv.velocity * 0.80;
 	fv.angles_x = 0;
 	fv.angles_z = 0;
 	fv.skin = (fv.health <= FV_LOW_HP) ? 1 : 0;
 	fv.frame = 60;
 	setsize (fv, FV_HULL_MIN, FV_HULL_MAX);
-
-	start = fv.origin + '0 0 24';
-	endp = fv.origin - '0 0 120';
-	traceline (start, endp, TRUE, fv);
-	if (trace_fraction < 1 && !trace_startsolid)
-		setorigin (fv, trace_endpos + '0 0 2');
+	setorigin (fv, fv.origin);
 
 	fv.think = FV_IdleThink;
 	fv.nextthink = time + 0.1;
@@ -658,6 +653,10 @@ void(entity p, entity fv) FV_Enter =
 	fv.fv_hurt_skin_until = 0;
 	fv.fv_skypad_until = 0;
 	fv.fv_skypad_fx_t = 0;
+	fv.fv_fuel = bound (6.0, fv.fv_fuel, FV_MAX_FUEL);
+	if (fv.fv_fuel <= 0)
+		fv.fv_fuel = FV_MAX_FUEL;
+	fv.fv_fuel_empty_t = 0;
 	fv.fv_pad_scan_t = 0;
 	fv.fv_spin_until = 0;
 	fv.fv_spin_cd = 0;
@@ -731,24 +730,24 @@ void(entity fv, entity pilot, entity hit) FV_CheckSwoopRam =
 		return;
 	if (time < fv.fv_ram_cd)
 		return;
-	if (vlen (fv.velocity) < 720)
+	if (vlen (fv.velocity) < 420)
 		return;
-	if (time >= fv.fv_swoop_until && fv.velocity_z > -420)
+	if (time >= fv.fv_swoop_until && fv.velocity_z > -160)
 		return;
 
-	fv.fv_ram_cd = time + 1.15;
+	fv.fv_ram_cd = time + 0.85;
 	fv.fv_ammo = min (FV_MAX_AMMO, fv.fv_ammo + 3);
 	sound (fv, CHAN_AUTO, FV_SoundHit (fv.fv_kind), 1, ATTN_NORM);
 	if (veh_fx_sparks > 0)
 		pointparticles (veh_fx_sparks, fv.origin + '0 0 28', '0 0 60', 2);
 
 	push = normalize (fv.velocity);
-	push_z = 0.42;
+	push_z = max (0.48, push_z);
 	push = normalize (push);
 	if (hit.movetype == MOVETYPE_WALK || hit.movetype == MOVETYPE_STEP || hit.movetype == MOVETYPE_TOSS)
 	{
 		hit.flags = hit.flags - (hit.flags & FL_ONGROUND);
-		hit.velocity = hit.velocity + push * 360 + '0 0 180';
+		hit.velocity = hit.velocity + push * 820 + '0 0 360';
 	}
 	fv_inflicting = 1;
 	if (pilot != world)
@@ -1084,6 +1083,37 @@ float() FlyVeh_Frame =
 	if (dt < 0.001) dt = 0.001;
 	if (dt > 0.05)  dt = 0.05;
 
+	if (fv.cy_trapped_by != world)
+	{
+		if (bm_wasfreed (fv.cy_trapped_by) || fv.cy_trapped_by.classname != "player"
+			|| fv.cy_trapped_by.health <= 0 || fv.cy_trapped_by.cy_hold_targ != fv || time >= fv.cy_trapped_end)
+		{
+			Cyrax_ReleaseTargetEntity (fv);
+		}
+		else
+		{
+			self.impulse = 0;
+			self.button0 = 0;
+			self.button2 = 0;
+			self.button4 = 0;
+			self.velocity = '0 0 0';
+			fv.velocity = '0 0 0';
+			fv.fv_boosting = FALSE;
+			fv.fv_hurt_until = time + 0.12;
+			setorigin (self, fv.origin + '0 0 20');
+			FV_UpdateCamera (self, fv);
+			FV_UpdateAnimAndAudio (fv, dt, 0, 1, FALSE);
+			if (self.ishuman == 1)
+			{
+				self.jb_st_active = (self.fv_cam_mode == 1) ? 2 : 1;
+				self.jb_st_combat = 0;
+				self.jb_st_hp = max (0, ceil (fv.health));
+				self.jb_st_speed = 0;
+			}
+			return TRUE;
+		}
+	}
+
 	if (self.impulse == 86 || self.impulse == 98 || self.impulse == 147 || self.impulse == 148 || self.impulse == 149)
 	{
 		self.impulse = 0;
@@ -1195,6 +1225,25 @@ float() FlyVeh_Frame =
 	if (swooping)
 		fv.fv_swoop_until = time + 0.15;
 
+	// Flight fuel limit: continuous flying drains fuel; resting on ground recovers
+	tracebox (fv.origin, fv.mins, fv.maxs, fv.origin - '0 0 8', TRUE, fv);
+	if (trace_fraction < 1 && trace_plane_normal_z > 0.7 && fv.velocity_z <= 25 && up_in <= 0)
+		fv.fv_fuel = min (FV_MAX_FUEL, fv.fv_fuel + dt * FV_FUEL_RECHARGE_RATE);
+	else
+		fv.fv_fuel = max (0, fv.fv_fuel - dt);
+
+	if (fv.fv_fuel <= 0)
+	{
+		fv.fv_boosting = FALSE;
+		if (up_in > 0)
+			up_in = 0;
+		if (self.ishuman == 1 && time >= fv.fv_fuel_empty_t)
+		{
+			fv.fv_fuel_empty_t = time + 2.4;
+			centerprint (self, "LOW FUEL! DESCENDING — LAND TO REFUEL!");
+		}
+	}
+
 	FV_CheckSkyPads (fv);
 
 	slow_mult = (time < fv.jb_slow_t) ? JB_BIRD_SLOW_MULT : 1.0;
@@ -1256,6 +1305,12 @@ float() FlyVeh_Frame =
 
 		if (time < fv.fv_spin_until)
 			max_spd = max (max_spd, FV_SPEED_SWOOP * slow_mult);
+
+		if (fv.fv_fuel <= 0)
+		{
+			max_spd = min (max_spd, FV_SPEED_CRUISE * 0.58 * slow_mult);
+			fv.velocity_z = max (-460, fv.velocity_z - 320 * dt);
+		}
 
 		if (vlen (fv.velocity) > max_spd)
 			fv.velocity = normalize (fv.velocity) * max_spd;
@@ -1382,6 +1437,7 @@ float() FlyVeh_Frame =
 		self.jb_st_ammo = bound (0, fv.fv_ammo, FV_MAX_AMMO);
 		self.jb_st_ammoprog = ammo_prog;
 		self.jb_st_speed = floor (vlen (fv.velocity));
+		self.jj_st_fuel = bound (0, floor (100 * fv.fv_fuel / FV_MAX_FUEL), 100);
 	}
 	return TRUE;
 };
@@ -1407,6 +1463,8 @@ void() FV_Respawn =
 	self.fv_hurt_skin_until = 0;
 	self.fv_skypad_until = 0;
 	self.fv_spin_until = 0;
+	self.fv_fuel = FV_MAX_FUEL;
+	self.fv_fuel_empty_t = 0;
 	self.skin = 0;
 	self.alpha = 1;
 	self.effects = self.effects - (self.effects & EF_NODRAW);
@@ -1577,6 +1635,7 @@ void() FV_IdleThink =
 		self.skin = 1;
 	else
 		self.skin = 0;
+	self.fv_fuel = min (FV_MAX_FUEL, self.fv_fuel + 0.1 * FV_FUEL_RECHARGE_RATE);
 
 	if (time < self.fv_hurt_until)
 	{
@@ -1805,6 +1864,8 @@ entity(float kind, vector org, float yaw, float is_temp) FV_SpawnVehicle =
 	fv.fv_skypad_until = 0;
 	fv.fv_spin_until = 0;
 	fv.fv_spin_cd = 0;
+	fv.fv_fuel = FV_MAX_FUEL;
+	fv.fv_fuel_empty_t = 0;
 	fv.health = FV_MAX_HP;
 	fv.max_health = FV_MAX_HP;
 	fv.skin = 0;
@@ -1834,6 +1895,8 @@ void(float kind) FV_MapInit =
 	self.fv_cam = world;
 	self.fv_boost_energy = 100;
 	self.fv_ammo = FV_MAX_AMMO;
+	self.fv_fuel = FV_MAX_FUEL;
+	self.fv_fuel_empty_t = 0;
 	self.health = FV_MAX_HP;
 	self.max_health = FV_MAX_HP;
 	self.skin = 0;
@@ -1852,6 +1915,8 @@ void() misc_vehicle_willmegaman = { FV_MapInit (FV_WILL); };
 
 float(entity e) FV_IsVehicleClass =
 {
+	if (e == world)
+		return FALSE;
 	return (e.classname == "misc_vehicle_jankyplane" || e.classname == "misc_vehicle_erichead" || e.classname == "misc_vehicle_willmegaman");
 };
 

@@ -1328,6 +1328,7 @@ void(entity p, vector pos, vector vel, float yaw) JB_ReleasePlayer =
 		p.jb_st_ammo = 0;
 		p.jb_st_ammoprog = 0;
 		p.jb_st_speed = 0;
+		p.jj_st_fuel = 0;
 	}
 	p.alpha = 0;					// 0 = default opaque in DarkPlaces
 	p.effects = p.effects - (p.effects & EF_NODRAW);
@@ -1362,7 +1363,7 @@ void(entity jb) JB_Park =
 	jb.jb_spin_until = 0;
 	jb.jb_spin_cd = 0;
 	JB_CleanupProps (jb);
-	jb.velocity = '0 0 0';
+	jb.velocity = jb.velocity * 0.75;
 	jb.angles_x = 0;
 	jb.angles_z = 0;
 	jb.movetype = MOVETYPE_TOSS;
@@ -1517,6 +1518,10 @@ void(entity p, entity jb) JB_Enter =
 	jb.jb_pad_scan_t = 0;
 	jb.jb_spin_until = 0;
 	jb.jb_spin_cd = 0;
+	jb.jb_fuel = bound (6.0, jb.jb_fuel, JB_MAX_FUEL);
+	if (jb.jb_fuel <= 0)
+		jb.jb_fuel = JB_MAX_FUEL;
+	jb.jb_fuel_empty_t = 0;
 	jb.think = JB_IdleThink;
 	jb.nextthink = time + 0.1;
 	p.jb_vehicle = jb;
@@ -1585,24 +1590,24 @@ void(entity jb, entity pilot, entity hit) JB_CheckSwoopRam =
 		return;
 	if (time < jb.jb_ram_cd)
 		return;
-	if (vlen (jb.velocity) < 720)
+	if (vlen (jb.velocity) < 420)
 		return;
-	if (time >= jb.jb_swoop_until && jb.velocity_z > -420)
+	if (time >= jb.jb_swoop_until && jb.velocity_z > -160)
 		return;
 
-	jb.jb_ram_cd = time + 1.15;
+	jb.jb_ram_cd = time + 0.85;
 	jb.jb_ammo = min (JB_MAX_AMMO, jb.jb_ammo + 3);
 	sound (jb, CHAN_AUTO, "john_bird/feather_hit.wav", 1, ATTN_NORM);
 	sound (jb, CHAN_VOICE, "john_bird/swoop.wav", 0.75, 0.75);
 	JB_SpawnFeathers (jb.origin + '0 0 32', 8, 1.25);
 
 	push = normalize (jb.velocity);
-	push_z = 0.42;
+	push_z = max (0.48, push_z);
 	push = normalize (push);
 	if (hit.movetype == MOVETYPE_WALK || hit.movetype == MOVETYPE_STEP || hit.movetype == MOVETYPE_TOSS)
 	{
 		hit.flags = hit.flags - (hit.flags & FL_ONGROUND);
-		hit.velocity = hit.velocity + push * 360 + '0 0 180';
+		hit.velocity = hit.velocity + push * 820 + '0 0 360';
 	}
 	jb_inflicting = 2;
 	if (pilot != world)
@@ -2024,6 +2029,25 @@ float() JohnBird_Frame =
 	if (swooping)
 		jb.jb_swoop_until = time + 0.15;
 
+	// Flight fuel limit: flying forever drains wings/fuel; touching ground & releasing climb recovers fast
+	tracebox (jb.origin, jb.mins, jb.maxs, jb.origin - '0 0 8', TRUE, jb);
+	if (trace_fraction < 1 && trace_plane_normal_z > 0.7 && jb.velocity_z <= 25 && up_in <= 0)
+		jb.jb_fuel = min (JB_MAX_FUEL, jb.jb_fuel + dt * JB_FUEL_RECHARGE_RATE);
+	else
+		jb.jb_fuel = max (0, jb.jb_fuel - dt);
+
+	if (jb.jb_fuel <= 0)
+	{
+		jb.jb_boosting = FALSE;
+		if (up_in > 0)
+			up_in = 0;
+		if (self.ishuman == 1 && time >= jb.jb_fuel_empty_t)
+		{
+			jb.jb_fuel_empty_t = time + 2.4;
+			centerprint (self, "WINGED JOHN TIRED / LOW FUEL! LAND TO RECOVER!");
+		}
+	}
+
 	JB_CheckSkyPads (jb, self);
 
 	slow_mult = (time < jb.jb_slow_t) ? JB_BIRD_SLOW_MULT : 1.0;
@@ -2090,6 +2114,12 @@ float() JohnBird_Frame =
 
 		if (time < jb.jb_spin_until)
 			max_spd = max (max_spd, JB_SPEED_SWOOP * slow_mult);
+
+		if (jb.jb_fuel <= 0)
+		{
+			max_spd = min (max_spd, JB_SPEED_CRUISE * 0.58 * slow_mult);
+			jb.velocity_z = max (-460, jb.velocity_z - 320 * dt);
+		}
 
 		if (vlen (jb.velocity) > max_spd)
 			jb.velocity = normalize (jb.velocity) * max_spd;
@@ -2231,6 +2261,7 @@ float() JohnBird_Frame =
 		self.jb_st_ammo = bound (0, jb.jb_ammo, JB_MAX_AMMO);
 		self.jb_st_ammoprog = ammo_prog;
 		self.jb_st_speed = floor (vlen (jb.velocity));
+		self.jj_st_fuel = bound (0, floor (100 * jb.jb_fuel / JB_MAX_FUEL), 100);
 	}
 
 	return TRUE;
@@ -2262,6 +2293,8 @@ void() JB_Respawn =
 	self.jb_skypad_feather_t = 0;
 	self.jb_spin_until = 0;
 	self.jb_spin_cd = 0;
+	self.jb_fuel = JB_MAX_FUEL;
+	self.jb_fuel_empty_t = 0;
 	self.skin = 0;
 	self.alpha = 1;
 	self.effects = self.effects - (self.effects & EF_NODRAW);
@@ -2515,6 +2548,7 @@ void() JB_IdleThink =
 		self.skin = 1;
 	else
 		self.skin = 0;
+	self.jb_fuel = min (JB_MAX_FUEL, self.jb_fuel + 0.1 * JB_FUEL_RECHARGE_RATE);
 
 	if (time < self.jb_hurt_until)
 	{
@@ -2749,6 +2783,8 @@ void(entity jb, float is_temp) JB_InitEntity =
 	jb.jb_pad_scan_t = 0;
 	jb.jb_spin_until = 0;
 	jb.jb_spin_cd = 0;
+	jb.jb_fuel = JB_MAX_FUEL;
+	jb.jb_fuel_empty_t = 0;
 	jb.health = JB_MAX_HP;
 	jb.max_health = JB_MAX_HP;
 	jb.skin = 0;

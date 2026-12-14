@@ -670,8 +670,8 @@ float(entity v, entity hit, float spd) GK_RamLiving =
 	if (v.gk_drift_dir != 0 || v.veh_air)
 		dmg = dmg + 20;
 
-	horiz = 840 + spd * 0.92 + (boosted ? 180 : 0) + ((v.gk_drift_dir != 0) ? 140 : 0);
-	vz = min (920, 480 + spd * 0.28 + (boosted ? 90 : 0) + ((v.gk_drift_dir != 0) ? 70 : 0));
+	horiz = 1040 + spd * 1.25 + (boosted ? 240 : 0) + ((v.gk_drift_dir != 0) ? 180 : 0);
+	vz = min (1080, 560 + spd * 0.34 + (boosted ? 120 : 0) + ((v.gk_drift_dir != 0) ? 90 : 0));
 	throw_vel = dir * horiz + '0 0 1' * vz;
 
 	hit.veh_hit_t = time + 0.45;

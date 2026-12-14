@@ -297,6 +297,34 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 			}
 		}
 	}
+	// Flying vehicles & airborne pilots are highly vulnerable up close (easy to punish dives, not endless sky tanks)
+	if ((attacker != world) && (attacker != targ) && !bm_blocked)
+	{
+		local float _fly_vuln, _fly_d;
+		_fly_vuln = FALSE;
+		if ((targ.classname == "misc_vehicle_johnbird")
+			|| (targ.classname == "misc_vehicle_jankyplane")
+			|| (targ.classname == "misc_vehicle_erichead")
+			|| (targ.classname == "misc_vehicle_willmegaman")
+			|| (targ.classname == "misc_vehicle_rocketrider")
+			|| (targ.classname == "misc_jess_jet")
+			|| (targ.classname == "robdob")
+			|| (targ.classname == "monster_floathead"))
+			_fly_vuln = TRUE;
+		else if ((targ.classname == "player") && (targ.jj_onfoot || targ.jp_on))
+			_fly_vuln = TRUE;
+		if (_fly_vuln)
+		{
+			_fly_d = vlen(((targ.absmin + targ.absmax) * 0.5) - ((attacker.absmin + attacker.absmax) * 0.5));
+			if (_fly_d <= 480)
+			{
+				if (_fly_d <= 260)
+					damage = damage * 1.95;
+				else
+					damage = damage * (1.95 - 0.60 * ((_fly_d - 260) / 220));
+			}
+		}
+	}
 	if (((inflictor != world) && (targ.movetype == MOVETYPE_WALK)))
 	{
 		dir = targ.origin - ((inflictor.absmin + inflictor.absmax) * 0.5);

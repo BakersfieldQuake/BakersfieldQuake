@@ -52,6 +52,8 @@ float	FV_SPIN_COOLDOWN	= 1.0;
 float	FV_MAX_AMMO			= 12;
 float	FV_AMMO_RECHARGE_DELAY	= 0.65;
 float	FV_AMMO_RECHARGE_TIME	= 1.15;
+float	FV_MAX_FUEL			= 25.0;
+float	FV_FUEL_RECHARGE_RATE	= 4.0;
 
 float	fv_precached;
 float	fv_has_vehicles;
@@ -122,6 +124,8 @@ float	fv_inflicting;
 .float	fv_bump_t;
 .vector	fv_last_safe_org;
 .float	fv_voice_idx;
+.float	fv_fuel;
+.float	fv_fuel_empty_t;
 
 vector	FV_HULL_MIN		= '-22 -22 -2';
 vector	FV_HULL_MAX		= '22 22 52';
@@ -129,6 +133,7 @@ vector	FV_HULL_MAX		= '22 22 52';
 void(entity pad, entity fv) SkyPad_LaunchFlyVeh;
 
 void() FlyVeh_Precache;
+float(entity e) FV_IsVehicleClass;
 float(entity p) FlyVeh_Flying;
 float() FlyVeh_Frame;
 void(entity p) FlyVeh_Reset;

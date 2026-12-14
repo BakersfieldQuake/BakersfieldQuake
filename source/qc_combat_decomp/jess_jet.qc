@@ -611,7 +611,9 @@ void(entity jet, entity p, float forced) JJ_LeaveJet =
 		if (jet.jj_pilot == p)
 			jet.jj_pilot = world;
 		jet.jj_lock_ent = world;
-		jet.velocity = jet.velocity * 0.20;
+		jet.velocity = jet.velocity * 0.85;
+		jet.movetype = MOVETYPE_TOSS;
+		jet.flags = jet.flags - (jet.flags & FL_ONGROUND);
 		JJ_StopAudio (jet);
 	}
 
@@ -627,7 +629,10 @@ void(entity jet, entity p, float forced) JJ_LeaveJet =
 		p.jj_st_speed = 0;
 		p.jj_st_lock = 0;
 		p.jj_st_reload = 0;
-		p.jj_bail_safe_t = time + 1.5;
+		p.jj_st_ammo = 0;
+		p.jj_st_fuel = 0;
+		p.jj_bail_safe_t = time + 2.5;
+		p.skypad_safe_t = max (p.skypad_safe_t, time + 2.5);
 		JJ_ClearCamera (p);
 		JJ_UnhidePlayer (p);
 		if (!forced && p.classname == "player" && p.health > 0)
@@ -637,7 +642,10 @@ void(entity jet, entity p, float forced) JJ_LeaveJet =
 			p.movetype = MOVETYPE_WALK;
 			p.solid = SOLID_SLIDEBOX;
 			p.takedamage = DAMAGE_AIM;
-			p.velocity = '0 0 120';
+			if (jet != world && !bm_wasfreed (jet))
+				p.velocity = jet.velocity * 0.35 + '0 0 260';
+			else
+				p.velocity = '0 0 260';
 			p.angles = '0 0 0';
 			p.angles_y = yaw_out;
 			p.fixangle = TRUE;
@@ -763,13 +771,28 @@ void() JJ_JetThink =
 
 	if (self.jj_pilot == world)
 	{
-		// Parked/hovering unmanned: loop Flight 40..79 gently and damp velocity
-		f80 = 40 + JJ_ModelFrame (0, 40, 24);
-		self.velocity_x = JJ_Approach (self.velocity_x, 0, 45);
-		self.velocity_y = JJ_Approach (self.velocity_y, 0, 45);
-		self.velocity_z = JJ_Approach (self.velocity_z, 0, 45);
+		// Unmanned: fall with real gravity & momentum, settle onto floor, recharge fuel slowly on ground
+		if (self.movetype != MOVETYPE_TOSS)
+			self.movetype = MOVETYPE_TOSS;
+		if (self.flags & FL_ONGROUND)
+		{
+			self.velocity_x = JJ_Approach (self.velocity_x, 0, 28);
+			self.velocity_y = JJ_Approach (self.velocity_y, 0, 28);
+			self.jj_fuel = min (JJ_MAX_FUEL, self.jj_fuel + JJ_FUEL_REGEN * 0.04);
+		}
+		else
+		{
+			self.velocity_x = self.velocity_x * 0.985;
+			self.velocity_y = self.velocity_y * 0.985;
+		}
+		if (self.jj_ammo < JJ_MAX_AMMO && time >= self.jj_ammo_t)
+		{
+			self.jj_ammo = self.jj_ammo + 1;
+			self.jj_ammo_t = time + JJ_AMMO_RECHARGE_TIME;
+		}
 		self.angles_x = JJ_Approach (self.angles_x, 0, 2);
 		self.angles_z = JJ_Approach (self.angles_z, 0, 2);
+		f80 = 40 + JJ_ModelFrame (0, 40, 24);
 		JJ_SyncChildren (self, f80);
 	}
 	self.nextthink = time + 0.04;
@@ -842,6 +865,8 @@ entity(vector org, float yaw, float jvar, float start_frame, float is_temp) JJ_S
 	jet.takedamage = DAMAGE_AIM;
 	jet.health = autocvar_jj_hp;
 	jet.max_health = autocvar_jj_hp;
+	jet.jj_ammo = JJ_MAX_AMMO;
+	jet.jj_fuel = JJ_MAX_FUEL;
 	jet.scale = JJ_SCALE;
 	// No dynamic glow on the vehicle — behaves like a real physical contraption
 	setmodel (jet, JJ_RigModel (jet.jj_variant));
@@ -896,6 +921,8 @@ void(entity p, entity jet) JJ_MountJet =
 	jet.jj_pilot = p;
 	p.jj_jet = jet;
 	p.jj_btn_lock = TRUE;
+	p.jj_jump_lock = TRUE;
+	jet.movetype = MOVETYPE_NONE;
 	p.movetype = MOVETYPE_NONE;
 	p.solid = SOLID_NOT;
 	p.velocity = '0 0 0';
@@ -915,7 +942,7 @@ void(entity p, entity jet) JJ_MountJet =
 	if (!p.jj_hint_shown)
 	{
 		p.jj_hint_shown = TRUE;
-		centerprint (p, strcat (JJ_VariantName (jet.jj_variant), "!\nM1: Milky Grenades | WASD: Fly | SPACE: Up | C/M2: Down | K: Cam | H: Bail"));
+		centerprint (p, strcat (JJ_VariantName (jet.jj_variant), "!\nM1: Fire | WASD+Aim: Fly | C: Down | K: Cam | SPACE or H: JUMP OUT!"));
 	}
 };
 
@@ -987,8 +1014,33 @@ void(entity jet, float dt) JJ_SlideMove =
 	if (trace_fraction >= 1.0)
 		return;
 
-	if (trace_ent != world && trace_ent.pc_kind > PC_KIND_NONE)
-		PC_HandlePair (jet, trace_ent);
+	if (trace_ent != world)
+	{
+		if (trace_ent.pc_kind > PC_KIND_NONE)
+			PC_HandlePair (jet, trace_ent);
+		else if (trace_ent.takedamage && trace_ent.health > 0 && trace_ent != jet.jj_pilot && time >= jet.jj_ram_cd)
+		{
+			local float rspd;
+			local vector push;
+			rspd = vlen (jet.velocity);
+			if (rspd >= 220 || jet.velocity_z <= -120)
+			{
+				jet.jj_ram_cd = time + 0.75;
+				push = (rspd > 10) ? normalize (jet.velocity) : '0 0 1';
+				push_z = max (0.45, push_z);
+				push = normalize (push);
+				if (trace_ent.movetype == MOVETYPE_WALK || trace_ent.movetype == MOVETYPE_STEP || trace_ent.movetype == MOVETYPE_TOSS)
+				{
+					trace_ent.flags = trace_ent.flags - (trace_ent.flags & FL_ONGROUND);
+					trace_ent.velocity = trace_ent.velocity + push * 760 + '0 0 340';
+				}
+				milky_inflicting = TRUE;
+				T_Damage (trace_ent, jet, (jet.jj_pilot != world) ? jet.jj_pilot : jet, 35);
+				milky_inflicting = FALSE;
+				sound7 (jet, CHAN_AUTO, "bikes/spoke_ping.wav", 0.8, ATTN_NORM, SNDSPD);
+			}
+		}
+	}
 
 	n1 = trace_plane_normal;
 	if (n1_z > 0.7 && jet.velocity_z <= 0)
@@ -1077,7 +1129,8 @@ void(entity p) JJ_EnterOnFoot =
 	p.jj_onfoot = TRUE;
 	p.jj_trans_state = JJ_TRANS_NONE;
 	p.jj_btn_lock = TRUE;
-	p.health = max (p.health, 125);
+	p.jj_jump_lock = TRUE;
+	p.health = max (p.health, 120);
 	p.armorvalue = max (p.armorvalue, 50);
 	if (p.armortype < 0.6)
 		p.armortype = 0.6;
@@ -1102,7 +1155,7 @@ void(entity p) JJ_EnterOnFoot =
 
 	JJ_UpdateOnFootCam (p);
 	sound (p, CHAN_AUTO, "jessjet/jj_pickup.wav", 1.0, 0.45);
-	centerprint (p, "YOU ARE JESS! Click FIRE (M1) or press H to DEPLOY the JESS COPTER!");
+	centerprint (p, "YOU ARE JESS! Click FIRE (M1): Deploy Copter | SPACE or H: Exit Jess!");
 };
 
 void(entity p) JJ_StartTransform =
@@ -1385,10 +1438,17 @@ float() JJ_Frame =
 			JJ_Reset (self);
 			return FALSE;
 		}
-		if (self.impulse == 86)
+		if (!self.button2)
+			self.jj_jump_lock = FALSE;
+		if (self.impulse == 86 || self.impulse == 41 || (self.ishuman == 1 && self.button2 && !self.jj_jump_lock))
 		{
 			self.impulse = 0;
-			JJ_StartTransform (self);
+			JJ_Reset (self);
+			self.velocity = self.velocity * 0.5 + '0 0 240';
+			self.skypad_safe_t = max (self.skypad_safe_t, time + 2.0);
+			W_SetCurrentAmmo ();
+			sound (self, CHAN_AUTO, "jessjet/jj_bail.wav", 0.85, ATTN_NORM);
+			centerprint (self, "");
 			return TRUE;
 		}
 		if (!self.button0)
@@ -1484,9 +1544,17 @@ float() JJ_Frame =
 		return FALSE;
 	}
 
-	if (self.impulse == 86)
+	if (self.impulse == 86 || self.impulse == 41)
 	{
 		self.impulse = 0;
+		JJ_LeaveJet (jet, self, FALSE);
+		return TRUE;
+	}
+	if (!self.button2)
+		self.jj_jump_lock = FALSE;
+	if (self.ishuman == 1 && self.button2 && !self.jj_jump_lock)
+	{
+		self.jj_jump_lock = TRUE;
 		JJ_LeaveJet (jet, self, FALSE);
 		return TRUE;
 	}
@@ -1505,21 +1573,56 @@ float() JJ_Frame =
 	self.v_angle_z = 0;
 	self.flags = self.flags - (self.flags & FL_ONGROUND);
 
+	if (jet.cy_trapped_by != world)
+	{
+		if (bm_wasfreed (jet.cy_trapped_by) || jet.cy_trapped_by.classname != "player"
+			|| jet.cy_trapped_by.health <= 0 || jet.cy_trapped_by.cy_hold_targ != jet || time >= jet.cy_trapped_end)
+		{
+			Cyrax_ReleaseTargetEntity (jet);
+		}
+		else
+		{
+			self.impulse = 0;
+			self.button0 = 0;
+			self.button2 = 0;
+			self.button4 = 0;
+			jet.velocity = '0 0 0';
+			setorigin (self, jet.origin + '0 0 20');
+			JJ_UpdateJetCam (self, jet);
+			self.jj_st_mode = 3;
+			self.jj_st_variant = jet.jj_variant;
+			self.jj_st_hp = max (0, floor (jet.health));
+			self.jj_st_speed = 0;
+			self.jj_st_lock = 0;
+			self.jj_st_ammo = jet.jj_ammo;
+			self.jj_st_fuel = bound (0, floor (100 * jet.jj_fuel / JJ_MAX_FUEL), 100);
+			return TRUE;
+		}
+	}
+
 	if (!self.button0)
 		self.jj_btn_lock = FALSE;
 
-	// Helicopter vehicle controls: WASD horizontal, SPACE climb / C or M2 descend, smooth inertia
+	// Flight fuel limit so flying isn't endless; recovers while landed!
+	jet.jj_fuel = max (0, jet.jj_fuel - dt);
+	if (jet.jj_fuel <= 0 && time >= jet.jj_fuel_empty_t)
+	{
+		jet.jj_fuel_empty_t = time + 2.0;
+		if (self.ishuman == 1)
+			centerprint (self, "LOW FUEL! DESCENDING — PRESS SPACE OR H TO JUMP OUT!");
+	}
+
+	// Helicopter vehicle controls: WASD + Mouse Aim 3D Flight, SHIFT climb assist, C/M2 down, SPACE/H jump out!
 	fwd_in = bound (-1, self.movement_x / 160, 1);
 	side_in = bound (-1, self.movement_y / 160, 1);
 	climb_in = 0;
-	if (self.button2 || self.movement_z > 40)
+	if (self.button4)
 		climb_in = climb_in + 1;
 	if (self.button3 || self.button5 || self.movement_z < -40)
 		climb_in = climb_in - 1;
 
-	makevectors ('0 1 0' * self.v_angle_y);
+	makevectors (self.v_angle);
 	wish = v_forward * fwd_in + v_right * side_in;
-	wish_z = 0;
 	if (vlen (wish) > 1.0)
 		wish = normalize (wish);
 
@@ -1529,16 +1632,24 @@ float() JJ_Frame =
 		jet.velocity_x = jet.velocity_x + wish_x * 600 * dt;
 		jet.velocity_y = jet.velocity_y + wish_y * 600 * dt;
 	}
+	else if (jet.jj_fuel <= 0)
+	{
+		target_vel = wish * (JJ_MAX_HSPEED * 0.55);
+		jet.velocity_x = JJ_Approach (jet.velocity_x, target_vel_x, 800 * dt);
+		jet.velocity_y = JJ_Approach (jet.velocity_y, target_vel_y, 800 * dt);
+		jet.velocity_z = JJ_Approach (jet.velocity_z, -180, 520 * dt);
+	}
 	else
 	{
-		target_vel = wish * ((jet.jj_variant == 1) ? (JJ_MAX_HSPEED + 35) : JJ_MAX_HSPEED);
-		jet.velocity_x = JJ_Approach (jet.velocity_x, target_vel_x, (vlen (wish) > 0.05 ? 1450 : 900) * dt);
-		jet.velocity_y = JJ_Approach (jet.velocity_y, target_vel_y, (vlen (wish) > 0.05 ? 1450 : 900) * dt);
-		// Subtle hover bob when no vertical input (extra playful sway on Tea-Cup Copter)
-		if (climb_in == 0)
-			jet.velocity_z = JJ_Approach (jet.velocity_z, sin (time * ((jet.jj_variant == 2) ? 3.8 : 2.8)) * ((jet.jj_variant == 2) ? 22 : 12), 950 * dt);
+		target_vel = wish * ((jet.jj_variant == 1) ? (JJ_MAX_HSPEED + 25) : JJ_MAX_HSPEED);
+		jet.velocity_x = JJ_Approach (jet.velocity_x, target_vel_x, (vlen (wish) > 0.05 ? 1350 : 850) * dt);
+		jet.velocity_y = JJ_Approach (jet.velocity_y, target_vel_y, (vlen (wish) > 0.05 ? 1350 : 850) * dt);
+		if (climb_in != 0)
+			jet.velocity_z = JJ_Approach (jet.velocity_z, climb_in * JJ_MAX_VSPEED, 1150 * dt);
+		else if (fabs (target_vel_z) > 15)
+			jet.velocity_z = JJ_Approach (jet.velocity_z, bound (-JJ_MAX_VSPEED, target_vel_z, JJ_MAX_VSPEED), 1150 * dt);
 		else
-			jet.velocity_z = JJ_Approach (jet.velocity_z, climb_in * JJ_MAX_VSPEED, 1250 * dt);
+			jet.velocity_z = JJ_Approach (jet.velocity_z, sin (time * ((jet.jj_variant == 2) ? 3.8 : 2.8)) * ((jet.jj_variant == 2) ? 20 : 12), 900 * dt);
 	}
 
 	JJ_CheckSkyPads (jet);
@@ -1602,10 +1713,19 @@ float() JJ_Frame =
 
 	JJ_UpdateJetCam (self, jet);
 
-	// M1 dumbfire Milky Grenades (0.50s refire, no heat-seeking)
-	if (self.button0 && !self.jj_btn_lock && time >= jet.jj_fire_t)
+	// Recharge limited Milky Rocket rack slowly (10-shot rack like John Bird)
+	if (jet.jj_ammo < JJ_MAX_AMMO && time >= jet.jj_ammo_t)
 	{
+		jet.jj_ammo = jet.jj_ammo + 1;
+		jet.jj_ammo_t = time + JJ_AMMO_RECHARGE_TIME;
+	}
+
+	// M1 dumbfire Milky Grenades (limited ammo rack)
+	if (self.button0 && !self.jj_btn_lock && time >= jet.jj_fire_t && jet.jj_ammo >= 1)
+	{
+		jet.jj_ammo = jet.jj_ammo - 1;
 		jet.jj_fire_t = time + JJ_REFIRE;
+		jet.jj_ammo_t = max (jet.jj_ammo_t, jet.jj_fire_t + JJ_AMMO_RECHARGE_DELAY);
 		JJ_FireRocket (self, jet);
 	}
 
@@ -1614,7 +1734,11 @@ float() JJ_Frame =
 	self.jj_st_hp = max (0, floor (jet.health));
 	self.jj_st_speed = floor (vlen (jet.velocity));
 	self.jj_st_lock = 0;
-	if (time >= jet.jj_fire_t)
+	self.jj_st_ammo = jet.jj_ammo;
+	self.jj_st_fuel = bound (0, floor (100 * jet.jj_fuel / JJ_MAX_FUEL), 100);
+	if (jet.jj_ammo <= 0)
+		self.jj_st_reload = 0;
+	else if (time >= jet.jj_fire_t)
 		self.jj_st_reload = 100;
 	else
 		self.jj_st_reload = bound (0, floor (100 * (1.0 - (jet.jj_fire_t - time) / JJ_REFIRE)), 99);
@@ -1823,6 +1947,8 @@ void(entity p) JJ_Reset =
 	p.jj_st_speed = 0;
 	p.jj_st_lock = 0;
 	p.jj_st_reload = 0;
+	p.jj_st_ammo = 0;
+	p.jj_st_fuel = 0;
 	JJ_ClearCamera (p);
 	JJ_UnhidePlayer (p);
 };

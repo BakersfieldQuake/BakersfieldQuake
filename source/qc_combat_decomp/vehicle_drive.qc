@@ -779,9 +779,19 @@ void(entity v) Veh_Park =
 	Veh_AllPassengersBail (v, FALSE);
 	if (v.veh_air)
 	{
-		tracebox (v.origin, v.mins, v.maxs, v.origin - '0 0 4096', TRUE, v);
-		if (!trace_startsolid && !trace_allsolid && trace_fraction < 1)
-			setorigin (v, trace_endpos + '0 0 0.5');
+		// Fall & coast with real physics instead of snapping instantly to the ground
+		v.movetype = MOVETYPE_TOSS;
+		v.flags = v.flags - (v.flags & FL_ONGROUND);
+		v.veh_coast_until = max (v.veh_coast_until, time + 3.0);
+		v.veh_steer = 0;
+		v.veh_yawrate = 0;
+		v.veh_rpm = 0;
+		v.veh_boost = 0;
+		v.solid = SOLID_BBOX;
+		Veh_SetRotatedBounds (v, v.veh_kind, FALSE);
+		setorigin (v, v.origin);
+		Veh_EjectOthers (v, world);
+		return;
 	}
 	v.velocity = '0 0 0';
 	v.veh_steer = 0;
@@ -868,7 +878,7 @@ void(entity v, entity hit, float imp) Veh_RamHit =
 	}
 	if (is_live)
 	{
-		hit.velocity = hit.velocity + dir * (imp * 1.15) + '0 0 220';
+		hit.velocity = hit.velocity + dir * (360 + imp * 1.75) + '0 0 340';
 		hit.flags = hit.flags - (hit.flags & FL_ONGROUND);
 		sound7 (hit, CHAN_BODY, "vehicles/tire_thud1.wav", 1, ATTN_NORM, 70 + random () * 15);
 		if (veh_fx_sparks > 0 && imp > 220)
@@ -2295,6 +2305,31 @@ float() Veh_DriveFrame =
 		dt = 0.001;
 	if (dt > 0.05)
 		dt = 0.05;
+
+	if (v.cy_trapped_by != world)
+	{
+		if (bm_wasfreed (v.cy_trapped_by) || v.cy_trapped_by.classname != "player"
+			|| v.cy_trapped_by.health <= 0 || v.cy_trapped_by.cy_hold_targ != v || time >= v.cy_trapped_end)
+		{
+			Cyrax_ReleaseTargetEntity (v);
+		}
+		else
+		{
+			self.impulse = 0;
+			self.button0 = 0;
+			self.button2 = 0;
+			self.button4 = 0;
+			self.velocity = '0 0 0';
+			v.velocity = '0 0 0';
+			v.veh_yawrate = 0;
+			v.veh_vz = 0;
+			makevectors ('0 1 0' * v.angles_y);
+			setorigin (self, v.origin + v_forward * (Veh_HalfLen (v.veh_kind) * 0.30) - v_right * 14 + '0 0 40');
+			Veh_SyncPassengers (v);
+			Veh_DriveCamera (self, v, dt);
+			return TRUE;
+		}
+	}
 
 	// ---- keys that are not the pedals
 	if (self.impulse == 86)

@@ -39,6 +39,8 @@ float	RR_SPEED_STRAFE		= 500;
 float	RR_SPEED_CLIMB		= 460;
 float	RR_ABANDON_TIME		= 45;
 float	RR_RESPAWN_TIME		= 20;
+float	RR_MAX_FUEL			= 24.0;
+float	RR_FUEL_RECHARGE_RATE	= 4.0;
 
 float	rr_precached;
 float	rr_has_rockets;
@@ -97,6 +99,8 @@ float	rr_fx_teleport;
 .float	rr_hud_t;					// Centerprint status bar refresh throttle
 .float	rr_hud_key;					// Last centerprint state key (send only on change)
 .float	rr_hud_keep;				// Keep-alive resend timestamp so centerprint stays visible
+.float	rr_fuel;					// Remaining continuous flight fuel seconds
+.float	rr_fuel_empty_t;			// Low-fuel centerprint alert throttle
 
 // Forward declaration for SkyPad helper (skypad.qc compiles after rocket_rider.qc)
 void(entity pad, entity rr) SkyPad_LaunchRocketRider;

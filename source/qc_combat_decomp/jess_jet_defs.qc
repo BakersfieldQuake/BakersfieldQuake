@@ -21,13 +21,18 @@ JESS JET - Definitions & Entity Fields (Combat+)
 */
 
 float	JJ_SCALE			= 0.80;
-float	JJ_ONFOOT_SPEED		= 560;
-float	JJ_MAX_HSPEED		= 580;
-float	JJ_MAX_VSPEED		= 350;
-float	JJ_REFIRE			= 0.50;
-float	JJ_ROCKET_SPEED		= 1050;
-float	JJ_ROCKET_DMG		= 65;
-float	JJ_ROCKET_RADIUS	= 135;
+float	JJ_ONFOOT_SPEED		= 440;
+float	JJ_MAX_HSPEED		= 470;
+float	JJ_MAX_VSPEED		= 290;
+float	JJ_REFIRE			= 0.62;
+float	JJ_ROCKET_SPEED		= 920;
+float	JJ_ROCKET_DMG		= 42;
+float	JJ_ROCKET_RADIUS	= 115;
+float	JJ_MAX_AMMO			= 10;
+float	JJ_AMMO_RECHARGE_DELAY = 0.90;
+float	JJ_AMMO_RECHARGE_TIME = 1.65;
+float	JJ_MAX_FUEL			= 24.0;
+float	JJ_FUEL_REGEN		= 2.6;
 
 float	JJ_TRANS_NONE		= 0;
 float	JJ_TRANS_CHARGE		= 1;
@@ -42,8 +47,8 @@ float	JJ_STATE_WRECK		= 2;
 vector	JJ_HULL_MIN			= '-48 -48 0';
 vector	JJ_HULL_MAX			= '48 48 76';
 
-var float	autocvar_jj_hp			= 180;
-float	JJ_LOW_HP			= 90;
+var float	autocvar_jj_hp			= 120;
+float	JJ_LOW_HP			= 60;
 var float	autocvar_jj_respawn		= 45;
 
 float	jj_precached;
@@ -62,6 +67,8 @@ entity	jj_jet_head;
 .float	jj_trans_start;
 .float	jj_trans_variant;		// 1..3
 .float	jj_btn_lock;
+.float	jj_jump_lock;
+.float	jj_ram_cd;
 .entity	jj_vis;
 .entity	jj_aura;
 .entity	jj_cam;
@@ -90,6 +97,8 @@ entity	jj_jet_head;
 .float	jj_st_ty;
 .float	jj_st_tz;
 .float	jj_st_reload;			// 0..100
+.float	jj_st_ammo;				// ammo left (0..JJ_MAX_AMMO)
+.float	jj_st_fuel;				// flight fuel % (0..100)
 
 // Power-up, Jet, and Rocket fields
 .float	jj_variant;				// 1..3
@@ -107,6 +116,10 @@ entity	jj_jet_head;
 .entity	jj_pod3;
 .float	jj_anim_t;
 .float	jj_fire_t;
+.float	jj_ammo;
+.float	jj_ammo_t;
+.float	jj_fuel;
+.float	jj_fuel_empty_t;
 .float	jj_song_t;
 .float	jj_rotor_snd_t;
 .float	jj_pad_scan_t;

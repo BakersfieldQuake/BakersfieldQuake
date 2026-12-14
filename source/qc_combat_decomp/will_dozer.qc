@@ -1104,7 +1104,7 @@ void(entity dozer, entity hit, float spd) WD_RamHit =
 	dmg = 90 + spd * 0.45;
 	if ((hit.flags & FL_CLIENT) || (hit.flags & FL_MONSTER))
 	{
-		hit.velocity = hit.velocity + dir * (320 + spd * 1.1) + '0 0 240';
+		hit.velocity = hit.velocity + dir * (620 + spd * 1.6) + '0 0 340';
 		hit.flags = hit.flags - (hit.flags & FL_ONGROUND);
 	}
 	wd_inflicting = 3;
@@ -1377,6 +1377,10 @@ void(entity dozer, entity p, float forced) WD_LeaveDozer =
 	}
 	if (dozer.wd_driver == p)
 		dozer.wd_driver = world;
+	makevectors ('0 1 0' * dozer.angles_y);
+	dozer.wd_ext_vel = v_forward * (dozer.wd_fwd_spd * 0.70);
+	dozer.wd_ext_vel_z = 0;
+	dozer.wd_air = TRUE;
 	dozer.wd_mag_camera = 0;
 	dozer.wd_fwd_spd = dozer.wd_fwd_spd * 0.15;
 	dozer.wd_yawrate = 0;
@@ -1519,9 +1523,11 @@ void() WD_DozerThink =
 		pointparticles (wd_fx_exhaust, self.origin + v_forward * 8 + v_right * 18 + '0 0 126', '0 0 42', 1);
 	}
 
-	// If parked with no driver, damp speed and stop loops
+	// If parked with no driver, apply falling physics/gravity & damp speed cleanly
 	if (self.wd_driver == world)
 	{
+		if (self.wd_air)
+			WD_MoveHull (self, 0.05);
 		self.wd_fwd_spd = WD_Approach (self.wd_fwd_spd, 0, 35);
 		if (self.wd_eng_mode != 0)
 		{
@@ -1962,6 +1968,31 @@ float() WD_Frame =
 	self.velocity = '0 0 0';
 	self.punchangle = '0 0 0';
 	self.v_angle_z = 0;
+
+	if (dozer.cy_trapped_by != world)
+	{
+		if (bm_wasfreed (dozer.cy_trapped_by) || dozer.cy_trapped_by.classname != "player"
+			|| dozer.cy_trapped_by.health <= 0 || dozer.cy_trapped_by.cy_hold_targ != dozer || time >= dozer.cy_trapped_end)
+		{
+			Cyrax_ReleaseTargetEntity (dozer);
+		}
+		else
+		{
+			self.impulse = 0;
+			self.button0 = 0;
+			self.button2 = 0;
+			self.button4 = 0;
+			dozer.velocity = '0 0 0';
+			dozer.wd_fwd_spd = 0;
+			dozer.wd_yawrate = 0;
+			setorigin (self, dozer.origin + '0 0 36');
+			WD_UpdateDozerCam (self, dozer);
+			self.wd_st_mode = dozer.wd_mag_on ? 3 : 2;
+			self.wd_st_hp = max (0, floor (dozer.health));
+			self.wd_st_count = dozer.wd_orb_count;
+			return TRUE;
+		}
+	}
 	self.flags = self.flags - (self.flags & FL_ONGROUND);
 	setorigin (self, dozer.origin + '0 0 84');
 
@@ -1989,8 +2020,10 @@ float() WD_Frame =
 		self.wd_jump_held = FALSE;
 	}
 
-	// SHIFT (button4) = Horn + Turbo Ram Boost!
-	if (self.button4)
+	// SHIFT (+button4 OR +speed) = Horn + Turbo Speed Boost!
+	local float boost_held;
+	boost_held = (self.button4 || fabs (self.movement_x) > 420 || fabs (self.movement_y) > 420);
+	if (boost_held)
 	{
 		if (time >= dozer.wd_horn_t)
 		{
@@ -2000,15 +2033,20 @@ float() WD_Frame =
 		dozer.wd_boost_t = time + 0.15;
 		if (thr >= 0)
 			thr = 1.0;
+		if (wd_fx_exhaust >= 0 && random () < 0.45)
+		{
+			makevectors ('0 1 0' * dozer.angles_y);
+			pointparticles (wd_fx_exhaust, dozer.origin - v_forward * 44 + '0 0 24', -v_forward * 140 + '0 0 40', 1);
+		}
 	}
 
-	top_f = (time < dozer.wd_boost_t) ? (autocvar_wd_speed * 1.48) : autocvar_wd_speed;
-	top_r = autocvar_wd_rev;
+	top_f = (time < dozer.wd_boost_t) ? (autocvar_wd_speed * 2.25) : autocvar_wd_speed;
+	top_r = (time < dozer.wd_boost_t) ? (autocvar_wd_rev * 1.65) : autocvar_wd_rev;
 
 	if (thr > 0.05)
 	{
 		targ_spd = thr * top_f;
-		acc = (dozer.wd_fwd_spd < 0) ? 950 : 620;
+		acc = (dozer.wd_fwd_spd < 0) ? 1350 : ((time < dozer.wd_boost_t) ? 1450 : 680);
 	}
 	else if (thr < -0.05)
 	{

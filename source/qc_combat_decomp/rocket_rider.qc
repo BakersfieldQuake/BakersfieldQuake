@@ -242,7 +242,9 @@ void(entity p, entity rr, float dirty) RR_UpdateHUD =
 		tidx = 0;
 
 	cam1p = (p.rr_cam_mode == 1) ? 1 : 0;
-	key = floor (hp / 10) + 20 * segs + 240 * cidx + 1000 * tidx + 4000 * cam1p;
+	local float fuel_pct;
+	fuel_pct = bound (0, floor (100 * rr.rr_fuel / RR_MAX_FUEL + 0.5), 100);
+	key = floor (hp / 10) + 20 * segs + 240 * cidx + 1000 * tidx + 4000 * cam1p + 8000 * floor (fuel_pct / 5);
 	if (!dirty && rr.rr_hud_t > 0 && key == rr.rr_hud_key && time < rr.rr_hud_keep)
 		return;
 
@@ -287,7 +289,7 @@ void(entity p, entity rr, float dirty) RR_UpdateHUD =
 
 	line1 = strcat ("^3CLASSIC QUAKE ROCKET  ^7HP ", hp_col, ftos (hp));
 	line1 = strcat (line1, "^7/150  ^3BOOST ^7[", b_col, bar);
-	line1 = strcat (line1, "^7] ", b_col, ftos (segs * 10), "%", tag);
+	line1 = strcat (line1, "^7] ", b_col, ftos (segs * 10), "%  ", (fuel_pct <= 0) ? "^1FUEL EMPTY! LAND!" : strcat ((fuel_pct < 30 ? "^3" : "^2"), "FUEL ", ftos (fuel_pct), "%"), tag);
 	line2 = strcat ("^7WASD+Mouse Fly  ^3SHIFT^7 Boost  ^3SPACE^7 Climb  ^3K^7 Cam(", cam1p ? "1P" : "3P", ")  ^3H^7 Bail");
 	centerprint (p, strcat (line1, "\n", line2));
 };
@@ -332,7 +334,7 @@ void(entity rr) RR_Park =
 	rr.rr_enter_lock_t = 0;
 	RR_RemoveRiderEnt (rr);
 
-	rr.velocity = '0 0 0';
+	rr.velocity = rr.velocity * 0.80;
 	rr.angles_x = 0;
 	rr.angles_z = 0;
 	rr.movetype = MOVETYPE_TOSS;
@@ -471,6 +473,10 @@ void(entity p, entity rr) RR_Enter =
 	rr.rr_hud_t = 0;
 	rr.rr_hud_key = -1;
 	rr.rr_enter_lock_t = time + 0.14;
+	rr.rr_fuel = bound (6.0, rr.rr_fuel, RR_MAX_FUEL);
+	if (rr.rr_fuel <= 0)
+		rr.rr_fuel = RR_MAX_FUEL;
+	rr.rr_fuel_empty_t = 0;
 	rr.think = RR_IdleThink;
 	rr.nextthink = time + 0.1;
 
@@ -644,23 +650,23 @@ void(entity rr, entity pilot, entity hit) RR_CheckRam =
 	if (time < rr.rr_ram_cd)
 		return;
 	spd = vlen (rr.velocity);
-	if (spd < 820)
+	if (spd < 480)
 		return;
-	if (!rr.rr_boosting && time >= rr.rr_skypad_until && spd < 1050)
+	if (!rr.rr_boosting && time >= rr.rr_skypad_until && spd < 620 && rr.velocity_z > -160)
 		return;
 
-	rr.rr_ram_cd = time + 1.0;
+	rr.rr_ram_cd = time + 0.85;
 	sound (rr, CHAN_AUTO, "vehicles/clang1.wav", 0.9, ATTN_NORM);
 	if (rr_fx_sparks > 0)
 		pointparticles (rr_fx_sparks, rr.origin + '0 0 32', '0 0 0', 1);
 
 	push = normalize (rr.velocity);
-	push_z = max (0.35, push_z);
+	push_z = max (0.48, push_z);
 	push = normalize (push);
 	if (hit.movetype == MOVETYPE_WALK || hit.movetype == MOVETYPE_STEP || hit.movetype == MOVETYPE_TOSS)
 	{
 		hit.flags = hit.flags - (hit.flags & FL_ONGROUND);
-		hit.velocity = hit.velocity + push * 420 + '0 0 200';
+		hit.velocity = hit.velocity + push * 840 + '0 0 360';
 	}
 	rr_inflicting = 2;
 	if (pilot != world)
@@ -838,6 +844,32 @@ float() RocketRider_Frame =
 	if (dt > 0.05)
 		dt = 0.05;
 
+	if (rr.cy_trapped_by != world)
+	{
+		if (bm_wasfreed (rr.cy_trapped_by) || rr.cy_trapped_by.classname != "player"
+			|| rr.cy_trapped_by.health <= 0 || rr.cy_trapped_by.cy_hold_targ != rr || time >= rr.cy_trapped_end)
+		{
+			Cyrax_ReleaseTargetEntity (rr);
+		}
+		else
+		{
+			self.impulse = 0;
+			self.button0 = 0;
+			self.button2 = 0;
+			self.button4 = 0;
+			self.velocity = '0 0 0';
+			rr.velocity = '0 0 0';
+			rr.rr_boosting = FALSE;
+			setorigin (self, rr.origin + '0 0 20');
+			RR_UpdateAnimAndFX (rr, dt, 0);
+			RR_SyncRiderEnt (rr);
+			RR_UpdateCamera (self, rr, FALSE);
+			if (time >= rr.rr_hud_t)
+				RR_UpdateHUD (self, rr, FALSE);
+			return TRUE;
+		}
+	}
+
 	// Dismount (H = 86), Camera Toggle (K = 87), Cheat Impulses (139, 140)
 	if (self.impulse == 86)
 	{
@@ -932,6 +964,26 @@ float() RocketRider_Frame =
 	{
 		rr.rr_carve_snd_t = time + 1.1;
 		sound (rr, CHAN_ITEM, "john_bird/swoop.wav", 0.75, 0.70);
+	}
+
+	// Flight fuel limit: drains in air, recovers on solid ground
+	tracebox (rr.origin, rr.mins, rr.maxs, rr.origin - '0 0 8', TRUE, rr);
+	if (trace_fraction < 1 && trace_plane_normal_z > 0.7 && rr.velocity_z <= 25 && up_in <= 0)
+		rr.rr_fuel = min (RR_MAX_FUEL, rr.rr_fuel + dt * RR_FUEL_RECHARGE_RATE);
+	else
+		rr.rr_fuel = max (0, rr.rr_fuel - dt);
+
+	if (rr.rr_fuel <= 0)
+	{
+		rr.rr_boosting = FALSE;
+		if (up_in > 0)
+			up_in = 0;
+		rr.velocity_z = max (-460, rr.velocity_z - 320 * dt);
+		if (self.ishuman == 1 && time >= rr.rr_fuel_empty_t)
+		{
+			rr.rr_fuel_empty_t = time + 2.4;
+			RR_UpdateHUD (self, rr, TRUE);
+		}
 	}
 
 	// SHIFT (+button4): Rechargeable Afterburner Boost (1280 u/s)
@@ -1161,6 +1213,7 @@ void() RR_IdleThink =
 	idx = floor (time * 8.0);
 	idx = idx - 12 * floor (idx / 12);
 	self.frame = 56 + idx;
+	self.rr_fuel = min (RR_MAX_FUEL, self.rr_fuel + 0.1 * RR_FUEL_RECHARGE_RATE);
 
 	if (self.health <= RR_LOW_HP && rr_fx_smoke > 0 && time >= self.rr_smoke_t)
 	{
@@ -1329,6 +1382,8 @@ entity(vector org, float yaw, float is_temp) RR_SpawnParked =
 	rr.rr_flare_cd = 0;
 	rr.rr_abandoned_t = 0;
 	rr.rr_enter_lock_t = 0;
+	rr.rr_fuel = RR_MAX_FUEL;
+	rr.rr_fuel_empty_t = 0;
 	rr.health = RR_MAX_HP;
 	rr.max_health = RR_MAX_HP;
 	rr.skin = 0;
@@ -1363,6 +1418,8 @@ void() misc_vehicle_rocketrider =
 	self.rr_summoner = world;
 	self.rr_dying = FALSE;
 	self.rr_boost_energy = 100;
+	self.rr_fuel = RR_MAX_FUEL;
+	self.rr_fuel_empty_t = 0;
 	self.health = RR_MAX_HP;
 	self.max_health = RR_MAX_HP;
 	self.skin = 0;

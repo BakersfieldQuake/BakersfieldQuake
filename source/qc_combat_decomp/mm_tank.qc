@@ -1659,7 +1659,7 @@ void(entity tank, entity hit, float spd, float runover) MMT_RamHit =
 	hit.mmt_hit_t = time + 0.30;
 	if ((hit.flags & FL_CLIENT) || (hit.flags & FL_MONSTER))
 	{
-		hit.velocity = hit.velocity + dir * (280 + spd * 1.4) + '0 0 240';
+		hit.velocity = hit.velocity + dir * (620 + spd * 1.8) + '0 0 360';
 		hit.flags = hit.flags - (hit.flags & FL_ONGROUND);
 		sound7 (hit, CHAN_BODY, "megaman/tire1.wav", 1.0, 0.7, 82 + random () * 14);
 	}
@@ -1718,6 +1718,10 @@ void(entity tank, entity p, float forced) MMT_Leave =
 
 	if (tank.mmt_driver == p)
 		tank.mmt_driver = world;
+	makevectors ('0 1 0' * tank.angles_y);
+	tank.mmt_has_air_vel = TRUE;
+	tank.mmt_air_vel = v_forward * (tank.mmt_fwd_spd * 0.65);
+	tank.mmt_air = TRUE;
 	tank.mmt_fwd_spd = tank.mmt_fwd_spd * 0.2;
 	tank.mmt_yawrate = 0;
 
@@ -2109,6 +2113,29 @@ float() MMTank_DriveFrame =
 	self.punchangle_z = 0;
 	self.velocity = '0 0 0';
 	self.flags = self.flags - (self.flags & FL_ONGROUND);
+
+	if (tank.cy_trapped_by != world)
+	{
+		if (bm_wasfreed (tank.cy_trapped_by) || tank.cy_trapped_by.classname != "player"
+			|| tank.cy_trapped_by.health <= 0 || tank.cy_trapped_by.cy_hold_targ != tank || time >= tank.cy_trapped_end)
+		{
+			Cyrax_ReleaseTargetEntity (tank);
+		}
+		else
+		{
+			self.impulse = 0;
+			self.button0 = 0;
+			self.button2 = 0;
+			self.button4 = 0;
+			tank.velocity = '0 0 0';
+			tank.mmt_fwd_spd = 0;
+			tank.mmt_yawrate = 0;
+			MMT_UpdateCameraAndAim (self, tank);
+			MMT_SyncAttachments (tank);
+			setorigin (self, tank.origin + '0 0 72');
+			return TRUE;
+		}
+	}
 	if (!self.button0)
 		self.mmt_btn = FALSE;
 

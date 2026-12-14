@@ -351,8 +351,10 @@ void(float w, float h, float jb_var, float combat, float status, float boost, fl
 		bst_tag = "^5";
 
 	v_short = (jb_var == 2) ? "PLANE " : ((jb_var == 3) ? "ERIC " : ((jb_var == 4) ? "WILL " : "BIRD "));
+	local float fuel_pct;
+	fuel_pct = getstati(176);
 	hp_lbl = strcat("^7", v_short, ftos(jb_hp), "  ", bst_tag, (combat & 16) ? "TURBO! " : strcat("BOOST ", ftos(boost), "% "));
-	hp_lbl = strcat(hp_lbl, "^5", ftos(spd), "u/s");
+	hp_lbl = strcat(hp_lbl, (fuel_pct <= 0) ? "^1NO FUEL " : strcat((fuel_pct < 30 ? "^3FUEL " : "^2FUEL "), ftos(fuel_pct), "% "), "^5", ftos(spd), "u/s");
 	JBH_ShadowLeft(px, py, hp_lbl, 4.8, 0.98);
 	drawfill(JBH_Vec2(px, py + 8), JBH_Vec2(bw, 2.5), '0 0 0', 0.45, 0);
 	if (hp_frac > 0)
@@ -405,9 +407,11 @@ void(float w, float h, float jb_active, float jb_var, float combat, float status
 		bst_tag = "^5";
 
 	local string v_name;
+	local float fuel_pct;
+	fuel_pct = getstati(176);
 	v_name = (jb_var == 2) ? "JANKY PLANE" : ((jb_var == 3) ? "ERIC HEAD" : ((jb_var == 4) ? "WILL MEGAMAN" : "JOHN"));
 	s = strcat(hp_tag, v_name, " ", ftos(jb_hp), "  ", bst_tag, (combat & 16) ? "TURBO! " : strcat("BOOST ", ftos(boost), "% "));
-	s = strcat(s, "^5", ftos(spd), "u/s");
+	s = strcat(s, (fuel_pct <= 0) ? "^1NO FUEL! " : strcat((fuel_pct < 30 ? "^3FUEL " : "^2FUEL "), ftos(fuel_pct), "% "), "^5", ftos(spd), "u/s");
 	s = strcat(s, "  ", (ammo <= 0) ? "^10/12" : ((ammo <= 2) ? strcat("^3", ftos(ammo), "/12") : strcat("^5", ftos(ammo), "/12")));
 	if (combat & 7)
 		s = strcat(s, " ^1ATK");

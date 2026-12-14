@@ -60,6 +60,8 @@ float	JB_VOICE_COUNT		= 16;
 float	JB_MAX_AMMO			= 12;		// 12-can rapid-fire rack for bird-vs-bird dogfighting
 float	JB_AMMO_RECHARGE_DELAY	= 0.65;	// brief pause after firing before cans restock
 float	JB_AMMO_RECHARGE_TIME	= 1.15;	// seconds per restocked hairspray can
+float	JB_MAX_FUEL			= 25.0;		// max continuous airborne flight seconds before forced landing
+float	JB_FUEL_RECHARGE_RATE	= 4.0;	// fuel seconds recovered per second while perched/landed
 
 float	jb_precached;
 float	jb_has_birds;
@@ -168,6 +170,8 @@ float	jb_fx_mist_pop;
 .float	jb_pad_scan_t;					// 20 Hz hull-overlap scan throttle for JB_CheckSkyPads
 .float	jb_spin_until;					// crazy_flip animation expiry (R / impulse 41)
 .float	jb_spin_cd;						// crazy_flip cooldown timestamp
+.float	jb_fuel;						// remaining continuous airborne flight fuel (seconds)
+.float	jb_fuel_empty_t;				// low-fuel warning throttle
 
 // Forward declarations for SkyPad helpers (skypad.qc compiles after john_bird.qc)
 void() SkyPad_RaiseMaxVel;

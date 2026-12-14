@@ -70,7 +70,7 @@ void(float w, float h) WD_DrawHUD =
 		lbl = strcat ("^3WILL DOZER ^7HP ", ftos (hp), " ^3| ^7MAGNET: ^5", ftos (cnt), " / 42");
 		BM_ShadowColorRight (rx, ry, lbl, 5.0, 0.95);
 		ry = ry + row_step;
-		BM_ShadowColorRight (rx, ry, "^7HOLD M1: MAGNET  ^3|  ^7SPACE: JUMP  ^3|  ^7SHIFT: BOOST+HORN", 4.2, 0.85);
+		BM_ShadowColorRight (rx, ry, "^7HOLD M1: MAGNET  ^3|  ^7SPACE: JUMP  ^3|  ^2HOLD SHIFT: SPEED BOOST", 4.2, 0.85);
 		bm_topright_y = ry + row_step;
 		return;
 	}
@@ -81,7 +81,7 @@ void(float w, float h) WD_DrawHUD =
 		lbl = strcat ("^5*** MAGNET ON ^7LOAD: ^3", ftos (cnt), " / 42 ^5(RELEASE TO FLING!) ***");
 		BM_ShadowColorRight (rx, ry, lbl, 5.2, pulse);
 		ry = ry + row_step;
-		BM_ShadowColorRight (rx, ry, strcat ("^3WILL DOZER ^7HP ", ftos (hp), " ^3| ^7SPACE: JUMP"), 4.6, 0.90);
+		BM_ShadowColorRight (rx, ry, strcat ("^3WILL DOZER ^7HP ", ftos (hp), " ^3| ^7SPACE: JUMP  ^3|  ^2SHIFT: BOOST"), 4.6, 0.90);
 		bm_topright_y = ry + row_step;
 	}
 };
