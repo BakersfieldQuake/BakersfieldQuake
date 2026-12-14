@@ -357,7 +357,7 @@ void(vector org, float tier, entity hit) WC_Boom =
 };
 
 // ---------------------------------------------------------------- the post-crash crazed runner
-// progs/wheelman_dance.spr32 (build_hd_npc_sprites.py + build_npc_death_anims.py + build_wheelman_dance.py, 496 frames at 80x80 tight-cropped, type 2 SPR_VP_PARALLEL, scale 0.8645):
+// progs/wheelman_dance.spr32 (build_wheelman_dance_160.py, 496 frames at 160x160 tight-cropped, type 2 SPR_VP_PARALLEL, scale 0.43225):
 //   0..39    (0) run_stuck      0 + d * 5 + k
 //   40..79   (1) run_overhead   40 + d * 5 + k
 //   80..127  (2) dance          80 + d * 6 + k
@@ -750,7 +750,7 @@ void(vector org, vector in_dir) WC_Dancer =
 	d.wc_remix = wc_last_remix;
 	setmodel (d, "progs/wheelman_dance.spr32");
 	SkyPad_RegisterExtra (d);
-	d.scale = 1.40;			// ~1.6x bigger running Woo-Man
+	d.scale = 0.70;			// 2x HD 160x160 sprite (halved from 1.40 for same world size)
 	setsize (d, '-12 -12 0', '12 12 48');
 	setorigin (d, spot);
 	d.velocity = best_dir * d.wc_speed + '0 0 175';
