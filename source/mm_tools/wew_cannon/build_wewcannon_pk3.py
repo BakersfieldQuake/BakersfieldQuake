@@ -1,17 +1,16 @@
-"""Builds zz_wewcannon.pk3: adjusted 1st-person pose for progs/v_wewcannon.md3.
+"""Builds zz_wewcannon.pk3: adjusted 1st-person pose for progs/v_wewcannon.md3,
+crisp 160x160 progs/wheelman_dance.spr32, and voted Larry sound clips.
 
     python -I source/mm_tools/wew_cannon/build_wewcannon_pk3.py <path to bakersfield.pk3> [output pk3]
 
 Never edits bakersfield.pk3. Reads progs/v_wewcannon.md3 from bakersfield.pk3, applies the
 tuned 1st-person viewmodel placement around the frame-0 bounding-box center (matching
-apply_viewmodel_edits.py), and writes a reproducible overlay pk3 (default: zz_wewcannon.pk3
-next to bakersfield.pk3).
-
-Reproducible: standard library + source/mm_tools/md3lib.py only; sorted entries, 1980-01-01
-timestamp, fixed Unix permissions, and fixed deflate level.
+apply_viewmodel_edits.py), packs crisp 160x160 wheelman_dance.spr32 from the lossless PNG
+atlas + metadata, and writes a reproducible overlay pk3.
 """
 import argparse
 import hashlib
+import json
 import math
 import os
 import struct
@@ -20,6 +19,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import numpy as np
+from PIL import Image
+
 HERE = Path(__file__).resolve().parent
 MM_TOOLS = HERE.parent
 if str(MM_TOOLS) not in sys.path:
@@ -27,7 +29,10 @@ if str(MM_TOOLS) not in sys.path:
 import md3lib
 
 ENTRY_PATH = "progs/v_wewcannon.md3"
+DANCE_ENTRY_PATH = "progs/wheelman_dance.spr32"
 ASSETS_DIR = HERE / "assets"
+DANCE_ATLAS = ASSETS_DIR / "wheelman_dance_160_atlas.png"
+DANCE_META = ASSETS_DIR / "wheelman_dance_160_meta.json"
 SOUND_FILES = (
     "wc_charge.wav",
     "wc_shoot.wav",
@@ -106,12 +111,40 @@ def write_pk3(out_path: Path, entries: dict[str, bytes]) -> None:
     tmp.replace(out_path)
 
 
+def build_dance_spr32_bytes() -> bytes:
+    """Reconstruct IDSP v32 progs/wheelman_dance.spr32 deterministically from lossless atlas."""
+    if not DANCE_ATLAS.is_file() or not DANCE_META.is_file():
+        raise FileNotFoundError(f"missing wheelman_dance_160 assets in {ASSETS_DIR}")
+    meta = json.loads(DANCE_META.read_text(encoding="utf-8"))
+    atlas = np.asarray(Image.open(DANCE_ATLAS).convert("RGBA"), dtype=np.uint8)
+    frames = meta["frames"]
+    buf = bytearray(b"IDSP")
+    buf += struct.pack(
+        "<iifiiifi",
+        32,
+        int(meta["stype"]),
+        float(meta["rad"]),
+        int(meta["mw"]),
+        int(meta["mh"]),
+        len(frames),
+        0.0,
+        0,
+    )
+    for ox, oy, px, py, w, h in frames:
+        buf += struct.pack("<iiiii", 0, int(ox), int(oy), int(w), int(h))
+        buf += np.ascontiguousarray(atlas[py:py + h, px:px + w]).tobytes()
+    return bytes(buf)
+
+
 def build_zz_wewcannon(base_pk3: Path, out_pk3: Path) -> Path:
     if not base_pk3.is_file():
         raise FileNotFoundError(f"base pk3 not found: {base_pk3}")
     with zipfile.ZipFile(base_pk3) as z:
         raw = z.read(ENTRY_PATH)
-    entries = {ENTRY_PATH: transform_md3_bytes(raw)}
+    entries = {
+        ENTRY_PATH: transform_md3_bytes(raw),
+        DANCE_ENTRY_PATH: build_dance_spr32_bytes(),
+    }
     for fn in SOUND_FILES:
         src = ASSETS_DIR / fn
         if not src.is_file():

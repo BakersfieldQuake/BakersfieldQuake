@@ -2555,13 +2555,13 @@ void(entity tank, float is_temp) MMT_InitTank =
 		wm.mmt_base = tank;
 		wm.movetype = MOVETYPE_NONE;
 		wm.solid = SOLID_NOT;
-		wm.scale = 0.72;
+		wm.scale = 0.36;
 		setmodel (wm, "progs/wheelman_dance.spr32");
 		setsize (wm, '0 0 0', '0 0 0');
 		wm.customizeentityforclient = MMT_WheelmanCustomize;
 		tank.mmt_wheelman = wm;
 	}
-	tank.mmt_wheelman.scale = 0.72;
+	tank.mmt_wheelman.scale = 0.36;
 	tank.mmt_wheelman.effects = tank.mmt_wheelman.effects | EF_NODRAW;
 
 	if (tank.mmt_bar_prop == world)
