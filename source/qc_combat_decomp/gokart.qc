@@ -7,36 +7,36 @@ GO-KART MARIO KART PHYSICS & MECHANICS (gokart.qc)
 
 Dedicated arcade driving branch for VEH_GOKART_1..6 (progs/gokart_1..6.md3):
   - 64 MD3 frames: 0..11 idle, 12..27 fast drive, 28..43 super boost, 44..63 explode
-  - Snappy arcade acceleration & ~1000 u/s cruise, zero sluggish understeer
+  - Cruises at ~33 mph, nitro ~50 (2026-12-15: it did 57 / 90 and was over before you could steer)
   - SPACE (+button2): snappy hop on press; hold + steer locks into angled powerslide drift
     charging 3-tier Mini-Turbo sparks (Blue -> Orange -> Purple); release for burst + Nitro refill
-  - SHIFT (+button4): rechargeable Nitro meter (0..100) for ~1560 u/s turbo surge, super frames,
-    exhaust flames, boost sound, and camera pullback
-  - Detects trigger_push jump pads & info_skypad launch pads (sv_maxvelocity 6500), mid-air pitch
-    stabilization, and landing boost on touchdown
-  - Massive knockback + speed-scaled damage (25-65 HP, lethal at full Shift boost) on players/bots,
-    elastic ~75-85% speed bounce off walls/objects/vehicles, swept anti-stuck & curb-step climbing
+  - SHIFT (+button4): rechargeable Nitro meter (0..100), super frames, exhaust flames, camera pullback
+  - MOUSE1: the three-tube rocket launcher on the kart's tail. Click = fire where the kart points (homing if somebody is in
+    the brackets), hold = look around with the mouse and release to fire. The tubes reload by themselves.
+  - E or any weapon key: horn.  R / V / MOUSE3: spin bump
+  - Launch pads, flips, walls, milk, damage smoke: veh_feel.qc
+  - Big knockback + speed-scaled damage on players/bots
 ================
 */
 
-float	GK_TOP_CRUISE	= 1000;		// cruise top speed (~950-1050 u/s)
-float	GK_TOP_NITRO	= 1560;		// Shift Nitro top speed (~1500+ u/s)
-float	GK_REV_TOP		= 460;		// reverse top speed
-float	GK_ACCEL		= 1280;		// snappy arcade acceleration
-float	GK_REV_ACCEL	= 900;
-float	GK_BRAKE		= 1850;
-float	GK_COAST		= 240;
+float	GK_TOP_CRUISE	= 580;		// cruise top speed (a man runs 320)
+float	GK_TOP_NITRO	= 880;		// Shift Nitro top speed
+float	GK_RAM_K		= 1.72;		// ram damage and throw were tuned for a 1000 u/s kart: speeds are scaled up for them
+float	GK_REV_TOP		= 280;		// reverse top speed
+float	GK_ACCEL		= 620;		// snappy arcade acceleration
+float	GK_REV_ACCEL	= 520;
+float	GK_BRAKE		= 1100;
+float	GK_COAST		= 150;
 float	GK_TURN_MAX		= 155;		// deg/s at low/mid speed
 float	GK_TURN_HI		= 132;		// deg/s at cruise/boost (crisp cornering at all speeds)
 float	GK_GRIP			= 3400;		// lateral grip when not drifting
 float	GK_GRAVITY		= 800;		// matches sv_gravity & SkyPad_CalcVel ballistic arcs
 
-float	GK_RKT_TAP_MAX		= 0.18;		// M1 tap <= 0.18s honks horn; holding longer opens rocket aim
-float	GK_RKT_CHARGE_T		= 0.80;		// hold duration in aim mode to arm the rocket
-float	GK_RKT_NITRO_COST	= 40;		// Nitro spent per rocket shot
-float	GK_RKT_COOLDOWN		= 2.50;		// reload cooldown after firing
+float	GK_RKT_RACK			= 3;		// tubes in the launcher
+float	GK_RKT_RELOAD		= 2.8;		// seconds to load one tube
+float	GK_RKT_GAP			= 0.45;		// between two shots
+float	GK_RKT_AIM_T		= 0.28;		// MOUSE1 held this long: free aim with the mouse, fires on release
 
-.float	gk_fx_side;		// tire FX alternate rear wheels (one particle message per tick instead of two)
 .float	gk_ex_side;		// exhaust FX alternate the two pipes
 .float	gk_hud_key;		// last centerprinted HUD state (resend only when it changes)
 .float	gk_hud_keep;	// keep-alive resend so the centerprint never fades while unchanged
@@ -63,9 +63,9 @@ void(entity v) GK_InitKart =
 	v.gk_m1_hold_t = 0;
 	v.gk_rkt_aim = FALSE;
 	v.gk_aim_enter = FALSE;
-	v.gk_rkt_charge = 0;
-	v.gk_rkt_armed = FALSE;
 	v.gk_rkt_cd = 0;
+	v.gk_ammo = GK_RKT_RACK;
+	v.gk_ammo_t = 0;
 	v.gk_combo_n = 0;
 	v.gk_combo_t = 0;
 	v.gk_spin_cd = 0;
@@ -92,6 +92,48 @@ float() GK_DriverCustomize =
 	return TRUE;
 };
 
+// the launcher goes when its kart has no driver any more
+void() GK_RackThink =
+{
+	local entity v;
+
+	v = self.owner;
+	self.nextthink = time + 0.1;
+	if (v == world || bm_wasfreed (v) || v.gk_rack != self || v.veh_driver == world || v.veh_state == VEH_STATE_WRECK)
+		remove (self);
+};
+
+// The rocket launcher on the kart's tail: rises out of the bodywork when a driver gets in, one rocket per loaded tube
+// (gokart_rack.md3: frames 0..3 = rockets loaded, same space as the kart)
+void(entity v) GK_SyncRack =
+{
+	local entity r;
+	local float up;
+
+	r = v.gk_rack;
+	if (r == world || bm_wasfreed (r) || r.owner != v || r.classname != "gokart_rack")
+	{
+		r = spawn ();
+		r.classname = "gokart_rack";
+		r.owner = v;
+		r.movetype = MOVETYPE_NONE;
+		r.solid = SOLID_NOT;
+		setmodel (r, "progs/gokart_rack.md3");
+		setsize (r, '0 0 0', '0 0 0');
+		r.think = GK_RackThink;
+		r.nextthink = time + 0.1;
+		v.gk_rack = r;
+		v.gk_rack_up = time + 0.25;
+		sound7 (v, CHAN_AUTO, "vehsnd/rkt_up.ogg", 0.9, ATTN_NORM, 100);
+	}
+	up = bound (0, (time - v.gk_rack_up) / 0.45, 1);
+	up = up * (2 - up);
+	makevectors ('0 1 0' * v.angles_y - '1 0 0' * v.angles_x + '0 0 1' * v.angles_z);
+	setorigin (r, v.origin - v_up * (22 * (1 - up)));
+	r.angles = v.angles;
+	r.frame = floor (bound (0, v.gk_ammo, GK_RKT_RACK));
+};
+
 // Keep attached seated Quake Ranger driver entity synced to kart origin, angles & animation frame
 void(entity v) GK_SyncDriverEnt =
 {
@@ -114,6 +156,7 @@ void(entity v) GK_SyncDriverEnt =
 	de.customizeentityforclient = GK_DriverCustomize;
 	de.nodrawtoclient = world;
 	de.effects = de.effects - (de.effects & EF_NODRAW);
+	GK_SyncRack (v);
 };
 
 // Frame ranges on gokart_1..6.md3: 0..11 idle, 12..27 fast drive, 28..43 super boost, 44..63 explode
@@ -190,10 +233,13 @@ void(entity v, float slip_mag, float with_sparks) GK_PeelAndSkidFX =
 
 	if (time >= v.veh_skid_t)
 	{
-		vol = bound (0.38, slip_mag / 260, 0.92);
-		pitch = bound (88, 96 + slip_mag * 0.08, 138);
-		sound7 (v, VD_SOUND_CH, "vehicles/tire_squeal.wav", vol, ATTN_NORM, pitch);
-		v.veh_skid_t = time + 0.24;
+		vol = bound (0.30, slip_mag / 260, 0.85);
+		pitch = bound (90, 96 + slip_mag * 0.08, 128);
+		if (time < v.veh_slick_t)
+			sound7 (v, VD_SOUND_CH, "vehsnd/slide_wet.ogg", 0.9, ATTN_NORM, 100 + random () * 16);
+		else
+			sound7 (v, VD_SOUND_CH, "vehsnd/kart_skid.ogg", vol, ATTN_NORM, pitch);
+		v.veh_skid_t = time + 0.28;
 	}
 };
 
@@ -261,8 +307,8 @@ void(entity p, entity v, float dirty) GK_UpdateHUD =
 		return;
 	v.gk_hud_t = time + 9999;
 
-	hdr = (autocvar_bm_kartmode > 0) ? "^3GO-KART ^5[KART CHAOS!]" : "^3GO-KART READY!";
-	line2 = "^7WASD Drive  ^3SPACE^7 Drift  ^3SHIFT^7 Nitro  ^3R^7 Spin Bump  ^3M1^7 Horn / Hold Rocket  ^3K^7 Cam  ^3H^7 Exit";
+	hdr = (autocvar_bm_kartmode > 0) ? "^3GO-KART ^1+ ROCKET LAUNCHER ^5[KART CHAOS!]" : "^3GO-KART ^1+ ROCKET LAUNCHER";
+	line2 = "^1CLICK^7 rocket  ^1HOLD^7 aim it  ^3SPACE^7 drift  ^3SHIFT^7 nitro  ^3R^7 spin  ^3E^7 horn  ^3K^7 cam  ^3H^7 exit";
 	centerprint (p, strcat (hdr, "\n", line2));
 };
 
@@ -312,6 +358,7 @@ float(entity v, entity driver) GK_CheckPads =
 				v.veh_air = TRUE;
 				v.veh_vz = vel_z;
 				v.velocity = vel;
+				Veh_TumbleStart (v, vel_z);
 				hvel = vel;
 				hvel_z = 0;
 				if (vlen (hvel) > 120)
@@ -342,16 +389,16 @@ float(entity v, entity driver) GK_CheckPads =
 					hvel = normalize (hvel);
 				else
 					hvel = Veh_Fwd (v.angles_y);
-				vel = hvel * 1580;
+				vel = hvel * 860;
 				vel_z = v.velocity_z;
 				v.gk_pad_cool = time + 0.45;
 				v.velocity = vel;
 				v.angles_y = vectoyaw (hvel);
 				v.gk_boost_t = max (v.gk_boost_t, time + 1.15);
-				v.gk_boost_pwr = max (v.gk_boost_pwr, 1580);
+				v.gk_boost_pwr = max (v.gk_boost_pwr, 860);
 				v.gk_nitro = min (100, v.gk_nitro + 25);
 				GK_BoostExhaust (v);
-				sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.90, ATTN_NORM, 126 + random () * 10);
+				sound7 (v, CHAN_AUTO, "vehsnd/nitro.ogg", 1, ATTN_NORM, 108 + random () * 10);
 				if (driver != world && driver.ishuman == 1 && time >= v.gk_pad_fx_t)
 				{
 					v.gk_pad_fx_t = time + 1.1;
@@ -384,12 +431,14 @@ float(entity v, entity driver) GK_CheckPads =
 			vel_y = bound (0 - maxv, vel_y, maxv);
 			vel_z = bound (0 - maxv, vel_z, maxv);
 
+			vel = Veh_PadClamp (vel, vlen (v.velocity));
 			v.gk_pad_cool = time + 0.40;
 			v.velocity = vel;
 			if (vel_z > 10)
 			{
 				v.veh_air = TRUE;
 				v.veh_vz = vel_z;
+				Veh_TumbleStart (v, vel_z);
 				setorigin (v, v.origin + '0 0 4');
 			}
 			hvel = vel;
@@ -397,7 +446,7 @@ float(entity v, entity driver) GK_CheckPads =
 			if (vlen (hvel) > 200)
 				v.angles_y = vectoyaw (hvel);
 			v.gk_boost_t = max (v.gk_boost_t, time + 0.60);
-			v.gk_boost_pwr = max (v.gk_boost_pwr, 1380);
+			v.gk_boost_pwr = max (v.gk_boost_pwr, 780);
 			if (!(e.spawnflags & NO_SOUND))
 				sound7 (v, CHAN_AUTO, "ambience/windfly.wav", 0.78, ATTN_NORM, SNDSPD * (0.95 + random () * 0.12));
 			if (e.spawnflags & PUSH_ONCE)
@@ -626,16 +675,18 @@ float(entity e) GK_IsLivingTarget =
 float(entity v, entity hit, float spd) GK_RamLiving =
 {
 	local entity driver, drv_p;
-	local float dmg, boosted, horiz, vz, side_amt, killed;
+	local float dmg, boosted, horiz, vz, side_amt, killed, real_spd;
 	local vector dir, lft, away, throw_vel;
 	local string cname, toast;
 
-	if (hit == v.veh_driver || time < hit.veh_hit_t || hit.veh_ride == v || (hit.veh_last_van == v && time < hit.veh_bail_safe_t))
+	if (hit == v.veh_driver || Veh_OnRoof (v, hit) || time < hit.veh_hit_t || hit.veh_ride == v || (hit.veh_last_van == v && time < hit.veh_bail_safe_t))
 		return FALSE;
 	if (hit.veh_van != world || hit.mmt_tank != world || hit.jb_vehicle != world || hit.rr_vehicle != world)
 		return FALSE;
-	if (spd < 130)
+	if (spd < 90)
 		return FALSE;
+	real_spd = spd;
+	spd = spd * GK_RAM_K;
 
 	driver = GK_DamageAttacker (v);
 	if (((teamplay == 1) || CTF_ENABLED) && driver != world && hit.team > 0 && hit.team == driver.team && hit != driver)
@@ -750,7 +801,7 @@ float(entity v, entity hit, float spd) GK_RamLiving =
 
 		v.gk_nitro = min (100, v.gk_nitro + (killed ? 45 : 25) + (honk_bonus ? 15 : 0));
 		v.gk_boost_t = max (v.gk_boost_t, time + 0.55);
-		v.gk_boost_pwr = max (v.gk_boost_pwr, max (spd, 1340));
+		v.gk_boost_pwr = max (v.gk_boost_pwr, max (real_spd, 720));
 		GK_BoostExhaust (v);
 		sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.72, ATTN_NORM, 128);
 		Veh_AddShake (drv_p, bound (2.0, spd / 240, 6.0), 0.22);
@@ -767,8 +818,7 @@ float(entity v, entity hit, float spd) GK_RamLiving =
 		{
 			streak_perk = 1;
 			v.gk_nitro = min (100, v.gk_nitro + 25);
-			if (v.gk_rkt_cd > time)
-				v.gk_rkt_cd = time + (v.gk_rkt_cd - time) * 0.5;
+			v.gk_ammo = min (GK_RKT_RACK, v.gk_ammo + 1);
 			v.gk_shield_t = time + 12.0;
 			v.gk_shield_pct = 0.25;
 		}
@@ -776,7 +826,7 @@ float(entity v, entity hit, float spd) GK_RamLiving =
 		{
 			streak_perk = 2;
 			v.gk_nitro = 100;
-			v.gk_rkt_cd = 0;
+			v.gk_ammo = GK_RKT_RACK;
 			v.health = min (v.max_health, v.health + 25);
 			v.gk_shield_t = time + 12.0;
 			v.gk_shield_pct = 0.40;
@@ -829,7 +879,7 @@ void(entity v, entity p, float spd) GK_CheckOverlapRam =
 	local vector d;
 	local float c, s, lx, ly;
 
-	if (spd < 130)
+	if (spd < 90)
 		return;
 
 	c = Veh_Cos (v.angles_y);
@@ -838,7 +888,7 @@ void(entity v, entity p, float spd) GK_CheckOverlapRam =
 	e = findradius (v.origin + '0 0 22', 64);
 	while (e != world)
 	{
-		if (e != v && e != p && GK_IsLivingTarget (e))
+		if (e != v && e != p && GK_IsLivingTarget (e) && !Veh_OnRoof (v, e))
 		{
 			if (time >= e.veh_hit_t && e.veh_ride != v && e.veh_van == world && e.mmt_tank == world && e.jb_vehicle == world && e.rr_vehicle == world)
 			{
@@ -953,7 +1003,7 @@ float(entity v, entity hit, float spd) GK_SmashProp =
 	local entity driver;
 	local float dmg;
 
-	if (spd < 110)
+	if (spd < 75)
 		return FALSE;
 	driver = GK_DamageAttacker (v);
 	dmg = max (160, hit.health + 60);
@@ -972,11 +1022,12 @@ void(entity v, entity hit, float imp) GK_RamVehicle =
 	local entity driver;
 	local float dmg;
 
-	if (imp < 140 || time < hit.veh_hit_t)
+	if (imp < 90 || time < hit.veh_hit_t)
 		return;
 	driver = GK_DamageAttacker (v);
+	Veh_Shove (v, hit, vd_hitnorm, imp, driver);
 	hit.veh_hit_t = time + 0.35;
-	dmg = bound (12, (imp - 100) * 0.08, 55);
+	dmg = bound (12, (imp - 60) * 0.13, 55);
 	if (v.gk_boosting)
 		dmg = dmg * 1.5;
 	if (veh_fx_sparks > 0)
@@ -1036,7 +1087,9 @@ float	GK_LOCK_RANGE	= 3500;
 float	GK_LOCK_CONE	= 0.93;		// cos of the angle from the crosshair to get a lock (about 21 degrees)
 float	GK_LOCK_KEEP	= 0.82;		// ...and to keep it
 float	GK_SEEK_SPEED	= 1150;
-float	GK_SEEK_TURN	= 7;		// how fast the rocket turns onto its target (fraction of the gap per second)
+float	GK_DUMB_SPEED	= 1400;
+.float	gk_aim_st_t;	// next crosshair point sent to the driver
+float	GK_SEEK_TURN	= 5;		// how fast the rocket turns onto its target (fraction of the gap per second)
 
 // what stands for player e in the world right now (his vehicle or tank while he is in one)
 entity(entity e) GK_LockBody =
@@ -1087,58 +1140,117 @@ float(entity v, entity e, vector from, vector dir) GK_LockScore =
 	return c;
 };
 
+// where a rocket leaves the launcher: the tube that is next to fire
+vector(entity v) GK_RocketMuzzle =
+{
+	local vector o;
+
+	o = v.origin + '0 0 52' - Veh_Fwd (v.angles_y) * 6;
+	if (v.gk_ammo >= 3)
+		return o + Veh_Lft (v.angles_y) * 9;
+	if (v.gk_ammo >= 2)
+		return o - Veh_Lft (v.angles_y) * 9;
+	return o;
+};
+
+// which way an unguided rocket goes: along the kart (and the hill), or where the mouse looks while MOUSE1 is held
+vector(entity p, entity v) GK_AimDir =
+{
+	local entity cam;
+	local vector ang, from, pt, d;
+
+	ang = '0 0 0';
+	if (!v.gk_rkt_aim)
+	{
+		ang_y = Veh_NormYaw (v.angles_y - v.gk_spin_ang);
+		if (!v.veh_air)
+			ang_x = 0 - bound (-25, Veh_AngDelta (v.angles_x, 0), 25);
+		makevectors (ang);
+		return v_forward;
+	}
+	ang_x = p.veh_cam_pitch;
+	ang_y = p.veh_cam_yaw;
+	makevectors (ang);
+	d = v_forward;
+	cam = v.veh_cament;
+	if (p.veh_camera != 0 && cam != world)
+	{
+		// the crosshair is the chase camera's: converge on what it looks at
+		from = GK_RocketMuzzle (v);
+		traceline (cam.origin, cam.origin + d * 4096, FALSE, v);
+		pt = trace_endpos;
+		if (vlen (pt - cam.origin) > max (80, p.veh_cam_dist + 24) && vlen (pt - from) > 24)
+			d = normalize (pt - from);
+	}
+	return d;
+};
+
+// The launcher looks for a player near its line of fire all the time, not only while aiming: the brackets on him say the
+// rocket will follow. Getting a lock takes a moment (GK_LOCK_T).
+float	GK_LOCK_T		= 0.30;
+
 void(entity p, entity v) GK_UpdateLock =
 {
-	local entity e, best, cam;
-	local vector from, dir, ang, pt;
+	local entity e, best;
+	local vector from, dir, pt;
 	local float c, bc;
 
 	best = world;
-	if (v.gk_rkt_aim)
+	from = v.origin + '0 0 44';
+	dir = GK_AimDir (p, v);
+	if (GK_Lockable (p, v.gk_lock_ent) && GK_LockScore (v, v.gk_lock_ent, from, dir) > GK_LOCK_KEEP)
+		best = v.gk_lock_ent;
+	else if (time >= v.gk_lock_scan_t)
 	{
-		cam = v.veh_cament;
-		from = (cam != world) ? cam.origin : v.origin + '0 0 44';
-		ang = '0 0 0';
-		ang_x = p.veh_cam_pitch;
-		ang_y = p.veh_cam_yaw;
-		makevectors (ang);
-		dir = v_forward;
-		if (GK_Lockable (p, v.gk_lock_ent) && GK_LockScore (v, v.gk_lock_ent, from, dir) > GK_LOCK_KEEP)
-			best = v.gk_lock_ent;
-		else if (time >= v.gk_lock_scan_t)
+		v.gk_lock_scan_t = time + 0.1;
+		bc = GK_LOCK_CONE;
+		e = bm_player_head;
+		while (e)
 		{
-			v.gk_lock_scan_t = time + 0.1;
-			bc = GK_LOCK_CONE;
-			e = bm_player_head;
-			while (e)
+			if (GK_Lockable (p, e))
 			{
-				if (GK_Lockable (p, e))
+				c = GK_LockScore (v, e, from, dir);
+				if (c > bc)
 				{
-					c = GK_LockScore (v, e, from, dir);
-					if (c > bc)
-					{
-						best = e;
-						bc = c;
-					}
+					best = e;
+					bc = c;
 				}
-				e = e.bm_player_next;
 			}
+			e = e.bm_player_next;
 		}
 	}
-	if (best != world && best != v.gk_lock_ent && p.ishuman == 1)
-		FG_Snd (p, CHAN_AUTO, "bikes/spoke_ping.wav", 1, 1.6);
-	v.gk_lock_ent = best;
-	if (p.ishuman == 1)
+	if (best != v.gk_lock_ent)
 	{
-		p.gk_st_lock = (best != world);
-		if (best != world)
-		{
-			pt = GK_LockPoint (best);
-			p.gk_st_tx = floor (pt_x);
-			p.gk_st_ty = floor (pt_y);
-			p.gk_st_tz = floor (pt_z);
-		}
+		v.gk_lock_ent = best;
+		v.gk_lock_t = time;
+		v.gk_rkt_armed = FALSE;
 	}
+	if (best != world && !v.gk_rkt_armed && time > v.gk_lock_t + GK_LOCK_T)
+	{
+		v.gk_rkt_armed = TRUE;			// locked
+		if (p.ishuman == 1 && v.gk_ammo >= 1)
+			FG_Snd (p, CHAN_AUTO, "vehsnd/rkt_lock.ogg", 0.8, 1);
+	}
+	if (p.ishuman != 1)
+		return;
+	if (best != world)
+	{
+		pt = GK_LockPoint (best);
+		p.gk_st_lock = v.gk_rkt_armed ? 1 : 3;
+	}
+	else
+	{
+		if (time < v.gk_aim_st_t)
+			return;
+		v.gk_aim_st_t = time + 0.025;
+		from = GK_RocketMuzzle (v);
+		traceline (from, from + dir * 1600, FALSE, v);
+		pt = trace_endpos;
+		p.gk_st_lock = 2;				// only the crosshair: where the rocket goes
+	}
+	p.gk_st_tx = floor (pt_x);
+	p.gk_st_ty = floor (pt_y);
+	p.gk_st_tz = floor (pt_z);
 };
 
 void() GK_RocketSeek =
@@ -1178,43 +1290,33 @@ void() GK_RocketSeek =
 
 void(entity p, entity v) GK_FireRocket =
 {
-	local entity missile, cam;
-	local vector cam_org, aim_ang, launch_org, dir, aim_pt;
-	local float cam_dist;
+	local entity missile;
+	local vector launch_org, dir, bk;
+	local float homing;
 
-	cam = v.veh_cament;
-	aim_ang = '0 0 0';
-	aim_ang_x = p.veh_cam_pitch;
-	aim_ang_y = p.veh_cam_yaw;
-	makevectors (aim_ang);
+	dir = GK_AimDir (p, v);
+	launch_org = GK_RocketMuzzle (v);
+	homing = (v.gk_rkt_armed && GK_Lockable (p, v.gk_lock_ent));
+	if (homing)
+		dir = normalize (dir + normalize (GK_LockPoint (v.gk_lock_ent) - launch_org));		// half way round already
+	traceline (v.origin + '0 0 44', launch_org, TRUE, v);
+	if (trace_fraction < 1)
+		launch_org = v.origin + '0 0 44';
 
-	if (cam != world)
-		cam_org = cam.origin;
-	else
-		cam_org = v.origin + '0 0 44';
+	v.gk_ammo = max (0, v.gk_ammo - 1);
+	if (v.gk_ammo_t < time)
+		v.gk_ammo_t = time + GK_RKT_RELOAD;
+	v.gk_rkt_cd = time + GK_RKT_GAP;
 
-	// Launch cleanly above the 34u kart hull and stop before nearby walls
-	launch_org = v.origin + '0 0 44';
-	if (v_forward_z > -0.15)
-	{
-		traceline (launch_org, launch_org + v_forward * 24, FALSE, v);
-		if (trace_fraction > 0.25)
-			launch_org = trace_endpos - v_forward * 4;
-	}
-
-	// 3rd-person crosshair convergence: trace from chase camera onto target/wall
-	dir = v_forward;
-	if (p.veh_camera != 0)
-	{
-		traceline (cam_org, cam_org + v_forward * 4096, FALSE, v);
-		aim_pt = trace_endpos;
-		cam_dist = vlen (aim_pt - cam_org);
-		if (cam_dist > max (80, p.veh_cam_dist + 24) && vlen (aim_pt - launch_org) > 24)
-			dir = normalize (aim_pt - launch_org);
-	}
-
-	sound7 (v, CHAN_WEAPON, "weapons/sgun1.wav", 1, ATTN_NORM, SNDSPD);
-	sound7 (v, CHAN_AUTO, "weapons/rocket2i.wav", 0.9, ATTN_NORM, SNDSPD);
+	sound7 (v, CHAN_WEAPON, "vehsnd/rkt_fire.ogg", 1, ATTN_NORM, 94 + random () * 14);
+	// back blast, a nudge and a shake
+	bk = v.origin - Veh_Fwd (v.angles_y) * 50 + '0 0 48';
+	if (vf_fx_backfire > 0)
+		pointparticles (vf_fx_backfire, bk, dir * -260, 2);
+	if (vf_fx_backblast > 0)
+		pointparticles (vf_fx_backblast, bk, dir * -320, 5);		// thrown well back: it must not hide the kart
+	Veh_AddShake (p, 2.2, 0.14);
+	v.veh_land_dip = 3.5;
 
 	missile = spawn ();
 	missile.cansplash = TRUE;
@@ -1227,12 +1329,12 @@ void(entity p, entity v) GK_FireRocket =
 	missile.movetype = MOVETYPE_FLYMISSILE;
 	missile.solid = SOLID_BBOX;
 	missile.classname = "missile";
-	missile.velocity = dir * 1000;
+	missile.velocity = dir * (homing ? GK_SEEK_SPEED : GK_DUMB_SPEED);
 	missile.angles = vectoangles (missile.velocity);
 	missile.touch = GK_RocketTouch;
 	missile.nextthink = time + 0.14;
 	missile.think = GK_RocketThink;
-	if (GK_Lockable (p, v.gk_lock_ent))
+	if (homing)
 		missile.gk_seek = v.gk_lock_ent;
 	setmodel (missile, "progs/missile.mdl");
 	setsize (missile, VEC_ORIGIN, VEC_ORIGIN);
@@ -1247,7 +1349,7 @@ void(entity p, entity v) GK_Honk =
 
 	v.veh_horn_t = time + 0.55;
 	v.gk_horn_t = time + 2.0;
-	sound7 (v, CHAN_WEAPON, "vehicles/horn.wav", 0.9, ATTN_NORM, 125 + random () * 8);
+	Veh_HornSound (v, 96 + random () * 8);
 
 	voiced = 0;
 	e = findradius (v.origin + '0 0 22', 420);
@@ -1307,10 +1409,11 @@ void(entity p, entity v) GK_TriggerSpinBump =
 	v.gk_spin_cd = time + 1.60;
 	v.gk_spin_t = time + 0.32;
 	v.gk_boost_t = max (v.gk_boost_t, time + 0.35);
-	v.gk_boost_pwr = max (v.gk_boost_pwr, 1280);
+	v.gk_boost_pwr = max (v.gk_boost_pwr, 700);
 
 	sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.88, ATTN_NORM, 136);
-	sound7 (v, CHAN_BODY, "bikes/tire_bounce.wav", 0.80, ATTN_NORM, 125);	// was vehicles/: no such file, the hop was silent
+	sound7 (v, CHAN_BODY, "bikes/tire_bounce.wav", 0.80, ATTN_NORM, 125);
+	sound7 (v, VD_SOUND_CH, "vehsnd/kart_skid.ogg", 0.9, ATTN_NORM, 112);
 	Veh_AddShake (p, 2.5, 0.16);
 
 	i = 0;
@@ -1362,6 +1465,8 @@ void(entity p, entity v) GK_TriggerSpinBump =
 		hits.gk_ram_next = world;
 		if (!bm_wasfreed (hits) && !bm_wasfreed (v) && v.veh_state != VEH_STATE_WRECK)
 		{
+			if (hits.classname == "player" && Veh_OnRoof (v, hits))
+				Veh_RoofFling (v, '0 0 160');			// spun off the roof
 			away = hits.origin - v.origin;
 			away_z = 0;
 			dir = (vlen (away) > 1) ? normalize (away) : Veh_Fwd (v.angles_y);
@@ -1381,7 +1486,7 @@ void(entity p, entity v) GK_TriggerSpinBump =
 			}
 			else if (GK_IsSmashableProp (hits))
 			{
-				GK_SmashProp (v, hits, 800);
+				GK_SmashProp (v, hits, 460);
 			}
 			else if (GK_IsLivingTarget (hits))
 			{
@@ -1447,7 +1552,7 @@ void(entity p, entity v, float dt) GK_DriveCamera =
 	boosted = (v.gk_boosting || time < v.gk_boost_t);
 	lock_view = (!v.gk_rkt_aim || v.gk_aim_enter);
 
-	if (p.veh_camera == 0)
+	if (p.veh_camera == 0 && !v.veh_pad_spin)
 	{
 		// eye where the driver's eyes are (his head is hidden from him: GK_DriverCustomize), above the shoulders,
 		// so the wheel and his hands are in front of you (playtest 1.76); the view tilts down (GK_COCKPIT_TILT)
@@ -1512,7 +1617,7 @@ void(entity p, entity v, float dt) GK_DriveCamera =
 			vf_cam = vel_xy * fwd;
 			look_fwd = 14 + 18 * bound (0, vf_cam / GK_TOP_CRUISE, 1);
 			tgt_yaw = drv_yaw;
-			if (spd > 180 && vf_cam > 80)
+			if (spd > 110 && vf_cam > 50)
 			{
 				vel_d = Veh_AngDelta (vectoyaw (vel_xy), drv_yaw);
 				tgt_yaw = Veh_NormYaw (drv_yaw + bound (-22, vel_d * 0.45, 22));
@@ -1521,7 +1626,7 @@ void(entity p, entity v, float dt) GK_DriveCamera =
 			p.veh_cam_yaw = Veh_NormYaw (p.veh_cam_yaw + d * min (1, dt * 7.2));
 			yaw = p.veh_cam_yaw;
 
-			want_pitch = 12 - v.angles_x * 0.35;
+			want_pitch = 12 - (v.veh_pad_spin ? 0 : v.angles_x * 0.35);
 			p.veh_cam_pitch = p.veh_cam_pitch + (want_pitch - p.veh_cam_pitch) * min (1, dt * 7.0);
 			pitch = p.veh_cam_pitch;
 
@@ -1562,9 +1667,9 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	local float yaw0, yaw1, vf, vl, spd, acc, brake_a, turn_rate, yr, yr_in;
 	local float ctop, k, launch, power, d, z, imp, vn, new_tier, mt_dur, mt_pwr, mt_nitro, grav;
 	local float pitch_tgt, roll_tgt, hud_dirty, pass, old_solid, climbed, is_boosted;
-	local float lat_grip, vf1, vl1, peeling, skidding, slip_mag, m1, rkt_ready;
+	local float lat_grip, vf1, vl1, peeling, skidding, slip_mag, m1, slick;
 	local float spin_btn, spin_edge, st_flags;
-	local vector fwd, lft, fwd1, lft1, vel, vel_world, org0, org1, org2, n, tang;
+	local vector fwd, lft, fwd1, lft1, vel, vel_world, org0, org1, org2, n;
 	local entity hit, restore1, restore2, restore3, restore4;
 	local float rsol1, rsol2, rsol3, rsol4, rcnt, gone, is_living, is_prop, is_veh;
 
@@ -1636,9 +1741,12 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 
 	Veh_GroundSample (v, v.origin, yaw0);
 
+	slick = Veh_Slick (v, v.veh_air, 22, v.veh_yawrate, spd);		// on Milky Gun milk
 	power = 1;
 	if (v.veh_state == VEH_STATE_FIRE)
 		power = 0.85;
+	if (time < v.veh_stun_t)
+		power = power * 0.2;
 	if (pointcontents (v.origin + '0 0 18') <= CONTENT_WATER)
 	{
 		power = power * 0.72;
@@ -1647,7 +1755,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	}
 
 	// ---- SHIFT (+button4): Nitro Boost
-	if (started && p.button4)
+	if (started && p.button4 && time >= v.veh_stun_t)
 	{
 		if (v.gk_boosting)
 		{
@@ -1661,12 +1769,12 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		{
 			v.gk_boosting = TRUE;
 			hud_dirty = TRUE;
-			if (vf < 1200)
-				vf = max (vf + 260, 1180);
+			if (!v.veh_air && vf > -40)
+				vf = min (max (vf, 620), vf + 170);		// the kick in the back
 			if (time >= v.gk_boost_snd_t)
 			{
-				v.gk_boost_snd_t = time + 0.65;
-				sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.85, ATTN_NORM, 112 + random () * 8);
+				v.gk_boost_snd_t = time + 1.1;
+				sound7 (v, CHAN_AUTO, "vehsnd/nitro.ogg", 1, ATTN_NORM, 98 + random () * 8);
 			}
 		}
 	}
@@ -1687,8 +1795,8 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		}
 		if (time >= v.gk_boost_snd_t)
 		{
-			v.gk_boost_snd_t = time + 0.65;
-			sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.72, ATTN_NORM, 118 + random () * 8);
+			v.gk_boost_snd_t = time + 1.1;
+			sound7 (v, CHAN_AUTO, "vehsnd/nitro.ogg", 0.7, ATTN_NORM, 104 + random () * 8);
 		}
 	}
 	else
@@ -1701,6 +1809,13 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	if (v.gk_para_on)
 	{
 		local float crouch_now, crouch_edge;
+
+		if (v.veh_pad_spin)
+		{
+			Veh_ResetPadStunt (v);			// the chute pulls it upright
+			v.angles_x = 0;
+			v.angles_z = 0;
+		}
 
 		crouch_now = (p.movement_z < -50);
 		crouch_edge = (crouch_now && !p.para_crouch_prev);
@@ -1716,14 +1831,14 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	if (started && spc_edge && !v.veh_air && time >= v.gk_para_hop_guard)
 	{
 		v.veh_air = TRUE;
-		v.veh_vz = 235;
+		v.veh_vz = 215;
 		v.gk_air_t = 0;
 		setorigin (v, v.origin + '0 0 3');
 		sound7 (v, CHAN_BODY, "bikes/tire_bounce.wav", 0.82, ATTN_NORM, 138 + random () * 10);
-		if (fabs (steer_in) > 0.15 && vf > 200)
+		if (fabs (steer_in) > 0.15 && vf > 130)
 			v.gk_drift_dir = (steer_in > 0) ? 1 : -1;
 	}
-	else if (started && spc && v.gk_drift_dir == 0 && fabs (steer_in) > 0.25 && vf > 220)
+	else if (started && spc && v.gk_drift_dir == 0 && fabs (steer_in) > 0.25 && vf > 140)
 	{
 		// Also allow locking drift as soon as steering starts while holding SPACE
 		v.gk_drift_dir = (steer_in > 0) ? 1 : -1;
@@ -1731,7 +1846,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 
 	if (spc && v.gk_drift_dir != 0)
 	{
-		if (!v.veh_air && vf > 200)
+		if (!v.veh_air && vf > 125)
 		{
 			// Steering into the drift charges Mini-Turbo 1.45x faster!
 			k = 1.0;
@@ -1764,11 +1879,11 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 				if (time >= v.veh_skid_t)
 				{
 					v.veh_skid_t = time + 0.28;
-					sound7 (v, VD_SOUND_CH, "vehicles/tire_squeal.wav", 0.55, ATTN_NORM, 108 + v.gk_drift_tier * 8);
+					sound7 (v, VD_SOUND_CH, "vehsnd/kart_skid.ogg", 0.7, ATTN_NORM, 100 + v.gk_drift_tier * 7);
 				}
 			}
 		}
-		else if (vf <= 140)
+		else if (vf <= 90)
 		{
 			v.gk_drift_dir = 0;
 			v.gk_drift_charge = 0;
@@ -1778,24 +1893,24 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	else if (!spc && v.gk_drift_dir != 0)
 	{
 		// Released SPACE: trigger Mini-Turbo if charged!
-		if (v.gk_drift_tier >= 1 && vf > 160)
+		if (v.gk_drift_tier >= 1 && vf > 100)
 		{
 			if (v.gk_drift_tier == 1)
 			{
 				mt_dur = 0.75;
-				mt_pwr = 1320;
+				mt_pwr = 690;
 				mt_nitro = 20;
 			}
 			else if (v.gk_drift_tier == 2)
 			{
 				mt_dur = 1.25;
-				mt_pwr = 1450;
+				mt_pwr = 750;
 				mt_nitro = 38;
 			}
 			else
 			{
 				mt_dur = 1.85;
-				mt_pwr = 1580;
+				mt_pwr = 820;
 				mt_nitro = 60;
 			}
 			v.gk_boost_t = max (v.gk_boost_t, time + mt_dur);
@@ -1803,7 +1918,9 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 			v.gk_nitro = min (100, v.gk_nitro + mt_nitro);
 			vf = max (vf, mt_pwr * 0.90);
 			GK_BoostExhaust (v);
-			sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.9, ATTN_NORM, 112 + v.gk_drift_tier * 12);
+			sound7 (v, CHAN_AUTO, "vehsnd/nitro.ogg", 0.9, ATTN_NORM, 100 + v.gk_drift_tier * 8);
+			if (v.gk_drift_tier >= 3)
+				Veh_Backfire (v);
 			hud_dirty = TRUE;
 		}
 		v.gk_drift_dir = 0;
@@ -1811,7 +1928,30 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		v.gk_drift_tier = 0;
 	}
 
-	// ---- M1 (+button0): Tap (<0.18s) = Horn | Hold (>=0.18s) = Rocket Crosshair & Free-Aim (or ForeLoco Bedpan/Can Barrage!)
+	// ---- the launcher reloads itself, one tube at a time
+	if (v.gk_ammo < GK_RKT_RACK)
+	{
+		if (time >= v.gk_ammo_t)
+		{
+			if (v.gk_ammo_t > 0)
+			{
+				v.gk_ammo = v.gk_ammo + 1;
+				sound7 (v, CHAN_AUTO, "vehsnd/rkt_load.ogg", 0.8, ATTN_NORM, 96 + v.gk_ammo * 5);
+			}
+			v.gk_ammo_t = time + GK_RKT_RELOAD * ((autocvar_bm_kartmode > 0) ? 0.75 : 1);
+		}
+	}
+	else
+		v.gk_ammo_t = 0;
+
+	// ---- weapon keys: horn
+	if (gk_horn_imp && started && time >= v.veh_horn_t)
+		GK_Honk (p, v);
+	gk_horn_imp = FALSE;
+
+	GK_UpdateLock (p, v);
+
+	// ---- MOUSE1: click = rocket. Keep it down = look round with the mouse, let go = the next rocket goes there
 	m1 = (started && p.button0 != 0);
 	if (v.gk_m1_hold_t < 0)
 	{
@@ -1827,112 +1967,46 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 			v.gk_m1_hold_t = 0;
 			v.gk_rkt_aim = FALSE;
 			v.gk_aim_enter = FALSE;
-			v.gk_rkt_charge = 0;
-			v.gk_rkt_armed = FALSE;
+			if (v.gk_ammo >= 1 && time >= v.gk_rkt_cd)
+				GK_FireRocket (p, v);
+			else if (v.gk_ammo < 1)
+				sound7 (v, CHAN_AUTO, "weapons/guncock.wav", 0.6, ATTN_NORM, 92);
 		}
 		else
 		{
 			v.gk_m1_hold_t = v.gk_m1_hold_t + dt;
-			if (!v.gk_rkt_aim && v.gk_m1_hold_t >= GK_RKT_TAP_MAX)
+			if (!v.gk_rkt_aim && v.gk_m1_hold_t >= GK_RKT_AIM_T)
 			{
 				v.gk_rkt_aim = TRUE;
 				v.gk_aim_enter = TRUE;
-				v.gk_rkt_charge = 0;
-				v.gk_rkt_armed = FALSE;
-				if (v.gk_nitro >= GK_RKT_NITRO_COST && time >= v.gk_rkt_cd)
-					sound7 (v, CHAN_AUTO, "weapons/rockload.wav", 0.65, ATTN_NORM, 118);
-				else
-					sound7 (v, CHAN_AUTO, "weapons/guncock.wav", 0.50, ATTN_NORM, 92);
-			}
-			if (v.gk_rkt_aim)
-			{
-				rkt_ready = (v.gk_nitro >= GK_RKT_NITRO_COST && time >= v.gk_rkt_cd);
-				if (rkt_ready)
-				{
-					if (!v.gk_rkt_armed)
-					{
-						v.gk_rkt_charge = min (GK_RKT_CHARGE_T, v.gk_rkt_charge + dt);
-						if (v.gk_rkt_charge >= GK_RKT_CHARGE_T)
-						{
-							v.gk_rkt_armed = TRUE;
-							sound7 (v, CHAN_AUTO, "bikes/spoke_ping.wav", 0.78, ATTN_NORM, 148);
-						}
-					}
-				}
-				else
-				{
-					v.gk_rkt_armed = FALSE;
-					v.gk_rkt_charge = 0;
-				}
 			}
 		}
 		v.gk_m1_prev = TRUE;
 	}
 	else if (v.gk_m1_prev)
 	{
-		if (!v.gk_rkt_aim)
+		if (v.gk_rkt_aim)
 		{
-			if (started && time >= v.veh_horn_t)
-				GK_Honk (p, v);
-		}
-		else
-		{
-			if (v.gk_rkt_armed && v.gk_nitro >= GK_RKT_NITRO_COST && time >= v.gk_rkt_cd)
-			{
-				v.gk_nitro = max (0, v.gk_nitro - GK_RKT_NITRO_COST);
-				if (v.gk_nitro <= 0)
-					v.gk_boosting = FALSE;
-				v.gk_rkt_cd = time + GK_RKT_COOLDOWN;
-				hud_dirty = TRUE;
+			if (v.gk_ammo >= 1 && time >= v.gk_rkt_cd)
 				GK_FireRocket (p, v);
-			}
-			else if (v.gk_nitro < GK_RKT_NITRO_COST || time < v.gk_rkt_cd)
-			{
-				sound7 (v, CHAN_AUTO, "weapons/guncock.wav", 0.45, ATTN_NORM, 85);
-			}
+			else
+				sound7 (v, CHAN_AUTO, "weapons/guncock.wav", 0.6, ATTN_NORM, 92);
 		}
 		v.gk_m1_hold_t = 0;
 		v.gk_rkt_aim = FALSE;
 		v.gk_aim_enter = FALSE;
-		v.gk_rkt_charge = 0;
-		v.gk_rkt_armed = FALSE;
 		v.gk_m1_prev = FALSE;
 	}
 
-	GK_UpdateLock (p, v);
-
 	if (p.ishuman == 1)
 	{
-		if (v.gk_rkt_aim)
-		{
-			if (time < v.gk_rkt_cd)
-			{
-				p.gk_st_mode = 4;
-				p.gk_st_prog = floor (bound (0, ((v.gk_rkt_cd - time) / GK_RKT_COOLDOWN) * 100, 100) + 0.5);
-			}
-			else if (v.gk_nitro < GK_RKT_NITRO_COST)
-			{
-				p.gk_st_mode = 3;
-				p.gk_st_prog = floor (bound (0, v.gk_nitro, 100) + 0.5);
-			}
-			else if (v.gk_rkt_armed)
-			{
-				p.gk_st_mode = 2;
-				p.gk_st_prog = 100;
-			}
-			else
-			{
-				p.gk_st_mode = 1;
-				p.gk_st_prog = floor (bound (0, (v.gk_rkt_charge / GK_RKT_CHARGE_T) * 100, 100) + 0.5);
-			}
-			p.gk_st_nitro = floor (bound (0, v.gk_nitro, 100) + 0.5);
-		}
+		// 1 + rockets loaded, + 8 while aiming with the mouse; and how far the next one is
+		p.gk_st_mode = 1 + v.gk_ammo + (v.gk_rkt_aim ? 8 : 0);
+		if (v.gk_ammo >= GK_RKT_RACK || v.gk_ammo_t <= 0)
+			p.gk_st_prog = 100;
 		else
-		{
-			p.gk_st_mode = 0;
-			p.gk_st_prog = 0;
-			p.gk_st_nitro = floor (bound (0, v.gk_nitro, 100) + 0.5);
-		}
+			p.gk_st_prog = floor (bound (0, 1 - (v.gk_ammo_t - time) / GK_RKT_RELOAD, 1) * 20) * 5;
+		p.gk_st_nitro = floor (bound (0, v.gk_nitro, 100) + 0.5);
 	}
 
 	is_boosted = (v.gk_boosting || time < v.gk_boost_t);
@@ -1952,18 +2026,18 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		if (v.veh_air)
 		{
 			if (vf < ctop)
-				vf = min (ctop, vf + 520 * dt);
+				vf = min (ctop, vf + 300 * dt);
 		}
 		else
 		{
 			k = bound (0, vf / ctop, 1);
-			acc = GK_ACCEL * 2.05 * power * (1 - pow (k, 2.6));
+			acc = GK_ACCEL * 2.2 * power * (1 - pow (k, 2.6));
 		}
 	}
 	else if (time < v.gk_boost_t && !v.veh_air)
 	{
 		k = bound (0, vf / ctop, 1);
-		acc = GK_ACCEL * 1.85 * power * (1 - pow (k, 2.4));
+		acc = GK_ACCEL * 2.0 * power * (1 - pow (k, 2.4));
 	}
 	else if (!v.veh_air)
 	{
@@ -1979,7 +2053,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 			else
 			{
 				k = bound (0, vf / ctop, 1);
-				launch = 1 + 0.55 * (1 - min (1, spd / 320));
+				launch = 1 + 0.65 * (1 - min (1, spd / 210));
 				acc = thr * GK_ACCEL * launch * power * (1 - pow (k, 2.2));
 			}
 		}
@@ -1999,8 +2073,15 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 
 	// Stationary SPACE acts as crisp handbrake
 	if (spc && v.gk_drift_dir == 0 && !v.veh_air && thr == 0)
-		brake_a = brake_a + 650;
+		brake_a = brake_a + 420;
 
+	if (slick)
+	{
+		acc = acc * 0.5;
+		brake_a = brake_a * 0.18;
+	}
+	else if (time < v.veh_stun_t)
+		brake_a = brake_a * 0.18;			// let the rebound roll back before he drives on
 	if (!v.veh_air)
 	{
 		vf = vf + acc * dt;
@@ -2020,7 +2101,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	if (v.veh_air)
 	{
 		// Gentle air steering so player can line up landings
-		yr = 0 - v.veh_steer * 32;
+		yr = 0 - v.veh_steer * 65;
 	}
 	else if (v.gk_drift_dir != 0)
 	{
@@ -2038,13 +2119,25 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	}
 	else if (vf < 0)
 	{
-		yr = v.veh_steer * (turn_rate * 0.72) * bound (0, fabs (vf) / 140, 1);
+		yr = v.veh_steer * (turn_rate * 0.72) * bound (0, fabs (vf) / 100, 1);
 	}
 	else
 	{
-		yr = 0 - v.veh_steer * turn_rate * bound (0, vf / 110, 1);
+		yr = 0 - v.veh_steer * turn_rate * bound (0, vf / 90, 1);
 	}
-	v.veh_yawrate = v.veh_yawrate + (yr - v.veh_yawrate) * min (1, dt * 16);
+	k = 14;
+	if (slick && spd > 60)
+	{
+		yr = yr * 0.5 + v.veh_slick_dir * bound (60, spd * 0.55, 330);		// round and round it goes
+		k = 4;
+	}
+	else if (v.veh_air)
+		k = 5;
+	else if (time < v.veh_peel_t)
+		yr = v.veh_peel_dir * max (150, yr * v.veh_peel_dir);				// nose against a wall: swing along it
+	else if (time < v.veh_stun_t)
+		k = 2.5;
+	v.veh_yawrate = v.veh_yawrate + (yr - v.veh_yawrate) * min (1, dt * k);
 	yaw1 = Veh_NormYaw (yaw0 + v.veh_yawrate * dt);
 
 	// Reconstruct world XY velocity before heading step, then resolve tire slip against new heading!
@@ -2058,25 +2151,27 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		if (v.gk_drift_dir != 0)
 		{
 			// Locked SPACE powerslide: pronounced tail-out angle without losing forward drive
-			k = 215 * v.gk_drift_dir;
-			vl1 = Veh_Approach (vl1, k, 1450 * dt);
+			k = min (170, 40 + spd * 0.24) * v.gk_drift_dir;
+			vl1 = Veh_Approach (vl1, k, (slick ? 160 : 1050) * dt);
 		}
 		else
 		{
 			// Natural high-speed skidding & trail-brake slides!
-			lat_grip = 2900;
-			if (brk > 0.15 && fabs (v.veh_steer) > 0.22 && spd > 220)
+			lat_grip = 2100;
+			if (brk > 0.15 && fabs (v.veh_steer) > 0.22 && spd > 140)
 			{
 				// Slamming brake + steer kicks the rear end out into a fast slide
-				lat_grip = 460;
+				lat_grip = 330;
 			}
-			else if (spd > 520 && fabs (v.veh_steer) > 0.38)
+			else if (spd > 320 && fabs (v.veh_steer) > 0.38)
 			{
 				// Going really fast into a corner naturally breaks rear traction!
-				lat_grip = bound (620, 2250 - (spd - 520) * 1.45 * fabs (v.veh_steer), 2250);
+				lat_grip = bound (380, 1900 - (spd - 320) * 3.4 * fabs (v.veh_steer), 1900);
 				if (is_boosted)
-					lat_grip = lat_grip * 0.72;
+					lat_grip = lat_grip * 0.8;
 			}
+			if (slick)
+				lat_grip = 90;
 			vl1 = Veh_Approach (vl1, 0, lat_grip * dt);
 		}
 		vel = fwd1 * vf1 + lft1 * vl1;
@@ -2088,13 +2183,13 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	}
 
 	// ---- Peel-Outs & High-Speed Tire Smoke / Squeal
-	peeling = (!v.veh_air && ((thr > 0.65 && fabs (vf) < 440) || (thr > 0.35 && brk > 0.35) || (is_boosted && spd < 1260)));
-	skidding = (!v.veh_air && (fabs (vl1) > 85 || (brk > 0.25 && spd > 320 && fabs (v.veh_steer) > 0.28) || (spd > 760 && fabs (v.veh_steer) > 0.62)));
+	peeling = (!v.veh_air && ((thr > 0.65 && fabs (vf) < 210) || (thr > 0.35 && brk > 0.35) || (is_boosted && spd < 660)));
+	skidding = (!v.veh_air && (fabs (vl1) > 60 || slick || (brk > 0.25 && spd > 190 && fabs (v.veh_steer) > 0.28)));
 	if ((peeling || skidding) && v.gk_drift_dir == 0)
 	{
 		slip_mag = fabs (vl1);
-		if (peeling && slip_mag < 240)
-			slip_mag = 240;
+		if (peeling && slip_mag < 170)
+			slip_mag = 170;
 		GK_PeelAndSkidFX (v, slip_mag, skidding);
 	}
 
@@ -2137,7 +2232,9 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 			}
 			if (plowed)
 			{
-				vel = vel * 0.98;
+				if (time >= v.veh_wall_t)
+					vel = vel * 0.95;
+				v.veh_wall_t = time + 0.1;
 				org1 = org0;
 				org1_x = org0_x + vel_x * dt;
 				org1_y = org0_y + vel_y * dt;
@@ -2205,35 +2302,41 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 			}
 
 			// Narrow pole/pipe/corner snag: slip subtly sideways around it without jerking heading or camera
-			if (!is_veh && fabs (vn) >= max (160, spd * 0.85) && GK_TryCornerSlip (v, org0, yaw0, org1, yaw1, lft, vd_hitpos))
+			if (!is_veh && fabs (vn) >= max (100, spd * 0.85) && GK_TryCornerSlip (v, org0, yaw0, org1, yaw1, lft, vd_hitpos))
 			{
 				org1 = gk_slip_pos;
-				vel = vel * 0.92;
+				if (time >= v.veh_wall_t)
+					vel = vel * 0.85;
+				v.veh_wall_t = time + 0.15;
 				break;
 			}
 
-			if (fabs (vn) < max (160, spd * 0.85))
+			vel = Veh_WallHit (v, vel, n, 0.52);
+			if (vf_headon)
 			{
-				// Smooth wall/obstacle slide up to ~58 deg: keep ~92% tangential speed
-				vel = (vel - n * (1.06 * vn)) * 0.92;
-				if (imp > 280 && time >= v.veh_crash_t)
-				{
-					v.veh_crash_t = time + 0.18;
-					sound7 (v, CHAN_BODY, "bikes/tire_bounce.wav", bound (0.25, imp / 650, 0.60), ATTN_NORM, 102 + random () * 16);
-				}
+				// square into it: rebound with the tail stepping out, boost gone
+				Veh_CrashSound (v, imp, vd_hitpos);
+				Veh_AddShake (p, bound (1.5, imp / 110, 6.5), bound (0.14, imp / 900, 0.36));
+				if (veh_fx_sparks > 0)
+					pointparticles (veh_fx_sparks, vd_hitpos, n * 60, 2);
+				if (imp > 420)
+					Veh_RoofFling (v, vel);
+				v.gk_boosting = FALSE;
+				v.gk_boost_t = 0;
+				v.gk_drift_dir = 0;
+				v.gk_drift_charge = 0;
+				v.gk_drift_tier = 0;
+				Veh_WallPeel (v, n, yaw0, v.veh_steer, (vf < 0));
+				v.veh_peel_t = 0;
+				v.veh_yawrate = v.veh_peel_dir * min (190, imp * 0.34);
+				v.veh_land_dip = 0 - min (10, imp * 0.02);
 			}
 			else
 			{
-				// Near-head-on impact against flat wall or vehicle: controlled rebound + shake
-				vel = (vel - n * (1.45 * vn)) * 0.72;
-				if (time >= v.veh_crash_t)
-				{
-					v.veh_crash_t = time + 0.16;
-					Veh_AddShake (p, bound (1.5, imp / 210, 6.5), bound (0.14, imp / 1500, 0.36));
-					sound7 (v, CHAN_BODY, "bikes/tire_bounce.wav", bound (0.4, imp / 450, 0.95), ATTN_NORM, 92 + random () * 18);
-					if (veh_fx_sparks > 0)
-						pointparticles (veh_fx_sparks, vd_hitpos, '0 0 0', 1);
-				}
+				if (vf_fresh && imp > 110)
+					Veh_CrashSound (v, imp, vd_hitpos);
+				if (pedal_dir != 0)
+					Veh_WallPeel (v, n, yaw0, v.veh_steer, (pedal_dir < 0));
 			}
 		}
 
@@ -2241,31 +2344,27 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		org2_x = org0_x + vel_x * dt;
 		org2_y = org0_y + vel_y * dt;
 		if (GK_Sweep (v, org0, yaw0, org2, yaw1, 22))
-		{
 			org1 = org2;
-		}
 		else
 		{
-			// Corner bevel fallback: slide pure tangent along wall normal
-			tang = vel - n * (vel * n);
-			org2 = org0 + tang * (dt * 0.90) + n * 1.5;
+			// wedged in a corner: ease off the wall, turn if the body can
+			org2 = org0 + n * min (3, 90 * dt);
 			if (GK_Sweep (v, org0, yaw0, org2, yaw1, 22))
+				org1 = org2;
+			else if (GK_Sweep (v, org0, yaw0, org2, yaw0, 22))
 			{
 				org1 = org2;
-				vel = tang * 0.90;
+				yaw1 = yaw0;
 			}
 			else if (yaw1 != yaw0 && GK_Sweep (v, org0, yaw0, org0, yaw1, 22))
-			{
 				org1 = org0;
-				vel = vel * 0.85;
-			}
 			else
 			{
 				org1 = org0;
 				yaw1 = yaw0;
-				vel = vel * 0.80;
-				v.veh_yawrate = 0;
+				v.veh_yawrate = v.veh_yawrate * max (0, 1 - 6 * dt);
 			}
+			vel = vel * max (0, 1 - 5 * dt);
 		}
 		break;
 	}
@@ -2302,23 +2401,25 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 		{
 			imp = 0 - v.veh_vz;
 			z = vd_gh;
-			v.veh_vz = 0;
-			v.veh_air = FALSE;
+			v.veh_vz = Veh_Touchdown (v, imp, 0, 22);
+			v.veh_air = (v.veh_vz > 0);				// a hard one bounces
+			if (v.veh_pad_spin)
+			{
+				Veh_ResetPadStunt (v);
+				v.angles_x = Veh_AngDelta (v.angles_x, 0) * 0.35;
+				v.angles_z = Veh_AngDelta (v.angles_z, 0) * 0.35;
+			}
+			v.veh_padflight = FALSE;
 			if (v.gk_air_t >= 0.68)
 			{
 				// Landing boost on touchdown from real airtime (ramps/drops/jump pads)!
 				v.gk_boost_t = max (v.gk_boost_t, time + 0.85);
-				v.gk_boost_pwr = max (v.gk_boost_pwr, 1380);
+				v.gk_boost_pwr = max (v.gk_boost_pwr, 760);
 				v.gk_nitro = min (100, v.gk_nitro + 20);
-				vel = vel + Veh_Fwd (yaw1) * 220;
+				vel = vel + Veh_Fwd (yaw1) * 110;
 				GK_BoostExhaust (v);
-				sound7 (v, CHAN_BODY, "vehicles/tire_thud2.wav", 0.95, ATTN_NORM, 108 + random () * 12);
-				sound7 (v, CHAN_AUTO, "john_bird/swoop.wav", 0.72, ATTN_NORM, 128);
+				sound7 (v, CHAN_BODY, "vehsnd/land_kart.ogg", 1, ATTN_NORM, 94 + random () * 12);
 				hud_dirty = TRUE;
-			}
-			else if (imp > 110)
-			{
-				sound7 (v, CHAN_BODY, "vehicles/tire_thud2.wav", 0.75, ATTN_NORM, 92 + random () * 12);
 			}
 			v.gk_air_t = 0;
 			v.veh_land_dip = 0 - min (6, imp * 0.014);
@@ -2350,9 +2451,14 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 
 	// ---- Pitch & Roll Attitude (smooth mid-air pitch stabilization + snappy drift/turn lean)
 	v.veh_land_dip = Veh_Approach (v.veh_land_dip, 0, dt * 20);
-	if (v.veh_air)
+	if (v.veh_air && v.veh_pad_spin)
 	{
-		pitch_tgt = bound (-26, v.veh_vz * 0.025, 26);
+		Veh_TumbleStep (v, dt);
+		Veh_FlightHonk (v);
+	}
+	else if (v.veh_air)
+	{
+		pitch_tgt = bound (-26, v.veh_vz * 0.03, 26);
 		v.angles_x = v.angles_x + (pitch_tgt - v.angles_x) * min (1, dt * 5.0);
 		v.angles_z = v.angles_z + (0 - v.angles_z) * min (1, dt * 5.0);
 	}
@@ -2360,7 +2466,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	{
 		pitch_tgt = vd_pitch + (is_boosted ? 4.0 : 2.0 * thr) + v.veh_land_dip;
 		v.angles_x = v.angles_x + (pitch_tgt - v.angles_x) * min (1, dt * 12);
-		roll_tgt = bound (-10, v.veh_yawrate * bound (0, spd / 400, 1) * 0.055 + vd_slope_l * 28, 10);
+		roll_tgt = bound (-12, v.veh_yawrate * bound (0, spd / 300, 1) * 0.07 + vd_slope_l * 28, 12);
 		v.angles_z = v.angles_z + (roll_tgt - v.angles_z) * min (1, dt * 12);
 	}
 
@@ -2376,6 +2482,7 @@ float(entity p, entity v, float dt) GK_DriveFrame =
 	if (restore3 != world && !bm_wasfreed (restore3) && restore3.health > 0 && restore3.takedamage != DAMAGE_NO) restore3.solid = rsol3;
 	if (restore4 != world && !bm_wasfreed (restore4) && restore4.health > 0 && restore4.takedamage != DAMAGE_NO) restore4.solid = rsol4;
 	Veh_DriveBounds (v);
+	Veh_RoofRide (v, org0, yaw0);
 	GK_CheckOverlapRam (v, p, spd);
 	if (p.veh_van != v || bm_wasfreed (v))
 		return TRUE;

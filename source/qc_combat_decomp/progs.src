@@ -137,6 +137,7 @@ jetpack.qc
 milky.qc
 vehicles.qc
 vehicle_drive.qc
+veh_feel.qc
 gokart.qc
 john_bird.qc
 fly_vehicles.qc

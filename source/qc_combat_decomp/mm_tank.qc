@@ -318,8 +318,15 @@ void() MMTank_Precache =
 	precache_sound ("weapons/ric2.wav");
 	precache_sound ("vehicles/hit_metal1.wav");
 	precache_sound ("vehicles/hit_metal2.wav");
-	precache_sound ("vehicles/fire_burn.wav");
 	precache_sound ("vehicles/clang2.wav");
+	Veh_PrecacheSndShared ();
+	precache_sound ("vehsnd/crash_heavy.ogg");
+	precache_sound ("vehsnd/tank_id.ogg");
+	precache_sound ("vehsnd/tank_lo.ogg");
+	precache_sound ("vehsnd/tank_hi.ogg");
+	precache_sound ("vehsnd/tank_start.ogg");
+	precache_sound ("vehsnd/tank_skid.ogg");
+	precache_sound ("vehsnd/tank_boom.ogg");
 	precache_sound ("megaman/tire1.wav");
 	precache_sound ("megaman/tire2.wav");
 	precache_sound ("megaman/tire3.wav");
@@ -1651,15 +1658,15 @@ void(entity tank, entity hit, float spd, float runover) MMT_RamHit =
 	else
 		dir = normalize (dir);
 	if (hit.veh_kind > 0 || hit.classname == "veh_van_clip")
-		dmg = 220 + spd * 1.4;
+		dmg = 220 + spd * 0.89;
 	else if (runover)
-		dmg = spd * 1.75;	// from 0, no floor: same ~330 as before at top speed (190)
+		dmg = spd * 1.11;	// from 0, no floor: same ~330 as before at top speed (190 then, 300 now)
 	else
-		dmg = 160 + spd * 0.90;
+		dmg = 160 + spd * 0.57;
 	hit.mmt_hit_t = time + 0.30;
 	if ((hit.flags & FL_CLIENT) || (hit.flags & FL_MONSTER))
 	{
-		hit.velocity = hit.velocity + dir * (620 + spd * 1.8) + '0 0 360';
+		hit.velocity = hit.velocity + dir * (620 + spd * 1.15) + '0 0 360';
 		hit.flags = hit.flags - (hit.flags & FL_ONGROUND);
 		sound7 (hit, CHAN_BODY, "megaman/tire1.wav", 1.0, 0.7, 82 + random () * 14);
 	}
@@ -1675,8 +1682,11 @@ void(entity tank) MMT_CheckRunOver =
 	local vector bmin, bmax;
 
 	// real forward/reverse speed only: turning in place or creeping must not crush roof riders / side huggers
-	spd = fabs (tank.mmt_fwd_spd);
-	if (spd <= 120)
+	spd = max (fabs (tank.mmt_fwd_spd), fabs (tank.mmt_lat));
+	if (tank.mmt_slam > 0)
+		spd = max (spd, tank.mmt_slam * 0.7);		// it came down on them
+	tank.mmt_slam = 0;
+	if (spd <= 150)
 		return;
 
 	// strictly inside the '-104 -104 0'..'104 104 132' hull, so touching a side is not a run-over
@@ -1686,7 +1696,7 @@ void(entity tank) MMT_CheckRunOver =
 	e = findradius (tank.origin + '0 0 48', 160);
 	while (e != world)
 	{
-		if (e != tank && e != tank.mmt_driver && e.takedamage && ((e.flags & FL_CLIENT) || (e.flags & FL_MONSTER)))
+		if (e != tank && e != tank.mmt_driver && e.takedamage && !Veh_OnRoof (tank, e) && ((e.flags & FL_CLIENT) || (e.flags & FL_MONSTER)))
 		{
 			if (e.absmin_z < tank.absmax_z - 4)	// skip players riding on the roof
 			if (bmin_x < e.absmax_x && bmax_x > e.absmin_x && bmin_y < e.absmax_y && bmax_y > e.absmin_y && bmin_z < e.absmax_z && bmax_z > e.absmin_z)
@@ -1723,6 +1733,7 @@ void(entity tank, entity p, float forced) MMT_Leave =
 	tank.mmt_air_vel = v_forward * (tank.mmt_fwd_spd * 0.65);
 	tank.mmt_air = TRUE;
 	tank.mmt_fwd_spd = tank.mmt_fwd_spd * 0.2;
+	tank.mmt_lat = 0;
 	tank.mmt_yawrate = 0;
 
 	sound (tank, CHAN_BODY, "misc/null.wav", 1, ATTN_NORM);
@@ -1839,10 +1850,16 @@ void(entity p, entity tank) MMT_Enter =
 		sound (tank, CHAN_VOICE, MMT_Snd (pack, 5), 0.72, ATTN_NORM);
 	}
 	tank.mmt_eng_t = time + 0.05;
+	tank.mmt_lat = 0;
+	tank.veh_eng_t = time + 0.9;
+	tank.veh_rpm = 0;
+	tank.veh_stun_t = 0;
+	tank.veh_peel_t = 0;
+	sound (tank, CHAN_AUTO, "vehsnd/tank_start.ogg", 1, 0.6);
 	if (!p.mmt_hint_shown)
 	{
 		p.mmt_hint_shown = TRUE;
-		centerprint (p, "MEGA MAN TANK\nW/S: Drive  A/D: Turn Hull  Mouse: Aim Turret\nFIRE: Silver Bar  SPACE: Horn/Brake  K: Cam  H: Exit");
+		centerprint (p, "MEGA MAN TANK\nW/S: Drive  A/D: Turn Hull  Mouse: Aim Turret\nFIRE: Silver Bar  SPACE: Horn/Slide  K: Cam  H: Exit");
 	}
 };
 
@@ -1910,6 +1927,14 @@ void(entity tank, float dt, float grounded, float target_pitch) MMT_StabilizeAng
 	px = px + (target_pitch - px) * rate;
 	tank.angles_x = bound (-32, px, 32);
 	tank.angles_z = 0;
+	if (!grounded && tank.veh_pad_spin)
+	{
+		// thrown up by a pad: it rocks as it goes round
+		px = sin (time * 6.5);
+		tank.angles_x = px * 11;
+		px = sin (time * 5.1);
+		tank.angles_z = px * 11;
+	}
 };
 
 float(vector bmin, vector bmax, entity pad) MMT_OverlapPad =
@@ -1933,7 +1958,7 @@ void(entity tank, entity driver) MMT_CheckPads =
 
 	if (time < tank.mmt_pad_cool)
 		return;
-	// two find() walks over every entity: 20 Hz is plenty at <= 190 u/s
+	// two list walks: 20 Hz is plenty at <= 300 u/s
 	if (time < tank.mmt_pad_scan_t)
 		return;
 	tank.mmt_pad_scan_t = time + 0.05;
@@ -1962,6 +1987,7 @@ void(entity tank, entity driver) MMT_CheckPads =
 				tank.mmt_air_vel_z = 0;
 				tank.mmt_has_air_vel = TRUE;
 				setorigin (tank, tank.origin + '0 0 4');
+				Veh_SpinStart (tank, v_z);
 				sound7 (tank, CHAN_AUTO, "skypad/launch.wav", 0.85, ATTN_NORM, SNDSPD * (0.96 + random () * 0.08));
 				pointparticles (particleeffectnum ("TE_TELEPORT"), e.origin + '0 0 12', '0 0 0', 1);
 				if (e.message != "" && driver != world && driver.ishuman == 1)
@@ -1987,6 +2013,7 @@ void(entity tank, entity driver) MMT_CheckPads =
 			v_x = bound (0 - maxv, v_x, maxv);
 			v_y = bound (0 - maxv, v_y, maxv);
 			v_z = bound (0 - maxv, v_z, maxv);
+			v = Veh_PadClamp (v, fabs (tank.mmt_fwd_spd));
 
 			tank.mmt_pad_cool = time + 0.35;
 			tank.mmt_air_vel = v;
@@ -1996,6 +2023,7 @@ void(entity tank, entity driver) MMT_CheckPads =
 			{
 				tank.mmt_air = TRUE;
 				tank.mmt_vz = v_z;
+				Veh_SpinStart (tank, v_z);
 				setorigin (tank, tank.origin + '0 0 4');
 			}
 			if (!(e.spawnflags & NO_SOUND))
@@ -2011,6 +2039,7 @@ void(entity tank, entity driver) MMT_CheckPads =
 vector(entity tank, vector org1, float yaw1, float dt, float is_driven) MMT_StepVerticalAndGround =
 {
 	local float grav, dz, z, d;
+	local vector hv;
 
 	grav = cvar ("sv_gravity");
 	if (grav <= 10)
@@ -2039,10 +2068,25 @@ vector(entity tank, vector org1, float yaw1, float dt, float is_driven) MMT_Step
 		if (vd_found && tank.mmt_vz <= 0 && z <= vd_gh + 2)
 		{
 			z = vd_gh;
-			tank.mmt_vz = 0;
-			tank.mmt_air = FALSE;
+			d = 0 - tank.mmt_vz;
+			tank.mmt_slam = d;
+			if (tank.mmt_has_air_vel)
+			{
+				// the flight's speed carries on over the ground: it lands sliding whichever way it points
+				hv = tank.mmt_air_vel;
+				hv_z = 0;
+				tank.mmt_fwd_spd = bound (-420, hv * Veh_Fwd (yaw1), 420);
+				tank.mmt_lat = bound (-420, hv * Veh_Lft (yaw1), 420);
+			}
 			tank.mmt_has_air_vel = FALSE;
 			tank.mmt_air_vel = '0 0 0';
+			if (tank.veh_pad_spin)
+				tank.mmt_yawrate = bound (-140, tank.veh_spin_yaw * 0.5, 140);
+			Veh_ResetPadStunt (tank);
+			tank.mmt_vz = Veh_Touchdown (tank, d, 2, 90);
+			tank.mmt_air = (tank.mmt_vz > 0);
+			if (d > 330)
+				MMT_ShakePlayers (tank.origin, 900, bound (3, d / 110, 9));
 			if (is_driven)
 				sound7 (tank, CHAN_AUTO, "megaman/tire2.wav", 0.9, 0.6, 72);
 		}
@@ -2068,14 +2112,45 @@ vector(entity tank, vector org1, float yaw1, float dt, float is_driven) MMT_Step
 	return org1;
 };
 
+// same grains as Veh_EngineSound (veh_feel.qc)
+void(entity tank, float thr, float spd) MMT_EngineSound =
+{
+	local float want, pitch;
+	local string s;
+
+	want = bound (0, max (thr * 0.35, spd / MMT_TOP_FWD), 1);
+	tank.veh_rpm = tank.veh_rpm + (want - tank.veh_rpm) * min (1, frametime * 3);
+	if (time < tank.veh_eng_t)
+		return;
+	if (tank.veh_rpm < 0.08)
+	{
+		s = "vehsnd/tank_id.ogg";
+		pitch = 100;
+	}
+	else if (tank.veh_rpm < 0.6)
+	{
+		s = "vehsnd/tank_lo.ogg";
+		pitch = 80 + 60 * tank.veh_rpm;
+	}
+	else
+	{
+		s = "vehsnd/tank_hi.ogg";
+		pitch = 74 + 34 * tank.veh_rpm;
+	}
+	if (tank.veh_eng_t < time - 0.2)
+		tank.veh_eng_t = time;
+	tank.veh_eng_t = tank.veh_eng_t + VF_HOP * 100 / pitch;
+	sound7 (tank, VD_SOUND_CH, s, 0.62 + 0.3 * thr, 0.6, pitch);
+};
+
 // ---------------------------------------------------------------- Per-Frame Player Control (`MMTank_DriveFrame`)
 
 float() MMTank_DriveFrame =
 {
 	local entity tank;
 	local float dt, thr, steer_in, target_spd, acc, yawrate_t, yaw0, yaw1, spd;
-	local float pack, f, moving, brake_on, power;
-	local vector fwd, org0, org1, org2, vel, n;
+	local float pack, f, moving, brake_on, power, slick, imp, dir;
+	local vector fwd, lft, org0, org1, org2, vel, n;
 
 	tank = self.mmt_tank;
 	if (tank == world)
@@ -2171,15 +2246,40 @@ float() MMTank_DriveFrame =
 		power = 0.78;
 	else
 		power = 1.0;
+	slick = Veh_Slick (tank, tank.mmt_air, 60, tank.mmt_yawrate, fabs (tank.mmt_fwd_spd) + fabs (tank.mmt_lat));
 
 	// Heavy hull yaw rotation (left/right via A/D)
 	yawrate_t = (0 - steer_in) * MMT_TURN_RATE * power;
-	tank.mmt_yawrate = MMT_Approach (tank.mmt_yawrate, yawrate_t, MMT_TURN_ACCEL * dt);
+	acc = MMT_TURN_ACCEL;
+	if (brake_on && fabs (tank.mmt_fwd_spd) > 80)
+		yawrate_t = yawrate_t * 1.5;
+	if (slick)
+	{
+		yawrate_t = yawrate_t * 0.5 + tank.veh_slick_dir * 95;
+		acc = acc * 0.6;
+	}
+	else if (time < tank.veh_peel_t)
+		yawrate_t = tank.veh_peel_dir * 75;
+	else if (time < tank.veh_stun_t)
+		acc = acc * 0.5;
+	tank.mmt_yawrate = MMT_Approach (tank.mmt_yawrate, yawrate_t, acc * dt);
+	if (tank.mmt_air && tank.veh_pad_spin)
+		tank.mmt_yawrate = tank.veh_spin_yaw;
 	yaw0 = tank.angles_y;
 	yaw1 = MMT_NormYaw (yaw0 + tank.mmt_yawrate * dt);
 
+	// the hull turns, the weight keeps going: old speed against the new heading, then the tyres pull it straight
+	if (!tank.mmt_air && !tank.mmt_has_air_vel)
+	{
+		vel = Veh_Fwd (yaw0) * tank.mmt_fwd_spd + Veh_Lft (yaw0) * tank.mmt_lat;
+		tank.mmt_fwd_spd = vel * Veh_Fwd (yaw1);
+		tank.mmt_lat = MMT_Approach (vel * Veh_Lft (yaw1), 0, (slick ? 35 : (brake_on ? MMT_GRIP_HB : MMT_GRIP)) * dt);
+	}
+
 	// Forward / reverse throttle & heavy acceleration
-	if (brake_on || tank.mmt_air)
+	if (tank.mmt_air)
+		target_spd = tank.mmt_fwd_spd;
+	else if (brake_on)
 		target_spd = 0;
 	else if (thr > 0)
 		target_spd = thr * MMT_TOP_FWD * power;
@@ -2198,7 +2298,11 @@ float() MMTank_DriveFrame =
 			acc = MMT_BRAKE;
 	}
 	else
-		acc = MMT_ACCEL;
+		acc = MMT_ACCEL * (1.5 - 0.8 * bound (0, fabs (tank.mmt_fwd_spd) / MMT_TOP_FWD, 1));
+	if (brake_on && fabs (tank.mmt_yawrate) > 25)
+		acc = acc * 0.35;			// sliding round, not stopping
+	if (time < tank.veh_stun_t || slick)
+		acc = acc * 0.25;
 	tank.mmt_fwd_spd = MMT_Approach (tank.mmt_fwd_spd, target_spd, acc * dt);
 
 	MMT_CheckPads (tank, self);
@@ -2208,12 +2312,12 @@ float() MMTank_DriveFrame =
 		tank.mmt_air_vel = '0 0 0';
 	}
 
-	makevectors ('0 1 0' * yaw1);
-	fwd = v_forward;
+	fwd = Veh_Fwd (yaw1);
+	lft = Veh_Lft (yaw1);
 	if (tank.mmt_has_air_vel)
 		vel = tank.mmt_air_vel;
 	else
-		vel = fwd * tank.mmt_fwd_spd;
+		vel = fwd * tank.mmt_fwd_spd + lft * tank.mmt_lat;
 
 	// Sweep tank footprint; slide along walls & ram targets
 	org0 = tank.origin;
@@ -2225,27 +2329,56 @@ float() MMTank_DriveFrame =
 	if (!Veh_HopCheck (tank, org0, yaw0, org1, yaw1, vel, 2))		// low ledge: bounce over it (veh_unstick.qc)
 	{
 		n = vd_hitnorm;
+		imp = 0 - vel * n;
+		dir = FALSE;					// ran into somebody soft?
 		if (vd_hitent != world && vd_hitent.takedamage)
+		{
+			dir = ((vd_hitent.flags & FL_CLIENT) || (vd_hitent.flags & FL_MONSTER));
 			MMT_RamHit (tank, vd_hitent, max (fabs (tank.mmt_fwd_spd), vlen (vel)), FALSE);
+			Veh_Shove (tank, vd_hitent, n, imp, self);
+		}
 		if (tank.mmt_state == MMT_STATE_WRECK)
 			return TRUE;
-		if (vel * n < 0)
-			vel = vel - n * (vel * n);
+		if (imp > 0 && !dir)
+		{
+			vel = Veh_WallHit (tank, vel, n, 0.40);
+			if (vf_fresh && imp > 100)
+			{
+				Veh_CrashSound (tank, imp * 1.5, vd_hitpos);
+				if (mmt_fx_sparks > 0)
+					pointparticles (mmt_fx_sparks, vd_hitpos + '0 0 30', n * 60, 2);
+				Veh_AddShake (self, bound (1.5, imp / 50, 6), 0.3);
+			}
+			if (vf_headon)
+			{
+				if (imp > 250)
+					MMT_ShakePlayers (tank.origin, 500, 3);
+				Veh_WallPeel (tank, n, yaw0, steer_in, (tank.mmt_fwd_spd < 0));
+				tank.veh_peel_t = 0;
+				tank.mmt_yawrate = tank.veh_peel_dir * min (70, imp * 0.25);
+			}
+			else if (fabs (thr) > 0.2 && !brake_on)
+				Veh_WallPeel (tank, n, yaw0, steer_in, (thr < 0));
+		}
 		org2 = org0;
 		org2_x = org0_x + vel_x * dt;
 		org2_y = org0_y + vel_y * dt;
 		if (MMT_DriveSweep (tank, org0, org2))
-		{
 			org1 = org2;
-			if (tank.mmt_has_air_vel)
-				tank.mmt_air_vel = vel;
-		}
 		else
 		{
 			org1 = org0;
-			tank.mmt_fwd_spd = tank.mmt_fwd_spd * 0.25;
-			if (tank.mmt_has_air_vel)
-				tank.mmt_air_vel = '0 0 0';
+			org2 = org0 + n * min (3, 90 * dt);
+			if (MMT_DriveSweep (tank, org0, org2))
+				org1 = org2;
+			vel = vel * max (0, 1 - 5 * dt);
+		}
+		if (tank.mmt_has_air_vel)
+			tank.mmt_air_vel = vel;
+		else
+		{
+			tank.mmt_fwd_spd = vel * fwd;
+			tank.mmt_lat = vel * lft;
 		}
 	}
 
@@ -2259,6 +2392,10 @@ float() MMTank_DriveFrame =
 		tank.velocity_z = tank.mmt_vz;
 	setorigin (tank, org1);
 	setsize (tank, '-104 -104 0', '104 104 132');
+	if (tank.veh_pad_spin)
+		Veh_RoofFling (tank, vel + '0 0 260');
+	else
+		Veh_RoofCarry (tank, self, org0, yaw0, vel, 104, 104);
 	MMT_CheckRunOver (tank);
 	if (tank.mmt_state != MMT_STATE_WRECK && self.mmt_tank == tank)
 		MMT_StuckWatch (tank, self, (brake_on ? 0 : (thr > 0.2 ? 1 : (thr < -0.2 ? -1 : 0))));
@@ -2290,16 +2427,35 @@ float() MMTank_DriveFrame =
 		tank.frame = f - 16 * floor (f / 16);
 	}
 
-	// Loud layered engine & heavy wheel rolling audio
+	// its own diesel, pitched by the revs, over the voted pack's idle and wheels
+	MMT_EngineSound (tank, fabs (thr), spd);
 	if (time >= tank.mmt_eng_t)
 	{
 		tank.mmt_eng_t = time + 1.15;
-		sound7 (tank, CHAN_BODY, MMT_Snd (pack, 0), 0.90, 0.32, 95 + (spd / MMT_TOP_FWD) * 22);
+		sound7 (tank, CHAN_BODY, MMT_Snd (pack, 0), 0.45, 0.45, 95 + (spd / MMT_TOP_FWD) * 22);
 	}
 	if (moving && time >= tank.mmt_move_t)
 	{
 		tank.mmt_move_t = time + 1.12;
-		sound7 (tank, CHAN_ITEM, MMT_Snd (pack, 1), bound (0.55, 0.55 + spd / MMT_TOP_FWD * 0.45, 1.0), 0.28, 90 + (spd / MMT_TOP_FWD) * 25);
+		sound7 (tank, CHAN_ITEM, MMT_Snd (pack, 1), bound (0.35, 0.35 + spd / MMT_TOP_FWD * 0.35, 0.7), 0.4, 90 + (spd / MMT_TOP_FWD) * 25);
+	}
+	f = fabs (tank.mmt_lat);
+	if (!tank.mmt_air && (f > 70 || (slick && spd > 60)))
+	{
+		if (time >= tank.veh_skid_t)
+		{
+			tank.veh_skid_t = time + 0.3;
+			if (slick)
+				sound7 (tank, VD_SOUND_CH, "vehsnd/slide_wet.ogg", 1, 0.7, 78 + random () * 12);
+			else
+				sound7 (tank, VD_SOUND_CH, "vehsnd/tank_skid.ogg", bound (0.4, f / 180, 1), 0.7, 94 + random () * 10);
+		}
+		if (!slick && veh_fx_drift > 0 && time >= tank.veh_smoke_t2)
+		{
+			tank.veh_smoke_t2 = time + 0.08;
+			tank.gk_fx_side = 1 - tank.gk_fx_side;
+			pointparticles (veh_fx_drift, tank.origin - fwd * 60 + lft * (tank.gk_fx_side ? 76 : -76) + '0 0 8', '0 0 0', 4);
+		}
 	}
 
 	// Independent aiming & 3rd-person chase camera
@@ -2329,7 +2485,9 @@ void(entity tank, entity attacker) MMT_StartFire =
 	tank.mmt_fire_snd_t = time;
 	if (attacker != world && attacker.classname == "player" && attacker != tank.mmt_driver)
 		tank.mmt_igniter = attacker;
-	sound (tank, CHAN_AUTO, "vehicles/clang2.wav", 0.95, 0.45);
+	sound (tank, CHAN_AUTO, "vehsnd/ignite.ogg", 1, 0.45);
+	if (tank.mmt_driver != world && tank.mmt_driver.ishuman == 1)
+		centerprint (tank.mmt_driver, "^1THE TANK IS ON FIRE!^7 Get out before it blows (^3H^7)");
 };
 
 void(entity tank, entity atk) MMT_EjectOrKillDriver =
@@ -2383,6 +2541,7 @@ void(entity tank, float forced) MMT_CatastrophicExplode =
 	if (atk == world)
 		atk = tank;
 
+	Veh_RoofFling (tank, '0 0 480');
 	MMT_EjectOrKillDriver (tank, atk);
 	Para_TankDetach (tank, FALSE);
 
@@ -2396,12 +2555,14 @@ void(entity tank, float forced) MMT_CatastrophicExplode =
 	org = tank.origin + '0 0 34';
 	if (mmt_fx_catastrophic > 0)
 		pointparticles (mmt_fx_catastrophic, org, VEC_ORIGIN, 1);
+	if (veh_fx_explode > 0)
+		pointparticles (veh_fx_explode, org + '0 0 20', '0 0 0', 1.6);
 	MMT_SpawnBlastVisuals (org, 3.2, 2.8);
 
 	pack = MMT_ClampPack (autocvar_mm_tank_soundpack);
 	sound (tank, CHAN_WEAPON, MMT_PickBoomSound (pack), 1.0, 0.15);
-	sound (tank, CHAN_AUTO, "weapons/explodedist.wav", 1.0, 0.20);
-	sound (tank, CHAN_VOICE, "weapons/r_exp3.wav", 0.90, 0.30);
+	sound (tank, CHAN_VOICE, "vehsnd/tank_boom.ogg", 1.0, 0.25);
+	sound (tank, CHAN_AUTO, "vehsnd/boom_far.ogg", 1.0, 0.10);
 
 	inf = spawn ();
 	inf.classname = "mm_tank_blast";
@@ -2438,7 +2599,8 @@ void(entity tank, float forced) MMT_CatastrophicExplode =
 
 	tank.mmt_wreck_t = time + 12.0;
 	tank.mmt_respawn_t = time + max (10, autocvar_mm_tank_respawn);
-	tank.mmt_fx_t = time + 0.5;
+	tank.mmt_fx_t = time + 0.3;
+	tank.mmt_fire_snd_t = time + 0.8;
 	tank.think = MMT_Think;
 	tank.nextthink = time + 0.2;
 };
@@ -2504,6 +2666,12 @@ void(entity tank, float is_temp) MMT_InitTank =
 	tank.mmt_air = FALSE;
 	tank.mmt_air_vel = '0 0 0';
 	tank.mmt_has_air_vel = FALSE;
+	tank.mmt_lat = 0;
+	tank.mmt_slam = 0;
+	Veh_ResetPadStunt (tank);
+	tank.colormod = '0 0 0';
+	if (tank.mmt_turret != world)
+		tank.mmt_turret.colormod = '0 0 0';
 	tank.mmt_pad_cool = 0;
 	tank.angles_x = 0;
 	tank.angles_z = 0;
@@ -2620,12 +2788,19 @@ void() MMT_Think =
 	{
 		if (time < self.mmt_wreck_t)
 		{
-			if (time >= self.mmt_fx_t && mmt_fx_wreck > 0)
+			if (time >= self.mmt_fx_t)
 			{
-				self.mmt_fx_t = time + 0.22;
-				pointparticles (mmt_fx_wreck, self.origin + '0 0 22', '0 0 0', 1);
+				self.mmt_fx_t = time + 0.16;
+				Veh_WreckFire (self.origin + '0 0 26' + '1 0 0' * (crandom () * 34) + '0 1 0' * (crandom () * 34), self.mmt_wreck_t - time + 3);
 			}
-			self.nextthink = time + 0.22;
+			if (time >= self.mmt_fire_snd_t)
+			{
+				if (self.mmt_wreck_t - time > 10.5)
+					sound7 (self, CHAN_AUTO, "vehsnd/debris.ogg", 1, 0.5, 84);
+				self.mmt_fire_snd_t = time + 0.9;
+				sound7 (self, CHAN_ITEM, "vehsnd/fire_big.ogg", bound (0.2, (self.mmt_wreck_t - time) / 9, 0.9), 0.8, 90 + random () * 10);
+			}
+			self.nextthink = time + 0.16;
 			return;
 		}
 		if (!self.mmt_temp && autocvar_mm_tank_respawn > 0)
@@ -2664,23 +2839,27 @@ void() MMT_Think =
 	if (self.mmt_state == MMT_STATE_IDLE && self.health <= self.max_health * 0.40)
 		MMT_StartFire (self, world);
 
+	// smoke under 75%, flames under 55%, the whole engine deck under 40%; the paint chars with it
+	f = Veh_HealthFrac (self);
+	if (f < 0.85)
+	{
+		Veh_CharPaint (self, f, '1 1 1');
+		if (self.mmt_turret != world)
+			self.mmt_turret.colormod = self.colormod;
+		fpos = self.origin - Veh_Fwd (self.angles_y) * 58 + '0 0 66';
+		Veh_DamageFX (self, f, (self.mmt_state == MMT_STATE_FIRE), fpos, self.velocity, 1.9);
+	}
 	if (self.mmt_state == MMT_STATE_FIRE)
 	{
-		fpos = self.origin + '0 0 44';
-		if (time >= self.mmt_fx_t && mmt_fx_fire > 0)
+		if (time >= self.mmt_smoke_t && vf_fx_dfire > 0)
 		{
-			self.mmt_fx_t = time + 0.08;
-			pointparticles (mmt_fx_fire, fpos, '0 0 0', 1);
-		}
-		if (time >= self.mmt_smoke_t && mmt_fx_smoke > 0)
-		{
-			self.mmt_smoke_t = time + 0.14;
-			pointparticles (mmt_fx_smoke, fpos + '0 0 8', '0 0 0', 1);
+			self.mmt_smoke_t = time + 0.16;			// and licks of flame out of the hull
+			pointparticles (vf_fx_dfire, self.origin + Veh_Fwd (self.angles_y) * (crandom () * 70) + Veh_Lft (self.angles_y) * (crandom () * 60) + '0 0 48', self.velocity * 0.5, 1.5);
 		}
 		if (time >= self.mmt_fire_snd_t)
 		{
-			self.mmt_fire_snd_t = time + 0.98;
-			sound7 (self, CHAN_AUTO, "vehicles/fire_burn.wav", 0.85, 0.55, 98 + random () * 6);
+			self.mmt_fire_snd_t = time + 0.9;
+			sound7 (self, CHAN_AUTO, "vehsnd/fire_big.ogg", 1, 0.55, 88 + random () * 8);
 		}
 		if (time >= self.mmt_cook_t)
 		{

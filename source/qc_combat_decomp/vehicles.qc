@@ -52,15 +52,9 @@ void() Vehicles_Precache =
 	precache_model ("progs/s_explodbig.spr");
 	precache_sound ("weapons/explodedist.wav");
 
-	precache_sound ("vehicles/idle_truck.wav");
-	precache_sound ("vehicles/idle_sedan.wav");
-	precache_sound ("vehicles/idle_van.wav");
-	precache_sound ("vehicles/idle_coupe.wav");
+	precache_sound ("vehicles/idle_van.wav");		// the Spruce bus
 	precache_sound ("vehicles/hit_metal1.wav");
 	precache_sound ("vehicles/hit_metal2.wav");
-	precache_sound ("vehicles/fire_burn.wav");
-	precache_sound ("vehicles/car_boom1.wav");
-	precache_sound ("vehicles/car_boom2.wav");
 	precache_sound ("vehicles/clang1.wav");
 	precache_sound ("vehicles/clang2.wav");
 	precache_sound ("vehicles/tire_thud1.wav");
@@ -68,13 +62,8 @@ void() Vehicles_Precache =
 
 	// driving the van (vehicle_drive.qc)
 	precache_model ("progs/spike.mdl");
-	precache_sound ("vehicles/engine_grain.wav");
-	precache_sound ("vehicles/engine_grain_tuktuk.wav");
-	precache_sound ("vehicles/idle_tuktuk.wav");
-	precache_sound ("vehicles/tire_squeal.wav");
-	precache_sound ("vehicles/horn.wav");
-	precache_sound ("vehicles/horn_tuktuk.wav");
-	precache_sound ("vehicles/ignition.wav");
+	precache_sound ("vehicles/horn.wav");			// the Spruce bus, kart countdown
+	Veh_PrecacheSndShared ();
 	precache_sound ("vehicles/lanvan.wav");
 	precache_sound ("misc/null.wav");
 	precache_sound ("bikes/tire_bounce.wav");
@@ -95,6 +84,7 @@ void() GK_Precache =
 	precache_model ("progs/gokart_driver.md3");
 	precache_sound ("bikes/spoke_ping.wav");
 	precache_sound ("john_bird/swoop.wav");
+	precache_model ("progs/gokart_rack.md3");
 };
 
 // ---------------------------------------------------------------- Geometry & Asset Lookup Helpers
@@ -331,19 +321,6 @@ string(float kind) Veh_BumperModel =
 	if (kind == VEH_TUKTUK)
 		return "progs/veh_tuktuk_bumper.md3";
 	return "progs/veh_coupe_bumper.md3";
-};
-
-string(float kind) Veh_IdleSound =
-{
-	if (kind == VEH_TRUCK || kind == VEH_HDTRUCK)
-		return "vehicles/idle_truck.wav";
-	if (kind == VEH_SEDAN)
-		return "vehicles/idle_sedan.wav";
-	if (kind == VEH_VAN || kind == VEH_SCHOOLBUS)
-		return "vehicles/idle_van.wav";
-	if (kind == VEH_TUKTUK || Veh_IsKart (kind))
-		return "vehicles/idle_tuktuk.wav";
-	return "vehicles/idle_coupe.wav";
 };
 
 float(float kind) Veh_MaxHP =
@@ -1136,6 +1113,14 @@ void(vector boom_org, float max_rad, float max_amp, float dur) Veh_ShakeNearby =
 	qk.nextthink = time + 0.04;
 };
 
+// the parts come back down
+void() Veh_DebrisSndThink =
+{
+	sound7 (self, CHAN_AUTO, "vehsnd/debris.ogg", 1, 0.8, 92 + random () * 16);
+	self.think = SUB_Remove;
+	self.nextthink = time + 0.1;
+};
+
 void() Veh_SecBlastThink =
 {
 	local entity fb;
@@ -1155,8 +1140,9 @@ void() Veh_SecBlastThink =
 	fb.frame = 0;
 	fb.think = exploderun;
 	fb.nextthink = time + 0.055;
-	sound7 (self, CHAN_AUTO, "weapons/r_exp3.wav", 0.92, ATTN_NORM, 68 + random () * 10);
-	remove (self);
+	sound7 (self, CHAN_AUTO, "vehsnd/boom_second.ogg", 1, 0.6, 88 + random () * 16);
+	self.think = Veh_DebrisSndThink;
+	self.nextthink = time + 0.75;
 };
 
 // ---------------------------------------------------------------- State Transitions: Pain, Catch Fire, Explode, Wreck
@@ -1183,7 +1169,11 @@ void(entity v) Veh_StartFire =
 	v.veh_fx_t = 0;
 	v.veh_smoke_t = 0;
 	v.veh_cook_t = time + 0.25;
-	sound7 (v, CHAN_VOICE, "vehicles/hit_metal2.wav", 0.95, ATTN_NORM, 92 + random () * 14);
+	v.veh_dfx_t = 0;
+	v.veh_dsnd_t = 0;
+	sound7 (v, CHAN_VOICE, "vehsnd/ignite.ogg", 1, ATTN_NORM, 92 + random () * 14);
+	if (v.veh_driver != world && v.veh_driver.ishuman == 1)
+		centerprint (v.veh_driver, "^1ON FIRE!^7 Get out before it blows (^3H^7)");
 };
 
 void(entity attacker, float take) Veh_Pain =
@@ -1206,7 +1196,7 @@ void(entity attacker, float take) Veh_Pain =
 
 	if (self.veh_state == VEH_STATE_IDLE)
 	{
-		if (self.health <= self.max_health * 0.48)
+		if (self.health <= self.max_health * VEH_BURN_AT)
 			Veh_StartFire (self);
 		else if (take >= 6)
 		{
@@ -1279,12 +1269,17 @@ void() Veh_ExplodeNow =
 
 	// Stop burning loop on CHAN_ITEM, fire huge layered fuel-tank detonation sound!
 	sound (self, CHAN_ITEM, "misc/null.wav", 1, ATTN_NORM);
-	if (random () < 0.5)
-		sound7 (self, CHAN_VOICE, "vehicles/car_boom1.wav", 1.0, 0.55, 92 + random () * 12);
+	local float wgt, rs;
+	wgt = Veh_Weight (kind);
+	rs = random ();
+	if (Veh_IsKart (kind))
+		sound7 (self, CHAN_VOICE, (rs < 0.5) ? "vehsnd/boom_kart1.ogg" : "vehsnd/boom_kart2.ogg", 1.0, 0.5, 92 + random () * 16);
+	else if (wgt == 2)
+		sound7 (self, CHAN_VOICE, (rs < 0.5) ? "vehsnd/boom_heavy1.ogg" : "vehsnd/boom_heavy2.ogg", 1.0, 0.4, 94 + random () * 12);
 	else
-		sound7 (self, CHAN_VOICE, "vehicles/car_boom2.wav", 1.0, 0.55, 92 + random () * 12);
-	sound7 (self, CHAN_BODY, "weapons/r_exp3.wav", 1.0, 0.55, 72 + random () * 10);
-	sound7 (self, CHAN_AUTO, "weapons/explodedist.wav", 0.95, 0.22, 92 + random () * 10);
+		sound7 (self, CHAN_VOICE, (rs < 0.34) ? "vehsnd/boom_car1.ogg" : ((rs < 0.67) ? "vehsnd/boom_car2.ogg" : "vehsnd/boom_car3.ogg"), 1.0, 0.5, 92 + random () * 14);
+	sound7 (self, CHAN_AUTO, "vehsnd/boom_far.ogg", 0.8, 0.15, 92 + random () * 14);		// heard across the map
+	Veh_RoofFling (self, crash_vel + '0 0 320');
 
 	makevectors ('0 1 0' * self.angles_y);
 	fwd = v_forward;
@@ -1293,7 +1288,7 @@ void() Veh_ExplodeNow =
 
 	blast_org = self.origin + '0 0 38';
 	if (veh_fx_explode > 0)
-		pointparticles (veh_fx_explode, blast_org, '0 0 0', 1);
+		pointparticles (veh_fx_explode, blast_org, '0 0 0', Veh_IsKart (kind) ? 0.7 : (1 + 0.25 * wgt));
 
 	// Fiery non-whiteout explosion fireball (replaces the blinding additive veh_blast_flash polygon dome)
 	fb = spawn ();
@@ -1302,7 +1297,7 @@ void() Veh_ExplodeNow =
 	fb.solid = SOLID_NOT;
 	fb.effects = EF_FULLBRIGHT | EF_ADDITIVE;
 	fb.alpha = 0.85;
-	fb.scale = Veh_IsKart (kind) ? 1.25 : 1.65;
+	fb.scale = Veh_IsKart (kind) ? 1.35 : (1.75 + 0.35 * wgt);
 	setmodel (fb, "progs/s_explodbig.spr");
 	setsize (fb, VEC_ORIGIN, VEC_ORIGIN);
 	setorigin (fb, blast_org + '0 0 12');
@@ -1315,14 +1310,14 @@ void() Veh_ExplodeNow =
 	b.classname = "veh_sec_blast";
 	b.movetype = MOVETYPE_NONE;
 	b.solid = SOLID_NOT;
-	b.scale = Veh_IsKart (kind) ? 0.95 : 1.35;
+	b.scale = Veh_IsKart (kind) ? 1.0 : (1.4 + 0.3 * wgt);
 	setsize (b, VEC_ORIGIN, VEC_ORIGIN);
 	setorigin (b, blast_org + crash_vel * 0.10 + '0 0 28');
 	b.think = Veh_SecBlastThink;
 	b.nextthink = time + 0.14;
 
 	// Seismic camera & on-foot screen shake across the street
-	Veh_ShakeNearby (blast_org, 1050, 10.5, 0.65);
+	Veh_ShakeNearby (blast_org, 1050 + 150 * wgt, Veh_IsKart (kind) ? 8 : (10.5 + 1.5 * wgt), 0.65 + 0.12 * wgt);
 
 	// Per-vehicle exact sub-part coordinates (matching blender_build_vehicles.py & blender_build_wild_vehicles.py)
 	local float wy_in, wild_mul, shrap_cnt, rad_dmg;
@@ -1689,6 +1684,48 @@ float(entity v) Veh_SpawnKartExpired =
 	return TRUE;
 };
 
+// left: seconds until the wreck is out. A tall fire first, then embers and smoke
+void(vector spot, float left) Veh_WreckFire =
+{
+	if (left > 7 && vf_fx_blaze > 0)
+		pointparticles (vf_fx_blaze, spot, '0 0 20', 1.7);
+	else if (veh_fx_wreck > 0)
+		pointparticles (veh_fx_wreck, spot, '0 0 0', 1.5);
+};
+
+// where the engine burns, following the body through jumps and flips
+vector(entity v) Veh_FireSpot =
+{
+	local vector a, o;
+
+	a = v.angles;
+	a_x = 0 - a_x;
+	makevectors (a);
+	o = Veh_HoodFireOfs (v.veh_kind);
+	return v.origin + v_forward * o_x + v_up * o_z;
+};
+
+float(entity v, float dist) Veh_HumanNear =
+{
+	local entity e;
+
+	e = bm_player_head;
+	while (e)
+	{
+		if (e.ishuman == 1 && vlen (e.origin - v.origin) < dist)
+			return TRUE;
+		e = e.bm_player_next;
+	}
+	return FALSE;
+};
+
+// darker paint, then smoke, then flames, before it is really on fire (veh_feel.qc)
+void(entity v, float f) Veh_HurtLook =
+{
+	Veh_CharPaint (v, f, v.veh_orig_colormod);
+	Veh_DamageFX (v, f, FALSE, Veh_FireSpot (v), v.velocity, Veh_IsKart (v.veh_kind) ? 0.7 : 1);
+};
+
 void() Veh_Think =
 {
 	local vector hofs, fpos;
@@ -1740,9 +1777,8 @@ void() Veh_Think =
 				makevectors ('0 1 0' * self.angles_y);
 				hofs = Veh_HoodFireOfs (self.veh_kind);
 				fpos = self.origin + v_forward * hofs_x + '0 0 1' * hofs_z;
-				if (veh_fx_wreck > 0)
-					pointparticles (veh_fx_wreck, fpos, '0 0 0', 1);
-				self.nextthink = time + 0.22;
+				Veh_WreckFire (fpos, self.veh_wreck_t - time);
+				self.nextthink = time + 0.16;
 				return;
 			}
 			if (!self.veh_temp && autocvar_veh_respawn > 0)
@@ -1803,8 +1839,13 @@ void() Veh_Think =
 			makevectors ('0 1 0' * self.angles_y);
 			hofs = Veh_HoodFireOfs (self.veh_kind);
 			fpos = self.origin + v_forward * (hofs_x * 0.55) + '0 0 1' * (hofs_z * 0.65);
-			pointparticles (veh_fx_wreck, fpos, '0 0 0', 1);
-			self.nextthink = time + 0.20;
+			Veh_WreckFire (fpos, self.veh_wreck_t - time);
+			if (time >= self.veh_snd_t)
+			{
+				self.veh_snd_t = time + 0.9;
+				sound7 (self, CHAN_ITEM, "vehsnd/fire_big.ogg", bound (0.2, (self.veh_wreck_t - time) / 12, 0.8), ATTN_NORM, 90 + random () * 14);
+			}
+			self.nextthink = time + 0.16;
 			return;
 		}
 
@@ -1824,7 +1865,7 @@ void() Veh_Think =
 	}
 
 	// Safety check in case pain callback was ever skipped
-	if (self.veh_state == VEH_STATE_IDLE && self.health <= self.max_health * 0.48)
+	if (self.veh_state == VEH_STATE_IDLE && self.health <= self.max_health * VEH_BURN_AT)
 		Veh_StartFire (self);
 
 	// ---- STATE 1: Catching Fire / Cooking Off (skin 1 + frames 22..35 popped rattling hood)
@@ -1843,31 +1884,18 @@ void() Veh_Think =
 				self.frame = 22 + (f - 14 * floor (f / 14));
 		}
 
-		makevectors ('0 1 0' * self.angles_y);
-		hofs = Veh_HoodFireOfs (self.veh_kind);
-		fpos = self.origin + v_forward * hofs_x + '0 0 1' * hofs_z;
-
-		if (time >= self.veh_fx_t)
-		{
-			self.veh_fx_t = time + 0.06;
-			if (veh_fx_fire > 0)
-				pointparticles (veh_fx_fire, fpos, '0 0 0', 1);
-		}
-		if (time >= self.veh_smoke_t)
-		{
-			self.veh_smoke_t = time + 0.12;
-			if (veh_fx_smoke > 0)
-				pointparticles (veh_fx_smoke, fpos + '0 0 6', '0 0 0', 1);
-		}
+		f = Veh_HealthFrac (self);
+		Veh_CharPaint (self, f, (self.skin == 1) ? '1 1 1' : self.veh_orig_colormod);
+		Veh_DamageFX (self, f, TRUE, Veh_FireSpot (self), self.velocity, Veh_IsKart (self.veh_kind) ? 0.65 : (1 + 0.25 * Veh_Weight (self.veh_kind)));
 		if (time >= self.veh_snd_t)
 		{
-			self.veh_snd_t = time + 0.98;
-			sound7 (self, CHAN_ITEM, "vehicles/fire_burn.wav", 0.78, ATTN_NORM, 98 + random () * 6);
+			self.veh_snd_t = time + 0.9;
+			sound7 (self, CHAN_ITEM, "vehsnd/fire_big.ogg", 0.95, 0.8, 94 + random () * 12);
 		}
 		if (self.veh_chain_t == 0 && time >= self.veh_cook_t)
 		{
 			self.veh_cook_t = time + 0.25;
-			self.health = self.health - 6;
+			self.health = self.health - self.max_health * 0.009;	// about 8 s from catching fire to the bang, whatever it is
 			if (self.health <= 0)
 			{
 				Veh_ExplodeNow ();
@@ -1882,31 +1910,29 @@ void() Veh_Think =
 	{
 		if (self.gk_spawned && Veh_SpawnKartExpired (self))
 			return;
+		f = Veh_HealthFrac (self);
+		if (f < 0.75 && Veh_HumanNear (self, 2200))
+			Veh_HurtLook (self, f);
 		if (Veh_IsKart (self.veh_kind))
 		{
 			self.frame = 0;
-			self.nextthink = time + 0.5;
+			self.nextthink = time + ((f < 0.75) ? 0.1 : 0.5);
 			return;
 		}
-		local entity hp;
-		local float near_plr;
-		near_plr = FALSE;
-		hp = bm_player_head;
-		while (hp)
+		if (f < 0.75)
 		{
-			if (hp.ishuman == 1 && vlen (hp.origin - self.origin) < 700)
-			{
-				near_plr = TRUE;
-				break;
-			}
-			hp = hp.bm_player_next;
+			self.nextthink = time + 0.1;
+			return;
 		}
-		if (!near_plr)
+		if (!Veh_HumanNear (self, 700))
 		{
 			self.nextthink = time + 0.5;
 			return;
 		}
 	}
+	f = Veh_HealthFrac (self);
+	if (f < 0.85)
+		Veh_HurtLook (self, f);
 	if (self.veh_coast_until > 0 || (Veh_IsKart (self.veh_kind) && self.veh_driver != world))
 		self.nextthink = time + 0.05;
 	else
@@ -1953,7 +1979,7 @@ void() Veh_Think =
 	{
 		self.veh_snd_t = time + 1.0;
 		if (self.veh_driver == world)		// the driven van plays its own engine note
-			sound7 (self, CHAN_ITEM, Veh_IdleSound (self.veh_kind), 0.26, ATTN_STATIC, 100);
+			sound7 (self, CHAN_ITEM, Veh_SndName (self.veh_kind, "idle"), 0.34, ATTN_STATIC, 100);
 	}
 };
 
@@ -1997,6 +2023,7 @@ void(float kind) Veh_PrecacheKind =
 		GK_Precache ();
 	if (kind >= VEH_GOKART_1 && kind <= VEH_GOKART_6)
 		gk_loaded_mask = gk_loaded_mask | pow (2, kind - VEH_GOKART_1);
+	Veh_PrecacheSndKind (kind);
 	precache_model (Veh_IntactModel (kind));
 	precache_model (Veh_WreckModel (kind));
 	precache_model (Veh_WheelModel (kind));
@@ -2247,7 +2274,7 @@ void() Veh_PruneTempWrecks =
 	e = nextent (world);
 	while (e != world)
 	{
-		if (e.veh_temp && e.veh_driver == world)
+		if (e.veh_temp && e.veh_driver == world && e.veh_kind)
 		{
 			n = n + 1;
 			if (oldest == world || (e.veh_state == VEH_STATE_WRECK && oldest.veh_state != VEH_STATE_WRECK))
@@ -2260,6 +2287,9 @@ void() Veh_PruneTempWrecks =
 		Veh_FreeClips (oldest);		// else its walk-in boxes stay as invisible walls, owned by a freed (reused) edict
 		if (oldest.veh_cament != world)
 			remove (oldest.veh_cament);
+		if (oldest.veh_driverent != world && !bm_wasfreed (oldest.veh_driverent))
+			remove (oldest.veh_driverent);
+		Para_KartDetach (oldest, FALSE);
 		remove (oldest);
 	}
 };

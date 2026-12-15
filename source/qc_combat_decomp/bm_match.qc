@@ -671,7 +671,7 @@ void() BM_Stats =
 	clientstat (106, 2, ky_st_tx);			// Pocket Kyle HUD: targeted bird world X
 	clientstat (107, 2, ky_st_ty);			// Pocket Kyle HUD: targeted bird world Y
 	clientstat (108, 2, ky_st_tz);			// Pocket Kyle HUD: targeted bird world Z
-	clientstat (109, 2, gk_st_mode);		// Go-Kart rocket HUD: 0=off, 1=charging, 2=armed, 3=low nitro, 4=reloading
+	clientstat (109, 2, gk_st_mode);		// Go-Kart rocket HUD: 0=off, 1 + rockets loaded, +8 aiming
 	clientstat (110, 2, gk_st_prog);		// Go-Kart rocket HUD: 0..100 progress
 	clientstat (111, 2, gk_st_nitro);		// Go-Kart rocket HUD: 0..100 current nitro
 	clientstat (112, 2, dn3_st_frame);		// DN3DooM Pump Shotgun CSQC 2D sprite frame + flags
@@ -1535,7 +1535,7 @@ void() BM_TestImpulses =
 // the client's own movement guess is wrong by a whole ping and each correction snaps you back (bm_nopredict 0 puts it back)
 void() BM_PredictFrame =
 {
-	if (autocvar_bm_nopredict && (self.para_on || self.jp_on || self.veh_ride != world || self.mmt_tank != world || self.wd_dozer != world || JJ_Active (self) || self.wd_orb_owner != world || self.wd_yeeted_by != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || time < self.gk_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
+	if (autocvar_bm_nopredict && (self.para_on || self.jp_on || self.veh_ride != world || self.mmt_tank != world || self.wd_dozer != world || (self.veh_roof != world && time < self.veh_roof_t) || JJ_Active (self) || self.wd_orb_owner != world || self.wd_yeeted_by != world || time < self.milk_freeze || self.milk_slip || time < self.jb_slow_t || time < self.pc_poop_t || self.cy_trapped_by != world || time < self.cy_launch_until || time < self.gk_launch_until || self.spruce_swim_grav || self.bm_was_ladder || self.sn_aiming || self.sn_leg > 0 || (self.wetsuit_finished > time && self.waterlevel >= 2)))
 		self.disableclientprediction = 1;
 	else
 		self.disableclientprediction = 0;

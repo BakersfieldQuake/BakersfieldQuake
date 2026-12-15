@@ -201,6 +201,9 @@ void() WD_Precache =
 	precache_sound ("will_dozer/sfx_dozer_drive.wav");
 	precache_sound ("will_dozer/sfx_dozer_spawn.wav");
 	precache_sound ("will_dozer/sfx_dozer_horn.wav");
+	Veh_PrecacheSndShared ();
+	precache_sound ("vehsnd/crash_heavy.ogg");
+	precache_sound ("vehsnd/dozer_skid.ogg");
 	precache_sound ("will_dozer/sfx_mag_chunk.wav");
 	precache_sound ("will_dozer/sfx_mag_start.wav");
 	precache_sound ("will_dozer/sfx_mag_loop.wav");
@@ -1149,11 +1152,14 @@ void(entity dozer) WD_CheckEnvPads =
 			{
 				dozer.wd_pad_t = time + 0.45;
 				pv = (e.speed * e.movedir) * 10;
+				pv = Veh_PadClamp (pv, fabs (dozer.wd_fwd_spd));
 				dozer.wd_ext_vel_x = pv_x;
 				dozer.wd_ext_vel_y = pv_y;
 				dozer.wd_ext_vel_z = 0;
 				dozer.wd_vz = max (dozer.wd_vz, max (420, pv_z));
 				dozer.wd_air = TRUE;
+				dozer.wd_fwd_spd = 0;				// the pad's throw is all of it: an engine pushing a turning nose flies in circles
+				Veh_SpinStart (dozer, dozer.wd_vz);
 				setorigin (dozer, dozer.origin + '0 0 8');
 				if (!(e.spawnflags & 1))
 					sound7 (dozer, CHAN_AUTO, "ambience/windfly.wav", 0.78, ATTN_NORM, SNDSPD);
@@ -1166,8 +1172,8 @@ void(entity dozer) WD_CheckEnvPads =
 
 void(entity dozer, float dt) WD_MoveHull =
 {
-	local vector fwd, move, start, end, step_start, step_end, nrm, hmin, hmax;
-	local float spd, tries;
+	local vector fwd, move, start, end, step_start, step_end, nrm, hmin, hmax, wn;
+	local float spd, tries, imp;
 	local entity hit;
 
 	hmin = '-36 -36 8';
@@ -1176,7 +1182,7 @@ void(entity dozer, float dt) WD_MoveHull =
 	fwd = v_forward;
 	spd = dozer.wd_fwd_spd;
 	move = (fwd * spd + dozer.wd_ext_vel) * dt;
-	dozer.wd_ext_vel = dozer.wd_ext_vel * (1.0 - min (0.95, (dozer.wd_air ? 0.42 : 3.6) * dt));
+	dozer.wd_ext_vel = dozer.wd_ext_vel * (1.0 - min (0.95, (dozer.wd_air ? (dozer.veh_padflight ? 0 : 0.42) : ((time < dozer.veh_slick_t) ? 0.7 : 3.2)) * dt));
 
 	// Escape tiny corner clips cleanly before sweeping
 	tracebox (dozer.origin, hmin, hmax, dozer.origin, FALSE, dozer);
@@ -1218,6 +1224,7 @@ void(entity dozer, float dt) WD_MoveHull =
 			else
 			{
 				// Clean 2-pass wall-normal slide so tracks never snag on corners or doorways
+				wn = '0 0 0';
 				tries = 0;
 				while (tries < 2 && vlen (move) > 0.05)
 				{
@@ -1226,6 +1233,8 @@ void(entity dozer, float dt) WD_MoveHull =
 					if (vlen (nrm) < 0.05)
 						break;
 					nrm = normalize (nrm);
+					if (tries == 0)
+						wn = nrm;
 					move = move - nrm * (move * nrm);
 					tracebox (dozer.origin, hmin, hmax, dozer.origin + move, FALSE, dozer);
 					setorigin (dozer, trace_endpos);
@@ -1235,7 +1244,33 @@ void(entity dozer, float dt) WD_MoveHull =
 						BakoCity_OnRam (dozer, trace_ent, max (fabs (spd), 220));
 					tries = tries + 1;
 				}
-				dozer.wd_fwd_spd = dozer.wd_fwd_spd * 0.85;
+				// one crash is one event: bounce off a square hit, lose a little on a glancing one (it was *0.85 per frame: stuck)
+				imp = 0 - (fwd * spd) * wn;
+				if (imp > 0 && !dozer.wd_air)
+				{
+					if (time >= dozer.veh_wall_t)
+					{
+						if (imp > 150)
+						{
+							Veh_CrashSound (dozer, imp, dozer.origin);
+							if (veh_fx_sparks > 0)
+								pointparticles (veh_fx_sparks, dozer.origin - wn * 40 + '0 0 30', wn * 60, 2);
+							if (dozer.wd_driver != world)
+								Veh_AddShake (dozer.wd_driver, bound (1.5, imp / 70, 6), 0.3);
+						}
+						if (imp > 150 && imp > fabs (spd) * 0.7)
+						{
+							dozer.wd_ext_vel = dozer.wd_ext_vel + wn * min (300, imp * 0.8);
+							dozer.wd_fwd_spd = spd * 0.1;
+							dozer.veh_stun_t = time + 0.35;
+						}
+						else
+							dozer.wd_fwd_spd = spd * (1 - 0.3 * imp / max (1, fabs (spd)));
+					}
+					dozer.veh_wall_t = time + 0.15;
+					if (fabs (spd) > 20)
+						Veh_WallPeel (dozer, wn, dozer.angles_y, 0, (spd < 0));
+				}
 			}
 		}
 	}
@@ -1247,10 +1282,21 @@ void(entity dozer, float dt) WD_MoveHull =
 		dozer.wd_vz = dozer.wd_vz - 800 * dt;
 		tracebox (dozer.origin, hmin - '0 0 8', hmax, dozer.origin + '0 0 1' * (dozer.wd_vz * dt), TRUE, dozer);
 		setorigin (dozer, trace_endpos);
+		if (dozer.veh_pad_spin)
+			dozer.angles_y = WD_NormYaw (dozer.angles_y + dozer.veh_spin_yaw * dt);
 		if (trace_fraction < 1 && dozer.wd_vz < 0)
 		{
-			dozer.wd_vz = 0;
-			dozer.wd_air = FALSE;
+			imp = 0 - dozer.wd_vz;
+			if (dozer.veh_padflight)
+			{
+				// back on its tracks: the speed along the nose is the engine's again, the rest slides
+				fwd = Veh_Fwd (dozer.angles_y);
+				dozer.wd_fwd_spd = bound (-autocvar_wd_speed, dozer.wd_ext_vel * fwd, autocvar_wd_speed * 1.8);
+				dozer.wd_ext_vel = dozer.wd_ext_vel - fwd * dozer.wd_fwd_spd;
+			}
+			Veh_ResetPadStunt (dozer);
+			dozer.wd_vz = Veh_Touchdown (dozer, imp, 2, 50);
+			dozer.wd_air = (dozer.wd_vz > 0);
 		}
 	}
 	else
@@ -1541,6 +1587,14 @@ void() WD_DozerThink =
 		self.wd_smoke_t = time + (self.wd_driver != world ? 0.12 : 0.35);
 		makevectors ('0 1 0' * self.angles_y);
 		pointparticles (wd_fx_exhaust, self.origin + v_forward * 8 + v_right * 18 + '0 0 126', '0 0 42', 1);
+	}
+
+	// smoke and flames as the health goes (it still only breaks down, it does not blow up)
+	want_mode = Veh_HealthFrac (self);
+	if (want_mode < 0.85)
+	{
+		Veh_CharPaint (self, want_mode, '1 1 1');
+		Veh_DamageFX (self, want_mode, (want_mode < 0.3), self.origin - Veh_Fwd (self.angles_y) * 20 + '0 0 74', '0 0 0', 1.2);
 	}
 
 	// If parked with no driver, apply falling physics/gravity & damp speed cleanly
@@ -2060,7 +2114,7 @@ float() WD_Frame =
 		}
 	}
 
-	top_f = (time < dozer.wd_boost_t) ? (autocvar_wd_speed * 2.25) : autocvar_wd_speed;
+	top_f = (time < dozer.wd_boost_t) ? (autocvar_wd_speed * 1.8) : autocvar_wd_speed;
 	top_r = (time < dozer.wd_boost_t) ? (autocvar_wd_rev * 1.65) : autocvar_wd_rev;
 
 	if (thr > 0.05)
@@ -2078,12 +2132,42 @@ float() WD_Frame =
 		targ_spd = 0;
 		acc = 520;
 	}
+	local float slick, yr, k, y0;
+	local vector o0;
+	slick = Veh_Slick (dozer, dozer.wd_air, 40, dozer.wd_yawrate, fabs (dozer.wd_fwd_spd));
+	if (dozer.wd_air && dozer.veh_padflight)
+		acc = 0;
+	else if (slick || time < dozer.veh_stun_t)
+		acc = acc * 0.2;
 	dozer.wd_fwd_spd = WD_Approach (dozer.wd_fwd_spd, targ_spd, acc * dt);
 	// Note: Quake movement_y > 0 is strafe RIGHT -> decrease yaw
-	dozer.wd_yawrate = -steer * autocvar_wd_turn;
+	yr = -steer * autocvar_wd_turn;
+	if (slick)
+		yr = yr * 0.5 + dozer.veh_slick_dir * 130;
+	else if (time < dozer.veh_peel_t && steer == 0)
+		yr = dozer.veh_peel_dir * 60;
+	dozer.wd_yawrate = yr;
+	y0 = dozer.angles_y;
+	o0 = dozer.origin;
 	dozer.angles_y = WD_NormYaw (dozer.angles_y + dozer.wd_yawrate * dt);
+	if (!dozer.wd_air)
+	{
+		// the weight keeps going the old way: a push sideways, more at boost speed and on milk
+		k = slick ? 0.9 : ((time < dozer.wd_boost_t) ? 0.55 : 0.18);
+		dozer.wd_ext_vel = dozer.wd_ext_vel + (Veh_Fwd (y0) - Veh_Fwd (dozer.angles_y)) * (dozer.wd_fwd_spd * k);
+		k = fabs (dozer.wd_ext_vel * Veh_Lft (dozer.angles_y));
+		if (k > 75 && time >= dozer.veh_skid_t)
+		{
+			dozer.veh_skid_t = time + 0.3;
+			sound7 (dozer, VD_SOUND_CH, slick ? "vehsnd/slide_wet.ogg" : "vehsnd/dozer_skid.ogg", bound (0.35, k / 200, 0.9), 0.7, 92 + random () * 12);
+		}
+	}
 
 	WD_MoveHull (dozer, dt);
+	if (dozer.veh_pad_spin)
+		Veh_RoofFling (dozer, '0 0 320');
+	else
+		Veh_RoofCarry (dozer, self, o0, y0, (dozer.origin - o0) * (1 / dt), 66, 66);
 	WD_UpdateDozerCam (self, dozer);
 
 	// Magnetic Absorption (Hold M1) / Launch (Release M1)

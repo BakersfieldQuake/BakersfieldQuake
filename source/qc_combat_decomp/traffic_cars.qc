@@ -57,7 +57,8 @@ void() Traffic_Precache =
 	precache_model ("progs/veh_gtcar.md3");
 	precache_model ("progs/veh_truck.md3");
 	precache_model ("progs/veh_tuktuk.md3");
-	precache_sound ("vehicles/car_boom1.wav");
+	precache_sound ("vehsnd/boom_car1.ogg");
+	precache_sound ("vehsnd/boom_car2.ogg");
 	precache_sound ("weapons/r_exp3.wav");
 };
 
@@ -258,7 +259,7 @@ void(entity car, entity atk) Traffic_BlastExplode =
 	inf = spawn ();
 	inf.classname = "traffic_car_blast";
 	setorigin (inf, boom_org);
-	sound7 (inf, CHAN_WEAPON, "vehicles/car_boom1.wav", 1.0, 0.25, 96 + random () * 8);
+	sound7 (inf, CHAN_WEAPON, (random () < 0.5) ? "vehsnd/boom_car1.ogg" : "vehsnd/boom_car2.ogg", 1.0, 0.25, 96 + random () * 8);
 	sound7 (inf, CHAN_AUTO, "weapons/r_exp3.wav", 0.90, 0.35, 100);
 	if (atk == world)
 		atk = car;

@@ -582,7 +582,7 @@ void(float w, float h) CSQC_UpdateView =
 		gk_spd = getstati(133);
 		want_mul = 1;
 		if ((gk_fl & 1) && gk_spd > 400)
-			want_mul = 1 + bound(0, (gk_spd - 850) / 800, 1) * 0.065 + ((gk_fl & 2) ? 0.035 : 0);
+			want_mul = 1 + bound(0, (gk_spd - 480) / 500, 1) * 0.065 + ((gk_fl & 2) ? 0.035 : 0);
 		if (bm_gk_fov_mul < 1)
 			bm_gk_fov_mul = 1;
 		bm_gk_fov_mul = bm_gk_fov_mul + (want_mul - bm_gk_fov_mul) * min(1, frametime * 8);

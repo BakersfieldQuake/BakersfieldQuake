@@ -318,10 +318,13 @@ void(entity v, entity p, float dir, float kind) Veh_StuckWatchKind =
 		}
 		v.veh_stk_t = time;
 		v.veh_stk_org = v.origin;
+		v.veh_stk_yaw = v.angles_y;
 		return;
 	}
 	if (time < v.veh_stk_t + 1.0)
-		return;					// (ledge hops that keep failing in place do not stop this: they do not move it 48u)
+		return;
+	if (time < v.veh_stk_t + 2.2 && fabs (Veh_AngDelta (v.angles_y, v.veh_stk_yaw)) > 18)
+		return;					// swinging its nose along a wall (Veh_WallPeel): that gets it out, give it the time (ledge hops that keep failing in place do not stop this: they do not move it 48u)
 	if (in_air && time < v.veh_stk_t + 2.5)
 		return;					// falling or flying: only a vehicle hung in the air for a while counts
 

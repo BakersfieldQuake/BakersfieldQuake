@@ -527,6 +527,8 @@ void(entity pad, entity dozer) SkyPad_LaunchWillDozer =
 	dozer.wd_ext_vel_z = 0;
 	dozer.wd_vz = max (v_z, 540);
 	dozer.wd_air = TRUE;
+	dozer.wd_fwd_spd = 0;
+	Veh_SpinStart (dozer, dozer.wd_vz);
 	setorigin (dozer, dozer.origin + '0 0 8');
 
 	sound7 (dozer, CHAN_AUTO, "skypad/launch.wav", 0.92, ATTN_NORM, SNDSPD * (0.96 + random () * 0.08));

@@ -137,10 +137,9 @@ float	veh_fx_fire, veh_fx_smoke, veh_fx_explode, veh_fx_explode_sec, veh_fx_wrec
 .float	gk_smoke_t;			// rear tire peel-out / skid smoke particle throttle
 .float	gk_m1_prev;			// previous frame button0 state (tap horn vs hold rocket)
 .float	gk_m1_hold_t;		// continuous M1 hold duration
-.float	gk_rkt_aim;			// TRUE while holding M1 past tap threshold to aim rocket
+.float	gk_rkt_aim;			// TRUE while MOUSE1 is held: the mouse aims the launcher
 .float	gk_aim_enter;		// 1-frame flag to seed client v_angle when entering aim mode
-.float	gk_rkt_charge;		// rocket arming charge timer (0..GK_RKT_CHARGE_T)
-.float	gk_rkt_armed;		// TRUE once rocket is charged and ready to fire on release
+.float	gk_rkt_armed;		// TRUE: the player in the brackets is locked, a rocket would follow him
 .float	gk_rkt_cd;			// earliest time next rocket can fire
 .entity	gk_kart;			// on fired kart rocket: firing kart entity
 .entity	gk_shooter;			// on fired kart rocket: driver entity (attacker credit)
@@ -162,6 +161,7 @@ float	veh_fx_fire, veh_fx_smoke, veh_fx_explode, veh_fx_explode_sec, veh_fx_wrec
 .float	gk_horn_t;			// Recent horn timestamp for "BEEP BEEP!" roadkill bonus
 .float	gk_pad_fx_t;		// Boost pad toast throttle
 .float	gk_btn3_prev;		// Previous frame button3 state
+float	gk_horn_imp;		// a weapon key was pressed in the kart: the horn
 float	gk_spin_imp;		// Transient Spin Bump impulse (R/V) passed from Veh_DriveFrame
 float	gokart_spawn_cycle;	// cycles 1..6 for misc_gokart / impulse 136/138
 // ... on the player:
@@ -255,9 +255,68 @@ void() GK_MapSpawn;
 void() trigger_kart_boost;
 void(entity p, entity v) GK_TriggerSpinBump;
 
+// veh_feel.qc: sounds, milk, walls, flips, roof riding and damage effects shared by every drivable vehicle (2026-12-15)
+float	vf_fresh, vf_headon;		// results of Veh_WallHit: first contact of this crash; a square hit that bounced
+float	vf_fx_dsmoke, vf_fx_dfire, vf_fx_blaze, vf_fx_milk, vf_fx_scrape, vf_fx_dust, vf_fx_backfire, vf_fx_backblast;
+float	VEH_BURN_AT		= 0.30;		// share of its health at which a vehicle is past saving and burns
+.float	mmt_lat;			// tank: sideways speed of the hull (+ = left), what is left of the old direction in a turn
+.float	mmt_slam;			// tank: speed of the landing just made, squashes whoever is under it
+.float	veh_bfire_t;		// next exhaust backfire allowed
+.float	veh_slick_t;		// sliding on milk until then
+.float	veh_slick_scan_t;
+.float	veh_slick_dir;		// which way the tail goes round on milk (+1 left)
+.float	veh_wall_t;			// still the same contact with a wall until then
+.float	veh_stun_t;			// after a square hit the throttle does little until then
+.float	veh_peel_t;			// the nose swings away from a wall until then
+.float	veh_peel_dir;		// ...this way (+1 left)
+.float	veh_scrape_t, veh_scrape_fx_t;
+.float	veh_padflight;		// thrown up by a pad: the landing does not hurt
+.float	veh_tum_f, veh_tum_end, veh_tum_x0, veh_tum_z0, veh_tum_wob, veh_tum_scan_t;	// the planned flip (Veh_TumbleStart)
+.float	veh_dfx_t, veh_dsnd_t;	// next damage smoke/flame tick, and its sound
+.float	gk_fx_side;		// tyre smoke alternates between the rear wheels (one message a tick)
+.entity	gk_rack;			// kart: the rocket launcher model on its tail (removes itself: GK_RackThink)
+.float	gk_rack_up;			// ...time it started to rise out of the bodywork
+.float	gk_lock_t;			// kart: locked on the same player since
+.float	gk_ammo;			// kart: rockets in the rack (0..GK_RKT_RACK)
+.float	gk_ammo_t;			// ...the next one is loaded at this time
+// ... on a player:
+.entity	veh_roof;			// the vehicle whose roof he stands on
+.float	veh_roof_t;			// ...until then (renewed each frame)
+.float	veh_roof_cd;		// thrown off: no new roof before this
+string(float kind, string slot) Veh_SndName;
+void(float kind) Veh_PrecacheSndKind;
+void() Veh_PrecacheSndShared;
+float(float kind) Veh_Weight;
+float(entity v) Veh_HealthFrac;
+void(entity v, float thr) Veh_EngineSound;
+void(entity v) Veh_Backfire;
+void(entity v, float pitch) Veh_HornSound;
+void(entity v, float imp, vector at) Veh_CrashSound;
+void(entity v, float slip) Veh_SkidSound;
+float(entity v, float in_air, float rad, float yawrate, float spd) Veh_Slick;
+void(entity v, vector n, float yaw, float steer_in, float back) Veh_WallPeel;
+vector(entity v, vector vel, vector n, float rest) Veh_WallHit;
+void(entity v) Veh_FlightHonk;
+void(entity v, float vz) Veh_TumbleStart;
+void(entity v, float vz) Veh_SpinStart;
+void(entity v, entity drv) Veh_TestRoof;
+void(vector spot, float left) Veh_WreckFire;
+void(entity v, float dt) Veh_TumbleStep;
+float(entity v, float imp, float w, float half) Veh_Touchdown;
+vector(vector vel, float spd) Veh_PadClamp;
+void(entity v, vector vel) Veh_RoofFling;
+float(entity v, float lx) Veh_RoofZ;
+void(entity v, entity hit, vector n, float imp, entity who) Veh_Shove;
+float(entity v, entity hit) Veh_OnRoof;
+void(entity v, entity drv, vector o0, float y0, vector vel, float hl, float hw) Veh_RoofCarry;
+void(entity v, vector o0, float y0) Veh_RoofRide;
+void(entity v, float f, float burning, vector spot, vector vel, float k) Veh_DamageFX;
+void(entity v, float f, vector base) Veh_CharPaint;
+
 // veh_unstick.qc: arcade ledge hop, stuck watch and recovery for vans, karts and the tank (audit 2026-12-10)
 .float	veh_stk_t;			// when the stuck watch last re-anchored
 .vector	veh_stk_org;		// where it was then
+.float	veh_stk_yaw;		// and which way it faced
 .float	veh_stk_n;			// unstick hops in a row
 .float	veh_stk_last;		// time of the last unstick
 .float	veh_hop_t;			// a ledge/unstick hop is rising until this time: blocked sweeps hold instead of crashing

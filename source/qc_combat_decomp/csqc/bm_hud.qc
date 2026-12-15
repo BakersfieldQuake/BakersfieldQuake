@@ -884,16 +884,30 @@ void(float raw_w, float raw_h) KY_DrawIncomingWarning =
 	BM_Centered (w * 0.5, floor (h * 0.15), lbl, 6.2, '1 0.35 0.15', a);
 };
 
+// four corner brackets round a point
+void(float x, float y, float r, float l, float th, vector col, float a) GK_Brackets =
+{
+	drawfill ([x - r, y - r, 0], [l, th, 0], col, a, 0);
+	drawfill ([x - r, y - r, 0], [th, l, 0], col, a, 0);
+	drawfill ([x + r - l, y - r, 0], [l, th, 0], col, a, 0);
+	drawfill ([x + r - th, y - r, 0], [th, l, 0], col, a, 0);
+	drawfill ([x - r, y + r - th, 0], [l, th, 0], col, a, 0);
+	drawfill ([x - r, y + r - l, 0], [th, l, 0], col, a, 0);
+	drawfill ([x + r - l, y + r - th, 0], [l, th, 0], col, a, 0);
+	drawfill ([x + r - th, y + r - l, 0], [th, l, 0], col, a, 0);
+};
+
+// Go-kart HUD. Stats (GK_SyncHud in gokart.qc): 109 = 0 not in a kart's seat, else 1 + rockets loaded (0..3), +8 while
+// aiming with the mouse; 110 = reload of the next rocket %; 111 nitro; 124 = 0 nothing, 1 locked on, 2 where a rocket
+// would land, 3 locking on; 125-127 that point; 133 speed; 134 flags; 135 spin %; 136 combo.
 void(float raw_w, float raw_h) GK_DrawHUD =
 {
-	local float w, h, hp, mode, prog, nitro, spd, fl, spin_p, combo;
-	local float cx, cy, gap, arm, th, pulse, r, brk;
-	local float tick_h, tick_f, base, pw, ph, x0, y0, fill_f, dtier, i, sy, sw, sa;
-	local vector col, shd, bcol;
-	local string lbl, spd_s, tag_s, spin_s, rkt_s;
+	local float w, h, mode, ammo, aim, prog, nitro, spd, fl, spin_p, combo, lock;
+	local float cx, cy, pulse, r, pw, x0, y0, fill_f, dtier, i, sy, sw, sa, sx;
+	local vector col, bcol, wp, sp;
+	local string tag_s, spin_s, rkt_s;
 
-	hp = getstati (STAT_HEALTH);
-	if (hp <= 0)
+	if (getstati (STAT_HEALTH) <= 0)
 		return;
 	mode = getstati (109);
 	spd = getstati (133);
@@ -909,65 +923,65 @@ void(float raw_w, float raw_h) GK_DrawHUD =
 	if (w <= 0 || h <= 0)
 		return;
 
+	aim = (mode >= 9);
+	ammo = mode - 1 - aim * 8;
 	prog = bound (0, getstati (110), 100);
 	nitro = bound (0, getstati (111), 100);
 	spin_p = bound (0, getstati (135), 100);
 	combo = getstati (136);
+	lock = getstati (124);
 	cx = w * 0.5;
 	cy = h * 0.5;
 	pulse = sin (time * 16);		// sin is a __variant: assign to a float local first
 	pulse = 0.5 + 0.5 * pulse;
-	shd = '0 0 0';
 
-	// ---- Subtle peripheral speed lines at high speed / boost
-	if ((fl & 1) && ((fl & 2) || spd >= 1180))
+	// ---- Subtle speed lines at the screen edges, from 700 u/s or on boost
+	if ((fl & 1) && ((fl & 2) || spd >= 700))
 	{
-		sa = bound (0.14, (spd - 1050) / 700, 0.36);
+		sa = bound (0.12, (spd - 640) / 700, 0.34);
 		if (fl & 2)
-			sa = max (sa, 0.28);
+			sa = max (sa, 0.26);
 		bcol = (fl & 2) ? '0.35 0.92 1.0' : '1.0 0.85 0.40';
 		i = 0;
 		while (i < 6)
 		{
 			sy = h * (0.14 + i * 0.14);
-			sw = 10 + 12 * (0.5 + 0.5 * sin (time * 24 + i * 1.9));
+			sw = sin (time * 24 + i * 1.9);
+			sw = 10 + 12 * (0.5 + 0.5 * sw);
 			drawfill ([2, sy, 0], [sw, 1.0, 0], bcol, sa, 0);
 			drawfill ([w - 2 - sw, sy + 4, 0], [sw, 1.0, 0], bcol, sa, 0);
 			i = i + 1;
 		}
 	}
 
-	// ---- Bottom-right 60fps Go-Kart Telemetry Cluster (stacks cleanly above [H]/[K] hint at base - 7)
+	// ---- Bottom right, text only: rockets, speed, nitro (above the [H]/[K] hint)
 	if (fl & 1)
 	{
-		base = BM_CornerBottomY (h);
-		pw = 114;
-		ph = 31;
+		pw = 106;
 		x0 = w - pw - 8;
-		y0 = base - 41;
+		y0 = BM_CornerBottomY (h) - 44;
+
+		if (mode > 0)
+		{
+			// three rockets: lit = loaded, the next one fills up
+			if (ammo >= 1)
+				rkt_s = "^3[CLICK] ROCKETS";
+			else
+				rkt_s = "^8ROCKETS LOADING";
+			BM_DrawColorShadow (x0, y0, rkt_s, 4.6, 0.95);
+			i = 0;
+			while (i < 3)
+			{
+				sx = w - 8 - 3 * 12 + i * 12;
+				fill_f = (i < ammo) ? 1 : ((i == ammo) ? prog / 100 : 0);
+				drawfill ([sx, y0 + 0.5, 0], [10, 5, 0], '1 1 1', 0.16, 0);
+				if (fill_f > 0.02)
+					drawfill ([sx, y0 + 0.5, 0], [10 * fill_f, 5, 0], (i < ammo) ? '1.0 0.34 0.16' : '0.75 0.72 0.66', (i < ammo) ? 0.95 : 0.6, 0);
+				i = i + 1;
+			}
+		}
+
 		dtier = floor ((fl & 192) / 64);
-
-		if (dtier == 3)
-			bcol = '0.88 0.34 1.0';
-		else if (dtier == 2)
-			bcol = '1.0 0.58 0.12';
-		else if (dtier == 1)
-			bcol = '0.30 0.72 1.0';
-		else if (fl & 2)
-			bcol = '0.20 0.94 1.0';
-		else if (fl & 16)
-			bcol = '0.30 1.0 0.55';
-		else
-			bcol = '1.0 0.80 0.22';
-
-		drawfill ([x0, y0, 0], [pw, ph, 0], '0.03 0.04 0.07', 0.66, 0);
-		drawfill ([x0, y0, 0], [pw, 1.2, 0], bcol, 0.90, 0);
-
-		spd_s = strcat ("^7", ftos (spd), " ^8u/s");
-		if (fl & 2)
-			spd_s = strcat ("^x0ff", ftos (spd), " ^5BOOST");
-		BM_DrawColorShadow (x0 + 4, y0 + 3, spd_s, 4.6, 0.95);
-
 		tag_s = "";
 		if (dtier == 3)
 			tag_s = "^xe4fPURPLE MT!";
@@ -985,126 +999,72 @@ void(float raw_w, float raw_h) GK_DrawHUD =
 			tag_s = "^2SHIELDED";
 		else if (fl & 32)
 			tag_s = "^3KART CHAOS";
+		BM_DrawColorShadow (x0, y0 + 10, strcat ((fl & 2) ? "^x0ff" : "^7", ftos (floor (spd / 17.6 + 0.5)), (fl & 2) ? " ^5MPH BOOST" : " ^8MPH"), 4.6, 0.95);
 		if (tag_s != "")
-			BM_ShadowColorRight (w - 11, y0 + 3, tag_s, 4.4, 0.95);
+			BM_ShadowColorRight (w - 8, y0 + 10, tag_s, 4.4, 0.95);
 
-		// Nitro gauge with Spin (18%) and Rocket (40%) cost ticks
-		drawfill ([x0 + 4, y0 + 12, 0], [pw - 8, 4.5, 0], shd, 0.72, 0);
 		if (fl & 2)
 			col = '0.20 0.95 1.0';
-		else if (nitro >= 40)
-			col = '0.28 0.96 0.42';
 		else if (nitro >= 18)
-			col = '1.0 0.78 0.18';
+			col = '0.28 0.96 0.42';
 		else
-			col = '1.0 0.25 0.20';
-		fill_f = nitro / 100;
-		if (fill_f > 0.01)
-			drawfill ([x0 + 4, y0 + 12, 0], [(pw - 8) * fill_f, 4.5, 0], col, 0.94, 0);
-		drawfill ([x0 + 4 + (pw - 8) * 0.18, y0 + 11.5, 0], [0.9, 5.5, 0], '1 1 1', 0.65, 0);
-		drawfill ([x0 + 4 + (pw - 8) * 0.40, y0 + 11.5, 0], [0.9, 5.5, 0], '1 1 1', 0.85, 0);
+			col = '1.0 0.45 0.20';
+		drawfill ([x0, y0 + 20, 0], [pw, 3, 0], '1 1 1', 0.16, 0);
+		if (nitro > 1)
+			drawfill ([x0, y0 + 20, 0], [pw * nitro / 100, 3, 0], col, 0.94, 0);
 
+		BM_DrawColorShadow (x0, y0 + 26, "^x0ffNITRO", 4.2, 0.92);
 		if (fl & 8)
 			spin_s = "^x0ff[R] SPIN";
 		else
 			spin_s = strcat ("^8[R] ", ftos (spin_p), "%");
-		rkt_s = (nitro >= 40) ? "^2[M1] RKT" : "^1[M1] LOW";
-		BM_DrawColorShadow (x0 + 4, y0 + 20, strcat (spin_s, "  ", rkt_s), 4.2, 0.92);
-		BM_ShadowColorRight (w - 11, y0 + 20, strcat ("^3", ftos (nitro), "%"), 4.4, 0.95);
+		BM_ShadowColorRight (w - 8, y0 + 26, spin_s, 4.2, 0.92);
 	}
 
 	if (mode <= 0)
 		return;
 
-	if (mode == 2)
+	// ---- Where the next rocket goes: always on, so nobody has to find out by clicking
+	col = (ammo >= 1) ? '1.0 0.62 0.20' : '0.62 0.62 0.62';
+	sx = cx;
+	sy = cy;
+	r = !aim;
+	if (lock > 0)
 	{
-		col = '0.24 1 0.44';
-		gap = 2.6;
-		arm = 4.0;
-		th = 1.0;
-		r = 7.5 + 0.8 * pulse;
-		brk = 2.8;
-		drawfill ([cx - r, cy - r, 0], [brk, 1.0, 0], col, 0.90, 0);
-		drawfill ([cx - r, cy - r, 0], [1.0, brk, 0], col, 0.90, 0);
-		drawfill ([cx + r - brk, cy - r, 0], [brk, 1.0, 0], col, 0.90, 0);
-		drawfill ([cx + r - 1.0, cy - r, 0], [1.0, brk, 0], col, 0.90, 0);
-		drawfill ([cx - r, cy + r - 1.0, 0], [brk, 1.0, 0], col, 0.90, 0);
-		drawfill ([cx - r, cy + r - brk, 0], [1.0, brk, 0], col, 0.90, 0);
-		drawfill ([cx + r - brk, cy + r - 1.0, 0], [brk, 1.0, 0], col, 0.90, 0);
-		drawfill ([cx + r - 1.0, cy + r - brk, 0], [1.0, brk, 0], col, 0.90, 0);
-	}
-	else if (mode == 1)
-	{
-		col = (prog >= 55) ? '1 0.84 0.20' : '0.35 0.88 1';
-		gap = 5.2 - 2.4 * (prog / 100);
-		arm = 3.8;
-		th = 1.0;
-		// Micro side charge ticks right beside the reticle (no center bar or text clutter)
-		tick_h = 7.0;
-		tick_f = tick_h * (prog / 100);
-		drawfill ([cx - 10.0, cy - tick_h * 0.5, 0], [1.2, tick_h, 0], shd, 0.55, 0);
-		drawfill ([cx + 8.8, cy - tick_h * 0.5, 0], [1.2, tick_h, 0], shd, 0.55, 0);
-		if (tick_f > 0.2)
-		{
-			drawfill ([cx - 10.0, cy + tick_h * 0.5 - tick_f, 0], [1.2, tick_f, 0], col, 0.92, 0);
-			drawfill ([cx + 8.8, cy + tick_h * 0.5 - tick_f, 0], [1.2, tick_f, 0], col, 0.92, 0);
-		}
-	}
-	else
-	{
-		col = (pulse > 0.45) ? '1 0.24 0.20' : '0.72 0.16 0.14';
-		gap = 4.4;
-		arm = 3.5;
-		th = 1.0;
-	}
-
-	// Ultra-compact open-center 4-arm reticle (~12px footprint, center view stays clear)
-	drawfill ([cx - gap - arm - 0.5, cy - th * 0.5 - 0.5, 0], [arm + 1.0, th + 1.0, 0], shd, 0.68, 0);
-	drawfill ([cx + gap - 0.5, cy - th * 0.5 - 0.5, 0], [arm + 1.0, th + 1.0, 0], shd, 0.68, 0);
-	drawfill ([cx - th * 0.5 - 0.5, cy - gap - arm - 0.5, 0], [th + 1.0, arm + 1.0, 0], shd, 0.68, 0);
-	drawfill ([cx - th * 0.5 - 0.5, cy + gap - 0.5, 0], [th + 1.0, arm + 1.0, 0], shd, 0.68, 0);
-
-	drawfill ([cx - gap - arm, cy - th * 0.5, 0], [arm, th, 0], col, 0.95, 0);
-	drawfill ([cx + gap, cy - th * 0.5, 0], [arm, th, 0], col, 0.95, 0);
-	drawfill ([cx - th * 0.5, cy - gap - arm, 0], [th, arm, 0], col, 0.95, 0);
-	drawfill ([cx - th * 0.5, cy + gap, 0], [th, arm, 0], col, 0.95, 0);
-
-	// heat-seeker lock: small brackets on the target itself
-	if (getstati (124))
-	{
-		local vector wp, sp;
 		wp_x = getstati (125);
 		wp_y = getstati (126);
 		wp_z = getstati (127);
 		sp = cs_project (wp);
-		if (sp_z > 0 && sp_x > 8 && sp_x < w - 8 && sp_y > 8 && sp_y < h - 8)
+		r = (sp_z > 0 && sp_x > 8 && sp_x < w - 8 && sp_y > 8 && sp_y < h - 8);
+		if (r && !(aim && lock == 2))
 		{
-			local float sx;
 			sx = sp_x;
 			sy = sp_y;
-			col = (pulse > 0.5) ? '1 0.30 0.22' : '1 0.75 0.20';
-			r = 9 + 1.5 * pulse;
-			drawfill ([sx - r, sy - r, 0], [5, 1.2, 0], col, 0.95, 0);
-			drawfill ([sx - r, sy - r, 0], [1.2, 5, 0], col, 0.95, 0);
-			drawfill ([sx + r - 5, sy - r, 0], [5, 1.2, 0], col, 0.95, 0);
-			drawfill ([sx + r - 1.2, sy - r, 0], [1.2, 5, 0], col, 0.95, 0);
-			drawfill ([sx - r, sy + r - 1.2, 0], [5, 1.2, 0], col, 0.95, 0);
-			drawfill ([sx - r, sy + r - 5, 0], [1.2, 5, 0], col, 0.95, 0);
-			drawfill ([sx + r - 5, sy + r - 1.2, 0], [5, 1.2, 0], col, 0.95, 0);
-			drawfill ([sx + r - 1.2, sy + r - 5, 0], [1.2, 5, 0], col, 0.95, 0);
-			BM_Centered (sx, sy + r + 2, "LOCKED", 5.0, col, 0.95);
 		}
 	}
-
-	if (mode == 2)
-		lbl = "ROCKET READY";
-	else if (mode == 1)
-		lbl = strcat ("ROCKET ", ftos (prog), "%");
-	else if (mode == 3)
-		lbl = strcat ("LOW NITRO ", ftos (nitro), "/40%");
-	else
-		lbl = "RELOAD";
-	BM_Centered (cx, cy + 12, lbl, 4.5, col, 0.94);
+	else if (!aim)
+		return;
+	if (lock == 1 && r)
+	{
+		col = (pulse > 0.5) ? '1 0.26 0.20' : '1 0.70 0.20';
+		GK_Brackets (sx, sy, 9 + 1.5 * pulse, 5, 1.2, col, 0.95);
+		BM_Centered (sx, sy + 13, (ammo >= 1) ? "LOCKED - CLICK" : "LOCKED", 4.8, col, 0.95);
+	}
+	else if (lock == 3 && r)
+		GK_Brackets (sx, sy, 15 - 4 * pulse, 4, 1.0, '1 0.85 0.30', 0.75);
+	if (aim)
+	{
+		sx = cx;
+		sy = cy;
+	}
+	else if (!r || lock != 2)
+		return;
+	// a small open cross with a dot
+	drawfill ([sx - 6.5, sy - 0.5, 0], [4, 1, 0], col, 0.85, 0);
+	drawfill ([sx + 2.5, sy - 0.5, 0], [4, 1, 0], col, 0.85, 0);
+	drawfill ([sx - 0.5, sy - 6.5, 0], [1, 4, 0], col, 0.85, 0);
+	drawfill ([sx - 0.5, sy + 2.5, 0], [1, 4, 0], col, 0.85, 0);
+	drawfill ([sx - 0.5, sy - 0.5, 0], [1, 1, 0], col, 0.95, 0);
 };
 
 string(float code) TW_HudWepName =

@@ -36,16 +36,16 @@ The view is driven by the server, so the mouse is ignored while driving.
 // ---------------------------------------------------------------- tuning
 
 float	VD_TOP			= 720;		// forward top speed, units/second (per-vehicle override in Veh_TopSpeed)
-float	VD_BOOST_TOP	= 0.38;		// holding the throttle builds turbo boost: up to +38% top speed (van 900 -> 1242) ...
-float	VD_BOOST_ACC	= 0.75;		// ... and +75% extra acceleration, spooling over VD_BOOST_TIME seconds
+float	VD_BOOST_TOP	= 0.26;		// holding the throttle builds turbo boost: up to +26% top speed (van 680 -> 857) ...
+float	VD_BOOST_ACC	= 0.50;		// ... and +50% extra acceleration, spooling over VD_BOOST_TIME seconds
 float	VD_BOOST_TIME	= 3.2;
-float	VD_REV			= 360;		// reverse top speed
+float	VD_REV			= 280;		// reverse top speed
 float	VD_ACCEL		= 310;		// acceleration from a standstill (falls off toward top speed)
 float	VD_REV_ACCEL	= 380;
 float	VD_BRAKE		= 960;		// footbrake deceleration
 float	VD_COAST		= 65;		// rolling resistance with both pedals up (plus engine braking, below)
 float	VD_GRIP			= 840;		// sideways acceleration the tyres hold
-float	VD_GRIP_HB		= 270;		// ... with the handbrake on (controllable powerslide)
+float	VD_GRIP_HB		= 240;		// ... with the handbrake on (controllable powerslide)
 float	VD_WHEELBASE	= 148;
 float	VD_LOCK			= 40;		// degrees of front wheel lock at a standstill
 float	VD_LOCK_HI		= 14;		// ... at top speed
@@ -205,6 +205,8 @@ void(entity v) Veh_ResetPadStunt =
 	v.veh_spin_yaw = 0;
 	v.veh_spin_pitch = 0;
 	v.veh_spin_roll = 0;
+	v.veh_tum_f = 0;
+	v.veh_padflight = FALSE;
 };
 
 float(entity v, vector org, float dt) Veh_StepAirRise =
@@ -222,70 +224,6 @@ float(entity v, vector org, float dt) Veh_StepAirRise =
 			v.veh_vz = 0;
 	}
 	return org_z + v.veh_vz * dt;
-};
-
-void(entity v, float pitch) Veh_PadHonk =
-{
-	if (v.veh_kind == VEH_TUKTUK)
-		sound7 (v, CHAN_WEAPON, "vehicles/horn_tuktuk.wav", 1, ATTN_NORM, pitch);
-	else
-		sound7 (v, CHAN_WEAPON, "vehicles/horn.wav", 1, ATTN_NORM, pitch);
-};
-
-void(entity v) Veh_PadHornTick =
-{
-	if (!v.veh_pad_spin || !v.veh_air || time < v.veh_pad_horn_t)
-		return;
-	Veh_PadHonk (v, 76 + random () * 54);
-	v.veh_pad_horn_t = time + 0.34 + random () * 0.30;
-};
-
-void(entity v) Veh_StartPadStunt =
-{
-	local float sy, sr;
-
-	v.veh_pad_spin = TRUE;
-	v.veh_pad_launch_t = time + 0.12;
-	sy = (random () < 0.5) ? 1 : -1;
-	sr = (random () < 0.5) ? 1 : -1;
-
-	// Weight-based comedy spin: tiny carts spin like tops, midweights barrel-roll, buses/rigs flip end-over-end
-	if (v.veh_kind == VEH_GOLFCART || v.veh_kind == VEH_TUKTUK)
-	{
-		v.veh_spin_yaw = sy * (700 + random () * 240);
-		v.veh_spin_pitch = (random () - 0.5) * 110;
-		v.veh_spin_roll = sr * (150 + random () * 120);
-	}
-	else if (v.veh_kind == VEH_SCHOOLBUS || v.veh_kind == VEH_HDTRUCK)
-	{
-		v.veh_spin_pitch = sy * (215 + random () * 95);
-		v.veh_spin_roll = sr * (60 + random () * 60);
-		v.veh_spin_yaw = sr * (75 + random () * 70);
-	}
-	else
-	{
-		v.veh_spin_roll = sy * (370 + random () * 170);
-		v.veh_spin_yaw = sr * (210 + random () * 130);
-		v.veh_spin_pitch = 45 + random () * 65;
-	}
-
-	Veh_PadHonk (v, 90 + random () * 34);
-	v.veh_pad_horn_t = time + 0.38 + random () * 0.28;
-};
-
-void(entity v, float dt, float steer_in, float pitch_in) Veh_StepPadSpin =
-{
-	if (steer_in != 0)
-	{
-		v.veh_spin_yaw = bound (-1100, v.veh_spin_yaw - steer_in * 420 * dt, 1100);
-		v.veh_spin_roll = bound (-720, v.veh_spin_roll + steer_in * 360 * dt, 720);
-	}
-	if (pitch_in != 0)
-		v.veh_spin_pitch = bound (-520, v.veh_spin_pitch + pitch_in * 320 * dt, 520);
-
-	v.angles_x = Veh_AngDelta (v.angles_x + v.veh_spin_pitch * dt, 0);
-	v.angles_z = Veh_AngDelta (v.angles_z + v.veh_spin_roll * dt, 0);
-	Veh_PadHornTick (v);
 };
 
 float(vector bmin, vector bmax, entity pad) Veh_OverlapPad =
@@ -345,7 +283,7 @@ float(entity v, entity driver) Veh_CheckPads =
 				v.veh_air = TRUE;
 				v.veh_vz = vel_z;
 				v.velocity = vel;
-				Veh_ResetPadStunt (v);
+				Veh_TumbleStart (v, vel_z);
 				hvel = vel;
 				hvel_z = 0;
 				if (vlen (hvel) > 120)
@@ -391,13 +329,14 @@ float(entity v, entity driver) Veh_CheckPads =
 			vel_y = bound (0 - maxv, vel_y, maxv);
 			vel_z = bound (0 - maxv, vel_z, maxv);
 
+			vel = Veh_PadClamp (vel, vlen (v.velocity));
 			v.veh_pad_cool = time + 0.40;
 			v.velocity = vel;
 			if (vel_z > 10)
 			{
 				v.veh_air = TRUE;
 				v.veh_vz = vel_z;
-				Veh_ResetPadStunt (v);
+				Veh_TumbleStart (v, vel_z);
 				hvel = vel;
 				hvel_z = 0;
 				if (vlen (hvel) > 200)
@@ -420,43 +359,43 @@ float(entity v, entity driver) Veh_CheckPads =
 
 float(float kind) Veh_TopSpeed =
 {
-	if (kind == VEH_VAN)       return 900;
-	if (kind == VEH_TUKTUK)    return 855;
-	if (kind == VEH_GTCAR)     return 830;
-	if (kind == VEH_COUPE)     return 780;
-	if (kind == VEH_SEDAN)     return 720;
-	if (kind == VEH_TRUCK)     return 670;
-	if (kind == VEH_HDTRUCK)   return 620;
-	if (kind == VEH_SCHOOLBUS) return 600;
-	if (kind == VEH_GOLFCART)  return 610;
+	if (kind == VEH_VAN)       return 680;
+	if (kind == VEH_TUKTUK)    return 500;
+	if (kind == VEH_GTCAR)     return 820;
+	if (kind == VEH_COUPE)     return 750;
+	if (kind == VEH_SEDAN)     return 660;
+	if (kind == VEH_TRUCK)     return 620;
+	if (kind == VEH_HDTRUCK)   return 560;
+	if (kind == VEH_SCHOOLBUS) return 520;
+	if (kind == VEH_GOLFCART)  return 400;
 	return VD_TOP;
 };
 
 float(float kind) Veh_BaseAccel =
 {
-	if (kind == VEH_VAN)       return 480;
-	if (kind == VEH_TUKTUK)    return 365;
-	if (kind == VEH_GTCAR)     return 320;
-	if (kind == VEH_GOLFCART)  return 290;
-	if (kind == VEH_COUPE)     return 285;
-	if (kind == VEH_SEDAN)     return 250;
-	if (kind == VEH_TRUCK)     return 225;
-	if (kind == VEH_HDTRUCK)   return 200;
-	if (kind == VEH_SCHOOLBUS) return 185;
+	if (kind == VEH_VAN)       return 310;
+	if (kind == VEH_TUKTUK)    return 280;
+	if (kind == VEH_GTCAR)     return 370;
+	if (kind == VEH_GOLFCART)  return 240;
+	if (kind == VEH_COUPE)     return 330;
+	if (kind == VEH_SEDAN)     return 265;
+	if (kind == VEH_TRUCK)     return 250;
+	if (kind == VEH_HDTRUCK)   return 225;
+	if (kind == VEH_SCHOOLBUS) return 195;
 	return VD_ACCEL;
 };
 
 float(float kind) Veh_BaseGrip =
 {
-	if (kind == VEH_VAN)       return 1180;
-	if (kind == VEH_GOLFCART)  return 820;
-	if (kind == VEH_COUPE)     return 810;
-	if (kind == VEH_TUKTUK)    return 790;
-	if (kind == VEH_SEDAN)     return 760;
-	if (kind == VEH_GTCAR)     return 740;
-	if (kind == VEH_TRUCK)     return 730;
-	if (kind == VEH_HDTRUCK)   return 690;
-	if (kind == VEH_SCHOOLBUS) return 660;
+	if (kind == VEH_VAN)       return 700;
+	if (kind == VEH_GOLFCART)  return 700;
+	if (kind == VEH_COUPE)     return 780;
+	if (kind == VEH_TUKTUK)    return 600;
+	if (kind == VEH_SEDAN)     return 700;
+	if (kind == VEH_GTCAR)     return 680;
+	if (kind == VEH_TRUCK)     return 660;
+	if (kind == VEH_HDTRUCK)   return 620;
+	if (kind == VEH_SCHOOLBUS) return 580;
 	return VD_GRIP;
 };
 
@@ -716,9 +655,9 @@ void(entity v, entity keep) Veh_EjectOthers =
 	while (e != world)
 	{
 		nxt = e.chain;
-		if (e != keep && e != v && e.health > 0 && e.veh_ride == world && e.veh_van == world && (e.classname == "player" || (e.flags & FL_MONSTER)))	// seated riders / drivers stay put: the friends just auto-seated from the cargo bay were thrown out and told they fell
+		rel = e.origin - v.origin;
+		if (e != keep && e != v && !Veh_OnRoof (v, e) && rel_z < Veh_RoofZ (v, 0) + 4 && e.health > 0 && e.veh_ride == world && e.veh_van == world && (e.classname == "player" || (e.flags & FL_MONSTER)))	// seated riders / drivers stay put: the friends just auto-seated from the cargo bay were thrown out and told they fell
 		{
-			rel = e.origin - v.origin;
 			lx = rel * fwd;
 			ly = rel * lft;
 			lz = rel_z;
@@ -847,7 +786,7 @@ void(entity v, entity hit, float imp) Veh_RamHit =
 
 	if (imp < 75 || time < hit.veh_hit_t)
 		return;
-	if (hit.veh_ride == v || (hit.veh_last_van == v && time < hit.veh_bail_safe_t))
+	if (hit.veh_ride == v || Veh_OnRoof (v, hit) || (hit.veh_last_van == v && time < hit.veh_bail_safe_t))
 		return;
 	driver = v.veh_driver;
 	if (driver == world)
@@ -884,8 +823,12 @@ void(entity v, entity hit, float imp) Veh_RamHit =
 		if (veh_fx_sparks > 0 && imp > 220)
 			pointparticles (veh_fx_sparks, hit.origin + '0 0 24', '0 0 0', 1);
 	}
-	else if (is_veh && veh_fx_sparks > 0)
-		pointparticles (veh_fx_sparks, vd_hitpos, '0 0 0', 1);
+	else if (is_veh)
+	{
+		if (veh_fx_sparks > 0)
+			pointparticles (veh_fx_sparks, vd_hitpos, '0 0 0', 1);
+		Veh_Shove (v, hit, vd_hitnorm, imp, driver);
+	}
 	if (v.veh_driver != world && imp > 140)
 		Veh_AddShake (v.veh_driver, bound (1.5, imp / 190, 6.0), bound (0.14, imp / 1800, 0.30));
 	veh_runover = TRUE;
@@ -941,12 +884,9 @@ void(entity v, float imp, vector at) Veh_Crash =
 	}
 	if (imp > 450 && veh_fx_smoke > 0)
 		pointparticles (veh_fx_smoke, at + '0 0 14', '0 0 0', 1);
-	if (random () < 0.5)
-		sound7 (v, CHAN_BODY, "vehicles/clang1.wav", bound (0.55, imp / 420, 1), ATTN_NORM, 78 + random () * 16);
-	else
-		sound7 (v, CHAN_BODY, "vehicles/clang2.wav", bound (0.55, imp / 420, 1), ATTN_NORM, 78 + random () * 16);
-	if (imp > 450)
-		sound7 (v, CHAN_AUTO, "vehicles/hit_metal2.wav", bound (0.55, imp / 550, 1), ATTN_NORM, 74 + random () * 14);
+	Veh_CrashSound (v, imp, at);
+	if (imp > 340)
+		Veh_RoofFling (v, v.velocity * 0.9);		// whoever rode the roof keeps going
 	driver = v.veh_driver;
 	if (driver != world)
 		Veh_AddShake (driver, bound (2.2, imp / 145, 9.5), bound (0.20, imp / 1200, 0.52));
@@ -959,8 +899,8 @@ void(entity v, float imp, vector at) Veh_Crash =
 	else
 	{
 		if (imp > 420 && driver != world)
-			Veh_JoltDriver (v, driver, min (45, (imp - 420) * 0.09));
-		dmg = (imp - 210) * 0.16;
+			Veh_JoltDriver (v, driver, min (25, (imp - 420) * 0.05));
+		dmg = (imp - 210) * 0.11;
 	}
 	if (dmg > 0)
 		T_Damage (v, world, world, dmg);
@@ -1130,68 +1070,6 @@ void(entity p, entity v, float dt) Veh_DriveCamera =
 	p.angles_y = yaw;
 	p.fixangle = TRUE;
 	Veh_ApplyCamShake (p, cam, v);
-};
-
-// ---------------------------------------------------------------- sound
-
-// the engine: overlapping windowed grains whose pitch follows the revs (see make_vehicle_drive_sounds.py)
-void(entity v, float thr) Veh_EngineSound =
-{
-	local float pitch, vol;
-
-	if (time < v.veh_eng_t)
-		return;
-	if (Veh_IsKart (v.veh_kind))
-	{
-		pitch = 78 + 165 * v.veh_rpm;
-		if (v.gk_boosting || time < v.gk_boost_t)
-			pitch = pitch * 1.15;
-		vol = 0.28 + 0.18 * thr;
-		sound7 (v, VD_SOUND_CH, "vehicles/engine_grain_tuktuk.wav", vol, ATTN_NORM, min (245, pitch * 1.08));
-		if (v.veh_eng_t < time - 0.2)
-			v.veh_eng_t = time;
-		v.veh_eng_t = v.veh_eng_t + 16 / max (60, pitch);
-		return;
-	}
-	pitch = 62 + 150 * v.veh_rpm;
-	if (time < v.veh_shift_t)
-		pitch = pitch * 0.86;
-	vol = 0.30 + 0.20 * thr;
-	if (v.veh_kind == VEH_TUKTUK)
-		sound7 (v, VD_SOUND_CH, "vehicles/engine_grain_tuktuk.wav", vol, ATTN_NORM, pitch * 1.12);
-	else
-		sound7 (v, VD_SOUND_CH, "vehicles/engine_grain.wav", vol, ATTN_NORM, pitch);
-	if (v.veh_eng_t < time - 0.2)
-		v.veh_eng_t = time;
-	v.veh_eng_t = v.veh_eng_t + 16 / pitch;			// half a grain: 0.16 s at pitch 100
-};
-
-void(entity v, float slip) Veh_SkidSound =
-{
-	local vector rear_l, rear_r, fwd, lft;
-	local float vol, fx, rx, wy;
-
-	if (time >= v.veh_skid_t)
-	{
-		vol = bound (0.3, (slip - 60) / 260, 1);
-		sound7 (v, VD_SOUND_CH, "vehicles/tire_squeal.wav", vol * 0.8, ATTN_NORM, 92 + slip * 0.03);
-		v.veh_skid_t = time + 0.3;
-	}
-	if (time >= v.veh_smoke_t2)
-	{
-		v.veh_smoke_t2 = time + 0.06;
-		fx = veh_fx_drift;
-		if (fx <= 0)
-			fx = veh_fx_smoke;
-		fwd = Veh_Fwd (v.angles_y);
-		lft = Veh_Lft (v.angles_y);
-		rx = Veh_HalfLen (v.veh_kind) * 0.62;
-		wy = Veh_HalfWid (v.veh_kind) * 0.84;
-		rear_l = v.origin - fwd * rx + lft * wy + '0 0 6';
-		rear_r = v.origin - fwd * rx - lft * wy + '0 0 6';
-		pointparticles (fx, rear_l, '0 0 0', 1);
-		pointparticles (fx, rear_r, '0 0 0', 1);
-	}
 };
 
 // ---------------------------------------------------------------- getting out and in
@@ -1495,7 +1373,6 @@ void(entity p, vector pos, vector vel, float yaw) Veh_ReleasePlayer =
 		p.veh_van.gk_m1_hold_t = 0;
 		p.veh_van.gk_rkt_aim = FALSE;
 		p.veh_van.gk_aim_enter = FALSE;
-		p.veh_van.gk_rkt_charge = 0;
 		p.veh_van.gk_rkt_armed = FALSE;
 		if (p.ishuman == 1)
 			centerprint (p, "");
@@ -1705,8 +1582,6 @@ void(entity v, float dt) Veh_CoastStep =
 		v.veh_coast_until = max (v.veh_coast_until, time + 0.5);
 	yaw0 = v.angles_y;
 	yaw1 = yaw0;
-	if (v.veh_air && v.veh_pad_spin)
-		yaw1 = Veh_NormYaw (yaw0 + v.veh_spin_yaw * dt);
 	org0 = v.origin;
 	org1 = org0 + vel * dt;
 	air_rising = (!Veh_IsKart (v.veh_kind) && v.veh_air && v.veh_vz > 0);
@@ -1732,8 +1607,9 @@ void(entity v, float dt) Veh_CoastStep =
 				}
 				else
 				{
-					vel = (vel - n * (vn * 1.65)) * 0.80;
-					sound7 (v, CHAN_BODY, "bikes/tire_bounce.wav", bound (0.35, imp / 450, 0.9), ATTN_NORM, 96 + random () * 16);
+					vel = Veh_WallHit (v, vel, n, 0.45);
+					if (vf_fresh)
+						Veh_CrashSound (v, imp, vd_hitpos);
 				}
 				org1 = org0 + vel * dt;
 				if (!Veh_DriveSweep (v, org0, yaw0, org1, yaw0))
@@ -1757,7 +1633,7 @@ void(entity v, float dt) Veh_CoastStep =
 					living = TRUE;
 				Veh_RamHit (v, vd_hitent, imp);
 			}
-			if (!living && (imp >= 340 || (imp >= 175 && v.veh_state == VEH_STATE_FIRE)))
+			if (!living && (imp >= 420 || (imp >= 175 && v.veh_state == VEH_STATE_FIRE)))
 			{
 				// Hollywood runaway crash fireball!
 				Veh_Crash (v, imp, vd_hitpos);
@@ -1776,7 +1652,7 @@ void(entity v, float dt) Veh_CoastStep =
 				Veh_Crash (v, imp, vd_hitpos);
 				if (v.veh_state == VEH_STATE_WRECK)
 					return;
-				vel = (vel - n * (vn * 1.1)) * 0.45;
+				vel = Veh_WallHit (v, vel, n, 0.35);
 			}
 			else
 				vel = vel * 0.85;
@@ -1819,25 +1695,21 @@ void(entity v, float dt) Veh_CoastStep =
 		{
 			imp = 0 - v.veh_vz;
 			z = vd_gh;
-			v.veh_vz = 0;
-			v.veh_air = FALSE;
+			v.veh_vz = Veh_Touchdown (v, imp, Veh_Weight (v.veh_kind), Veh_HalfWid (v.veh_kind));
+			v.veh_air = (v.veh_vz > 0);
+			d = v.veh_padflight;
 			if (v.veh_pad_spin)
 			{
 				Veh_ResetPadStunt (v);
-				v.angles_x = 0;
-				v.angles_z = 0;
+				v.angles_x = Veh_AngDelta (v.angles_x, 0) * 0.35;
+				v.angles_z = Veh_AngDelta (v.angles_z, 0) * 0.35;
 			}
-			if (imp > 580)
+			v.veh_padflight = FALSE;
+			if (imp > 580 && !d)
 			{
 				Veh_Crash (v, imp * 0.65, org1);
 				if (v.veh_state == VEH_STATE_WRECK)
 					return;
-			}
-			else if (imp > 110)
-			{
-				sound7 (v, CHAN_BODY, "vehicles/tire_thud2.wav", 0.95, ATTN_NORM, 78 + random () * 14);
-				if (veh_fx_smoke > 0)
-					pointparticles (veh_fx_smoke, org1 + '0 0 6', '0 0 0', 1);
 			}
 		}
 	}
@@ -1854,7 +1726,7 @@ void(entity v, float dt) Veh_CoastStep =
 	if (v.veh_air)
 	{
 		if (v.veh_pad_spin)
-			Veh_StepPadSpin (v, dt, 0, 0);
+			Veh_TumbleStep (v, dt);
 		else
 		{
 			local float coast_pitch;
@@ -1871,10 +1743,11 @@ void(entity v, float dt) Veh_CoastStep =
 		v.velocity_z = v.veh_vz;
 	}
 	else
-		v.velocity = vel * 0.96;
+		v.velocity = vel * (1 - min (1, (Veh_Slick (v, v.veh_air, Veh_HalfWid (v.veh_kind) * 0.8, 0, vlen (vel)) ? 0.2 : 0.8) * dt));
 	setorigin (v, org1);
 	Veh_DriveBounds (v);
 	Veh_SyncPassengers (v);
+	Veh_RoofRide (v, org0, yaw0);
 };
 
 void(entity p, entity v) Veh_TryExit =
@@ -2035,11 +1908,18 @@ void(entity p, entity v) Veh_Enter =
 	v.gk_hud_t = 0;
 	v.gk_smoke_t = 0;
 	v.gk_hop_prev = TRUE;
+	v.gk_hud_t = 0;
+	v.veh_stun_t = 0;
+	v.veh_peel_t = 0;
+	v.veh_wall_t = 0;
+	v.veh_slick_t = 0;
+	v.gk_ammo = max (1, v.gk_ammo);
+	v.gk_ammo_t = time + 1.5;
+	v.gk_lock_ent = world;
 	v.gk_m1_prev = FALSE;
 	v.gk_m1_hold_t = (p.button0 != 0) ? -1 : 0;
 	v.gk_rkt_aim = FALSE;
 	v.gk_aim_enter = FALSE;
-	v.gk_rkt_charge = 0;
 	v.gk_rkt_armed = FALSE;
 	p.gk_st_mode = 0;
 	p.gk_st_prog = 0;
@@ -2103,7 +1983,7 @@ void(entity p, entity v) Veh_Enter =
 	WriteEntity (MSG_ONE, cam);
 	Veh_DriveCamera (p, v, 0.02);
 
-	sound (v, CHAN_VOICE, "vehicles/ignition.wav", 1, ATTN_NORM);
+	sound (v, CHAN_VOICE, Veh_SndName (v.veh_kind, "start"), 1, ATTN_NORM);
 	if (!p.veh_hint_shown && !Veh_IsKart (v.veh_kind))
 	{
 		p.veh_hint_shown = TRUE;
@@ -2287,8 +2167,9 @@ float() Veh_DriveFrame =
 	local entity v;
 	local float dt, thr, brk, steer_in, hb, vf, vl, spd, acc, brake_a, grip, lock, delta, yr, yr_geo, yr_cap;
 	local float yaw0, yaw1, imp, vn, power, k, rate, slip, rpm_t, top, lo, gear, z, d;
-	local float started, living, ctop, launch, pitch_tgt, roll_tgt, brk_fac, grav, air_pitch_in, air_rising;
+	local float started, living, ctop, launch, pitch_tgt, roll_tgt, brk_fac, grav, air_rising;
 	local vector vel, org0, org1, org2, fwd, lft, n, ex_pos;
+	local float slick, peel_rate, padf;
 
 	v = self.veh_van;
 	if (v == world)
@@ -2343,7 +2224,10 @@ float() Veh_DriveFrame =
 		self.veh_camera = 1 - self.veh_camera;
 	if (self.impulse == 90)
 		Veh_TestTarget ();		// sv_cheats test aid
+	if (self.impulse == 186 && autocvar_sv_cheats)
+		Veh_TestRoof (v, self);
 	gk_spin_imp = (self.impulse == 41 || self.impulse == 20);
+	gk_horn_imp = (self.impulse >= 1 && self.impulse <= 12);		// E is the rocket launcher's key on foot: in a kart it honks
 	self.impulse = 0;
 	self.velocity = '0 0 0';
 	self.flags = self.flags - (self.flags & FL_ONGROUND);		// so the jump key (the handbrake) is not a jump
@@ -2379,10 +2263,7 @@ float() Veh_DriveFrame =
 	if (self.button0 && time >= v.veh_horn_t && started)
 	{
 		v.veh_horn_t = time + 1;
-		if (v.veh_kind == VEH_TUKTUK)
-			sound (v, CHAN_WEAPON, "vehicles/horn_tuktuk.wav", 1, ATTN_NORM);
-		else
-			sound (v, CHAN_WEAPON, "vehicles/horn.wav", 1, ATTN_NORM);
+		Veh_HornSound (v, 100);
 	}
 
 	if (v.gk_para_on)
@@ -2431,10 +2312,15 @@ float() Veh_DriveFrame =
 	}
 
 	Veh_GroundSample (v, v.origin, yaw0);
+	slick = Veh_Slick (v, v.veh_air, Veh_HalfWid (v.veh_kind) * 0.8, v.veh_yawrate, spd + slip);		// on Milky Gun milk
 
 	power = 1;
 	if (v.veh_state == VEH_STATE_FIRE)
-		power = 0.7;						// burning: it still goes, badly
+		power = 0.75;						// burning: it still goes, badly
+	if (time < v.veh_stun_t)
+		power = power * 0.2;				// just bounced off something: the engine is catching its breath
+	if (slick)
+		power = power * 0.5;				// wheelspin
 	if (pointcontents (v.origin + '0 0 24') <= CONTENT_WATER)
 	{
 		power = power * 0.5;
@@ -2477,7 +2363,6 @@ float() Veh_DriveFrame =
 	// ---- pedals. Forward key: drive, or brake if still rolling backward. Back key: brake, or reverse once stopped
 	acc = 0;
 	brake_a = 0;
-	air_pitch_in = thr - brk;
 	if (v.veh_air)
 	{
 		thr = 0;
@@ -2495,7 +2380,7 @@ float() Veh_DriveFrame =
 		else
 		{
 			k = bound (0, vf / ctop, 1);
-			launch = 1 + 0.45 * (1 - min (1, spd / 260));
+			launch = 1 + 0.55 * (1 - min (1, spd / 240));
 			acc = thr * Veh_BaseAccel (v.veh_kind) * launch * (1 + VD_BOOST_ACC * v.veh_boost) * power * (1 - pow (k, 2.3));
 		}
 	}
@@ -2519,6 +2404,8 @@ float() Veh_DriveFrame =
 			brake_a = brake_a + 360;			// SPACE alone = handbrake stop
 	}
 
+	if (slick || time < v.veh_stun_t)
+		brake_a = brake_a * 0.18;			// no grip on milk; and let a rebound roll back before he drives on
 	if (!v.veh_air)
 	{
 		vf = vf + acc * dt;
@@ -2538,6 +2425,8 @@ float() Veh_DriveFrame =
 	if (hb)
 		grip = VD_GRIP_HB;
 	grip = grip * (1 - 0.40 * bound (0, brake_a / VD_BRAKE, 1));
+	if (slick)
+		grip = grip * 0.10;
 	slip = fabs (vl);
 	if (!v.veh_air)
 	{
@@ -2558,23 +2447,23 @@ float() Veh_DriveFrame =
 		if (fabs (vl) > spd * 0.72 && yr * vl < 0)
 			yr = yr * 0.45;
 	}
+	if (slick && spd > 60)
+		yr = yr + v.veh_slick_dir * bound (30, spd * 0.28, 150) - v.veh_steer * 45;		// the tail goes round; counter-steer helps
+	k = 8;
 	if (v.veh_air)
 	{
-		if (v.veh_pad_spin)
-			yr = v.veh_spin_yaw;
-		else
-			yr = v.veh_yawrate * 0.992;		// in the air nothing steers
+		yr = 0 - v.veh_steer * 55;			// he throws his weight about: lines up the landing, a little
+		k = 2.5;
 	}
-	if (v.veh_air && v.veh_pad_spin)
+	else if (time < v.veh_peel_t)
 	{
-		v.veh_yawrate = v.veh_spin_yaw;
-		yaw1 = Veh_NormYaw (yaw0 + v.veh_spin_yaw * dt);
+		peel_rate = 125 - 24 * Veh_Weight (v.veh_kind);		// nose against a wall: swing it along the wall
+		yr = v.veh_peel_dir * max (peel_rate, yr * v.veh_peel_dir);
 	}
-	else
-	{
-		v.veh_yawrate = v.veh_yawrate + (yr - v.veh_yawrate) * min (1, dt * 8);
-		yaw1 = Veh_NormYaw (yaw0 + v.veh_yawrate * dt);
-	}
+	else if (time < v.veh_stun_t || slick)
+		k = 2.2;							// the tail is still swinging from the hit
+	v.veh_yawrate = v.veh_yawrate + (yr - v.veh_yawrate) * min (1, dt * k);
+	yaw1 = Veh_NormYaw (yaw0 + v.veh_yawrate * dt);
 
 	vel = fwd * vf + lft * vl;
 
@@ -2616,7 +2505,7 @@ float() Veh_DriveFrame =
 					living = TRUE;
 				Veh_RamHit (v, vd_hitent, imp);
 			}
-			if (!living && ((v.veh_kind != VEH_VAN && (imp >= 1150 || (imp >= 520 && v.veh_state == VEH_STATE_FIRE))) || (v.veh_kind == VEH_VAN && v.veh_state == VEH_STATE_FIRE && imp >= 1100)))
+			if (!living && ((v.veh_kind != VEH_VAN && (imp >= 1150 || (imp >= 600 && v.veh_state == VEH_STATE_FIRE))) || (v.veh_kind == VEH_VAN && v.veh_state == VEH_STATE_FIRE && imp >= 1100)))
 			{
 				// Catastrophic high-speed wall crash fireball!
 				Veh_Crash (v, imp, vd_hitpos);
@@ -2636,18 +2525,31 @@ float() Veh_DriveFrame =
 			if (self.veh_van != v)
 				return TRUE;			// the crash blew the van up
 			if (living)
-				vel = vel * 0.94;
-			else if (imp >= 200)
 			{
-				v.veh_boost = v.veh_boost * (1 - bound (0, (imp - 160) / 450, 1));
-				vel = vel - n * (vn * 1.15);		// off the wall with a little bounce
-				vel = vel * (1 - 0.5 * dt);
+				if (time >= v.veh_wall_t)
+					vel = vel * 0.94;
+				v.veh_wall_t = time + 0.15;
 			}
 			else
 			{
-				v.veh_boost = v.veh_boost * (1 - bound (0, (imp - 120) / 400, 0.45));
-				vel = vel - n * vn;					// glancing curb/wall scrape slides cleanly
-				vel = vel * (1 - 0.2 * dt);
+				k = Veh_Weight (v.veh_kind);
+				vel = Veh_WallHit (v, vel, n, 0.46 - 0.08 * k);
+				if (vf_headon)
+				{
+					// square into it: rebound, the tail steps out, the nose dips
+					v.veh_boost = v.veh_boost * (1 - bound (0, (imp - 140) / 400, 1));
+					Veh_WallPeel (v, n, yaw0, v.veh_steer, (vf < 0));
+					v.veh_peel_t = 0;
+					v.veh_yawrate = v.veh_peel_dir * min (130 - 25 * k, imp * 0.24);
+					v.veh_land_dip = 0 - min (9, imp * 0.018);
+				}
+				else
+				{
+					if (vf_fresh)
+						v.veh_boost = v.veh_boost * (1 - bound (0, (imp - 60) / 400, 0.5));
+					if (pedal_dir != 0 && !hb)
+						Veh_WallPeel (v, n, yaw0, v.veh_steer, (pedal_dir < 0));
+				}
 			}
 		}
 		org2 = org0;
@@ -2656,41 +2558,25 @@ float() Veh_DriveFrame =
 		org2_z = org1_z;
 		if (Veh_DriveSweep (v, org0, yaw0, org2, yaw1))
 			org1 = org2;
-		else if (v.veh_pad_spin && Veh_DriveSweep (v, org0, yaw0, org2, yaw0))
-		{
-			org1 = org2;
-			yaw1 = yaw0;
-		}
-		else if (yaw1 != yaw0 && Veh_DriveSweep (v, org0, yaw0, org0_x * '1 0 0' + org0_y * '0 1 0' + org1_z * '0 0 1', yaw1))
-		{
-			org1 = org0_x * '1 0 0' + org0_y * '0 1 0' + org1_z * '0 0 1';
-			vel = vel * 0.7;
-		}
 		else
 		{
-			local float jam_spd;
-			jam_spd = vlen (vel);
-			if (jam_spd > 280)
+			// the swinging corner is what is caught: ease off the wall and keep turning
+			org1 = org0;
+			org1_z = org2_z;
+			org2 = org1 + n * min (3, 90 * dt);
+			if (yaw1 != yaw0 && Veh_DriveSweep (v, org0, yaw0, org2, yaw1))
+				org1 = org2;
+			else if (Veh_DriveSweep (v, org0, yaw0, org2, yaw0))
 			{
-				Veh_Crash (v, jam_spd * 0.85, v.origin + '0 0 28');
-				if (self.veh_van != v)
-					return TRUE;
-				if ((v.veh_kind != VEH_VAN && (jam_spd >= 1000 || (jam_spd >= 480 && v.veh_state == VEH_STATE_FIRE))) || (v.veh_kind == VEH_VAN && v.veh_state == VEH_STATE_FIRE && jam_spd >= 950))
-				{
-					local entity oldself3;
-					v.veh_igniter = self;
-					oldself3 = self;
-					self = v;
-					Veh_ExplodeNow ();
-					self = oldself3;
-					return TRUE;
-				}
+				org1 = org2;
+				yaw1 = yaw0;
 			}
-			org1 = org0_x * '1 0 0' + org0_y * '0 1 0' + org1_z * '0 0 1';
-			yaw1 = yaw0;
-			vel = vel * 0.65;
-			if (!v.veh_pad_spin)
-				v.veh_yawrate = 0;
+			else
+			{
+				yaw1 = yaw0;			// wedged: the stuck watch takes it from here
+				v.veh_yawrate = v.veh_yawrate * max (0, 1 - 6 * dt);
+			}
+			vel = vel * max (0, 1 - 5 * dt);
 		}
 	}
 	if (veh_hop_hold)
@@ -2717,16 +2603,20 @@ float() Veh_DriveFrame =
 		{
 			imp = 0 - v.veh_vz;
 			z = vd_gh;
-			v.veh_vz = 0;
-			v.veh_air = FALSE;
+			v.veh_vz = Veh_Touchdown (v, imp, Veh_Weight (v.veh_kind), Veh_HalfWid (v.veh_kind));
+			v.veh_air = (v.veh_vz > 0);			// a hard one bounces
+			v.veh_land_dip = 0 - min (9, imp * 0.016);
+			if (imp > 330)
+				Veh_AddShake (self, bound (1.5, imp / 180, 6), 0.28);
+			padf = v.veh_padflight;
 			if (v.veh_pad_spin)
 			{
 				Veh_ResetPadStunt (v);
 				v.angles_x = Veh_AngDelta (v.angles_x, 0) * 0.35;
 				v.angles_z = Veh_AngDelta (v.angles_z, 0) * 0.35;
-				v.veh_yawrate = 0;
 			}
-			if (imp > 580)
+			v.veh_padflight = FALSE;
+			if (imp > 580 && !padf)
 			{
 				Veh_Crash (v, imp * 0.65, org1);		// only massive drops hurt
 				if (v.veh_state != VEH_STATE_WRECK && ((v.veh_kind != VEH_VAN && (imp > 1550 || (imp > 850 && v.veh_state == VEH_STATE_FIRE))) || (v.veh_kind == VEH_VAN && v.veh_state == VEH_STATE_FIRE && imp > 1550)))
@@ -2739,13 +2629,6 @@ float() Veh_DriveFrame =
 					self = oldself2;
 					return TRUE;
 				}
-			}
-			else if (imp > 110)
-			{
-				sound7 (v, CHAN_BODY, "vehicles/tire_thud2.wav", 0.95, ATTN_NORM, 78 + random () * 14);
-				v.veh_land_dip = 0 - min (7, imp * 0.016);
-				if (veh_fx_smoke > 0)
-					pointparticles (veh_fx_smoke, org1 + '0 0 6', '0 0 0', 1);
 			}
 			if (self.veh_van != v)
 				return TRUE;
@@ -2774,7 +2657,10 @@ float() Veh_DriveFrame =
 	if (v.veh_air)
 	{
 		if (v.veh_pad_spin)
-			Veh_StepPadSpin (v, dt, steer_in, air_pitch_in);
+		{
+			Veh_TumbleStep (v, dt);
+			Veh_FlightHonk (v);
+		}
 		else
 		{
 			pitch_tgt = bound (-22, v.veh_vz * 0.03, 22);
@@ -2799,6 +2685,7 @@ float() Veh_DriveFrame =
 		v.velocity_z = v.veh_vz;
 	setorigin (v, org1);
 	Veh_DriveBounds (v);
+	Veh_RoofRide (v, org0, yaw0);
 	Veh_StuckWatch (v, self, pedal_dir);		// pedal held, going nowhere: hop it free, then put it back on open ground
 
 	// Out of the world: setorigin movement never touches trigger_hurt/teleporters, so blow it up cleanly if launched into sky/void
@@ -2813,41 +2700,43 @@ float() Veh_DriveFrame =
 
 	// ---- engine revs: 5 gears picked by road speed; the revs fall at each upshift. Standing still the throttle revs it
 	spd = fabs (vf);
+	// five gears, spread over this vehicle's own top speed
+	k = spd / max (1, Veh_TopSpeed (v.veh_kind) * (1 + VD_BOOST_TOP));
 	gear = 4;
-	top = max (860, ctop * 1.03);
-	lo = 840;
-	if (spd < 180)
+	top = 1.02;
+	lo = 0.80;
+	if (k < 0.17)
 	{
 		gear = 0;
-		top = 180;
+		top = 0.17;
 		lo = 0;
 	}
-	else if (spd < 380)
+	else if (k < 0.36)
 	{
 		gear = 1;
-		top = 380;
-		lo = 180;
+		top = 0.36;
+		lo = 0.17;
 	}
-	else if (spd < 600)
+	else if (k < 0.57)
 	{
 		gear = 2;
-		top = 600;
-		lo = 380;
+		top = 0.57;
+		lo = 0.36;
 	}
-	else if (spd < 840)
+	else if (k < 0.80)
 	{
 		gear = 3;
-		top = 840;
-		lo = 600;
+		top = 0.80;
+		lo = 0.57;
 	}
 	if (gear + 1 > v.veh_gear)
 		v.veh_shift_t = time + 0.22;				// upshift: the revs dip
 	v.veh_gear = gear + 1;
-	rpm_t = 0.22 + 0.78 * bound (0, (spd - lo * 0.62) / (top - lo * 0.62), 1);
+	rpm_t = 0.22 + 0.78 * bound (0, (k - lo * 0.62) / (top - lo * 0.62), 1);
 	if (vf < -5)
 		rpm_t = 0.2 + 0.4 * bound (0, spd / VD_REV, 1);
 	if (spd < 60)
-		rpm_t = max (0.12 + 0.7 * max (thr, brk), 0.12);		// clutch slipping: revs follow the pedal
+		rpm_t = max (0.10 + 0.6 * max (thr, brk), 0.10);		// clutch slipping: revs follow the pedal
 	if (!started)
 		rpm_t = 0;
 	if (v.veh_air)
@@ -2879,6 +2768,10 @@ float() Veh_DriveFrame =
 			slip = max (slip, 150);
 		if (hb && spd > 120)
 			slip = max (slip, 190);
+		if (slick && spd > 60)
+			slip = max (slip, 150);
+		if (thr > 0.8 && spd < 150 && vf > -20 && spd > 8 && v.veh_state != VEH_STATE_FIRE)
+			slip = max (slip, 120);			// wheelspin pulling away
 		if (slip > 85)
 			Veh_SkidSound (v, slip);
 	}

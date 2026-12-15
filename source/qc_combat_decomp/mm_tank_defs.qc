@@ -8,7 +8,7 @@ MEGA MAN TANK - shared declarations (Combat+)
 Map entity:
   - misc_mm_tank : Drivable, oversized 2-wheel + silver-bar Mega Man Tank!
                    Press H (impulse 86) to climb aboard / exit.
-                   W/S drive forward/reverse (~190 u/s max), A/D rotate heavy hull,
+                   W/S drive forward/reverse (~300 u/s max), A/D rotate heavy hull,
                    Mouse smoothly aims 3rd-person chase cam & turret yaw+pitch,
                    MOUSE1 fires rocket-boosted silver bar (fire trail + 150 splash boom + wheel debris),
                    SPACE honks horn & brakes, K (impulse 87) toggles chase camera distance.
@@ -33,12 +33,14 @@ float	MMT_STATE_IDLE		= 0;
 float	MMT_STATE_FIRE		= 1;
 float	MMT_STATE_WRECK		= 2;
 
-float	MMT_TOP_FWD			= 190;
-float	MMT_TOP_REV			= 130;
-float	MMT_ACCEL			= 240;
-float	MMT_BRAKE			= 460;
-float	MMT_COAST			= 170;
-float	MMT_TURN_RATE		= 68;
+float	MMT_TOP_FWD			= 300;		// a man runs 320: you can just about get away from it
+float	MMT_TOP_REV			= 180;
+float	MMT_ACCEL			= 210;
+float	MMT_BRAKE			= 420;
+float	MMT_COAST			= 150;
+float	MMT_GRIP			= 330;		// sideways: at top speed a full turn slides a little...
+float	MMT_GRIP_HB			= 120;		// ...and with SPACE held it goes round like a boat
+float	MMT_TURN_RATE		= 74;
 float	MMT_TURN_ACCEL		= 220;
 float	MMT_RELOAD_TIME		= 6.0;
 float	MMT_BAR_SPEED		= 1350;

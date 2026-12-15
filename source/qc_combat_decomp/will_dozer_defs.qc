@@ -35,7 +35,7 @@ float	WD_MAX_BULLETS		= 100;
 
 var float	autocvar_wd_hp			= 900;
 var float	autocvar_wd_respawn		= 45;
-var float	autocvar_wd_speed		= 320;
+var float	autocvar_wd_speed		= 280;
 var float	autocvar_wd_rev			= 200;
 var float	autocvar_wd_turn		= 128;
 var float	autocvar_wd_mag_range	= 700;

@@ -2060,25 +2060,23 @@ float() BM_BotDriveVehicle =
 		// Mario Kart hop/drift mini-turbo around corners
 		if (time < self.bm_bot_veh_drift_t)
 			self.button2 = TRUE;
-		else if (time >= self.bm_bot_veh_rev && veh.gk_speed > 230 && fabs (diff) > 28 && random () < 0.025)
+		else if (time >= self.bm_bot_veh_rev && veh.gk_speed > 150 && fabs (diff) > 28 && random () < 0.025)
 			self.bm_bot_veh_drift_t = time + 0.65 + random () * 0.65;
 
 		// Spin Bump if an enemy is right next to the kart!
 		if (vis_foe != world && vis_d < 155 && veh.gk_nitro >= 18 && time >= veh.gk_spin_cd)
 			self.button3 = TRUE;
 
-		// Charge & fire heat-seeking rocket (hold M1 until armed, then release) or honk horn playfully
-		if (vis_foe != world && vis_d < 1850 && veh.gk_nitro >= GK_RKT_NITRO_COST && time >= veh.gk_rkt_cd)
+		// The launcher: one click per rocket, when the foe is locked or close to straight ahead
+		if (vis_foe != world && vis_d < 1850 && veh.gk_ammo >= 1 && time >= veh.gk_rkt_cd && (veh.gk_rkt_armed || fabs (diff) < 12))
 		{
-			if (veh.gk_rkt_aim && veh.gk_rkt_armed)
-				self.button0 = FALSE;
-			else
+			if (!veh.gk_m1_prev && random () < 0.05)
 				self.button0 = TRUE;
 		}
 		else if (!veh.gk_rkt_aim && time >= self.bm_bot_veh_horn_t)
 		{
 			self.bm_bot_veh_horn_t = time + 3.0 + random () * 5.0;
-			self.button0 = TRUE;
+			self.impulse = 7;			// horn
 		}
 	}
 
