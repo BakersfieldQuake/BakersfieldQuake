@@ -29,10 +29,14 @@ def load(p):
 
 def save(name, x, q=4):
     os.makedirs(OUT, exist_ok=True)
-    x = np.clip(x, -0.98, 0.98).astype(np.float32)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-map_metadata", "-1",
-                    "-fflags", "+bitexact", "-flags:a", "+bitexact", "-c:a", "libvorbis", "-q:a", str(q),
-                    os.path.join(OUT, name + ".ogg")], input=x.tobytes(), check=True)
+    x = np.clip(x, -0.98, 0.98); p = os.path.join(OUT, name + ".ogg")
+    for _ in range(4):          # vorbis overshoots loud peaks by up to 2.5 dB, and the game then cuts them off: turn it down until they fit
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-map_metadata", "-1",
+                        "-fflags", "+bitexact", "-flags:a", "+bitexact", "-c:a", "libvorbis", "-q:a", str(q), p],
+                       input=x.astype(np.float32).tobytes(), check=True)
+        pk = float(np.max(np.abs(load(p))))
+        if pk <= 0.985: break
+        x = x * 0.96 / pk
 
 
 def rms(x):
@@ -61,6 +65,14 @@ def hann(n):
     return 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(n) / n)
 
 
+def even(g):
+    """a windowed grain that is started again every half length: take the pulsing out of the sum"""
+    h = len(g) // 2; y = np.tile(g[:h] + g[h:2 * h], 3); b = int(0.1 * SR)
+    env = np.sqrt(np.convolve(y * y, np.ones(b) / b, "same"))[h:2 * h]
+    k = np.clip((rms(y) / (env + 1e-6)), 0.25, 4) ** 0.85
+    return g[:2 * h] * np.concatenate([k, k])
+
+
 def best_period(x, lo=0.25, hi=0.31):
     """(start, lag) in samples where x repeats itself best"""
     d = 8; y = band(x, 40, 2200)[::d]; sr = SR / d; best = (-9, 0, 0)
@@ -85,7 +97,7 @@ def engine(x, target):
     x = x / rms(x) + 0.9 * band(x, 300, 5000) / (rms(band(x, 300, 5000)) + 0.35 * rms(x))      # so small speakers hear it too
     c, t, L = best_period(x)
     g = resample(x[t:t + 2 * L], int(2 * HOP * SR))
-    return limit(g, target) * hann(len(g)), c
+    return even(limit(g, target) * hann(len(g))), c
 
 
 def steady(x, dur):
@@ -102,7 +114,7 @@ def grain(x, dur, target, lo=60, hi=12000):
     # even out the volume inside the grain, or the loop pumps
     b = int(0.04 * SR); env = np.sqrt(np.convolve(g * g, np.ones(b) / b, "same")) + 1e-4
     g = g * np.minimum(3, rms(g) / env) ** 0.6
-    return limit(g, target) * hann(len(g))
+    return even(limit(g, target) * hann(len(g)))
 
 
 def shot(x, target, drive=1.0, sub=0.0, lo=30, tail=-48, pre=0.004):
