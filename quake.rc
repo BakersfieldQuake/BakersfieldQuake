@@ -9,7 +9,9 @@ exec hook.cfg
 // mod defaults and clean modern binds/settings for a brand new player. AFTER q15_config_coop.cfg so the mod's own values
 // win over Combat+'s (it set r_coronas 0.4 and enforcer_defender_prox 1 over ours); still before config.cfg.
 exec default.cfg
-loadfont menu fonts/menu_droid.ttf 10 12 14 16 18 20 24 32 48
+// menu text is drawn at sizes 6-18 (source/menu_qc); every loaded size costs a glyph atlas that grows with the square of
+// size x screen scale (48 alone was a 144 MB texture at 720p), so do not add sizes the menu never draws
+loadfont menu fonts/menu_droid.ttf 10 12 14 16 18 20
 
 // client look/feel defaults (also before config.cfg, so the player's own choices win)
 sbar_alpha_bg "0"
