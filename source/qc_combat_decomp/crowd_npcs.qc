@@ -94,7 +94,7 @@ float(float k) CN_Scale =
 	if (k == 8)		return 0.4211;
 	if (k == 9)		return 0.4301;
 	if (k == 10)	return 0.4938;
-	if (k == 11)	return 0.43225;		// 160x160 wheelman_dance.spr32 (halved from 0.8645)
+	if (k == 11)	return 0.5403;		// 128x128 wheelman_dance.spr32 (1.25x of 0.43225)
 	if (k == 12)	return 0.7328;		// the tight-cropped crowd sprites: 52 units tall (crowd_sprites_info.json)
 	if (k == 13)	return 0.6306;
 	if (k == 14)	return 0.6294;

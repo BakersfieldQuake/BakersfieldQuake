@@ -1,12 +1,12 @@
-"""Build 2x HD Naked Fast-Driving progs/wheelman.spr32 Atlas & Meta for zz_wewcannon.pk3.
+"""Build Lean 1.5x HD Naked Fast-Driving progs/wheelman.spr32 Atlas & Meta for zz_wewcannon.pk3.
 
-Enhances the original Woo Cannon projectile (288x204 = 2.0x resolution of original
-144x102, paired with WC_SCALE = 0.52085) directly from full-res studio plates in
-source/mm_tools/ref/ (ZERO pants — keeps authentic bare naked Wheelman!):
+Enhances the original Woo Cannon projectile (216x153 = 1.5x resolution / 2.25x pixel
+density of original 144x102, paired with WC_SCALE = 0.6945) directly from full-res studio
+plates in source/mm_tools/ref/ (ZERO pants — keeps authentic bare naked Wheelman!):
   - Removes `idle` (old 0..7) and `fire-wheels` (old 136..167) completely!
-  - Expands Driving Fast to 12 smooth high-FPS frames/dir (0..95) + richer brightness/clarity
-  - Expands Airborne Screaming to 8 frames/dir (96..159)
-  - Doubles Overhead 90° (160..207), Below 90° (208..255), Long Bar (256..303), Overhead 45° (304..351) to 6f/dir
+  - Driving Fast 8 smooth frames/dir (0..63) + Screaming 4f/dir (64..95) + TurboWheel 4f/dir (144..175)
+  - Above90 3f/dir (96..119), Below90 3f/dir (120..143), Above45 3f/dir (176..199)
+  - Lean 200f + 2px edge bleed + unbiased 6-bit RGB packing (~2.9 MiB pk3 zip, ~9.7 MiB VRAM)
 
 Outputs:
   - source/mm_tools/wew_cannon/assets/wheelman_hd_atlas.png
@@ -42,10 +42,10 @@ ATLAS_PNG = ASSETS_DIR / "wheelman_hd_atlas.png"
 META_JSON = ASSETS_DIR / "wheelman_hd_meta.json"
 SCRATCH_DIR = Path(r"C:\Users\qxdc\.gemini\antigravity\brain\b6d81259-b951-4afd-9268-f10db80115b2\scratch")
 
-HD_W, HD_H = 288, 204       # Exact 2.0x of original 144x102 SPR_CANVAS
-HD_GROUND = 184             # round(308 * 0.60) = exact 2.0x of SPR_GROUND=92
-BASE_OX = -(HD_W // 2)      # -144
-BASE_OY = HD_GROUND         # 184
+HD_W, HD_H = 216, 153       # Exact 1.5x of original 144x102 SPR_CANVAS (WC_SCALE = 0.6945)
+HD_GROUND = 138             # Exact 1.5x of SPR_GROUND=92
+BASE_OX = -(HD_W // 2)      # -108
+BASE_OY = HD_GROUND         # 138
 
 
 def _enhance_hd_frame(im_rgba: Image.Image) -> Image.Image:
@@ -85,9 +85,11 @@ def _enhance_hd_frame(im_rgba: Image.Image) -> Image.Image:
 
 
 def _tight_crop_and_bleed(im: Image.Image, is_center: bool = False) -> tuple[int, int, Image.Image]:
-    rgba = np.asarray(im.convert("RGBA"), dtype=np.uint8)
+    rgba = np.asarray(im.convert("RGBA"), dtype=np.uint8).copy()
+    rgba[rgba[..., 3] <= 10, 3] = 0
+    rgba[rgba[..., 3] >= 248, 3] = 255
     h, w = rgba.shape[:2]
-    ys, xs = np.nonzero(rgba[..., 3] > 2)
+    ys, xs = np.nonzero(rgba[..., 3] > 0)
     if len(xs) == 0:
         return (-1, 1, Image.new("RGBA", (2, 2), (0, 0, 0, 0)))
     x0 = max(0, int(xs.min()) - 1)
@@ -95,13 +97,17 @@ def _tight_crop_and_bleed(im: Image.Image, is_center: bool = False) -> tuple[int
     x1 = min(w, int(xs.max()) + 2)
     y1 = min(h, int(ys.max()) + 2)
     sub = rgba[y0:y1, x0:x1].copy()
+    sub[..., :3] = np.clip(((sub[..., :3].astype(np.uint16) + 2) >> 2) << 2, 0, 252).astype(np.uint8)
     fg = sub[..., 3] >= 32
     if not np.any(fg):
         fg = sub[..., 3] > 0
     tr = sub[..., 3] == 0
     if np.any(fg) and np.any(tr):
-        _, (iy, ix) = ndimage.distance_transform_edt(~fg, return_indices=True)
-        sub[tr, :3] = sub[iy[tr], ix[tr], :3]
+        dist, (iy, ix) = ndimage.distance_transform_edt(~fg, return_indices=True)
+        near = tr & (dist <= 2.0)
+        far = tr & (dist > 2.0)
+        sub[near, :3] = sub[iy[near], ix[near], :3]
+        sub[far, :3] = 0
     cw, ch = sub.shape[1], sub.shape[0]
     if is_center:
         ox, oy = -(cw // 2), ch // 2
@@ -111,7 +117,7 @@ def _tight_crop_and_bleed(im: Image.Image, is_center: bool = False) -> tuple[int
 
 
 def _save_atlas(frames_packed: list[tuple[int, int, Image.Image]]) -> None:
-    atlas_w = 4096
+    atlas_w = 2048
     x, y, row_h = 0, 0, 0
     coords = []
     for _, _, im in frames_packed:
@@ -197,36 +203,36 @@ def main() -> None:
     parts_360 = b360.extract_all_360_parts(norm_views, scream_grid, vert_norm)
     stunt_kit = stunts.extract_stunt_sprite_kit(norm_views, vert_norm, parts_360)
 
-    print("[3/4] Packing 352 crisp 288x204 HD frames (NO idle, NO fire-wheels)...")
-    # Clean 352-frame HD contract (matches wcannon.qc / triple_wheeled.qc):
-    #   0..95    (96) : Driving Fast HD   (0 + d*12 + k, k=0..11)
-    #   96..159  (64) : Screaming Air HD  (96 + d*8 + k, k=0..7)
-    #   160..207 (48) : Above90 HD        (160 + d*6 + k, centered)
-    #   208..255 (48) : Below90 HD        (208 + d*6 + k)
-    #   256..303 (48) : Long Bar HD       (256 + d*6 + k)
-    #   304..351 (48) : Above45 HD        (304 + d*6 + k, centered)
+    print("[3/4] Packing 200 lean 216x153 (1.5x HD) frames (NO idle, NO fire-wheels)...")
+    # Lean 200-frame HD contract (matches wcannon.qc / triple_wheeled.qc):
+    #   0..63    (64) : Driving Fast HD   (0 + d*8 + k, k=0..7)
+    #   64..95   (32) : Screaming Air HD  (64 + d*4 + k, k=0..3)
+    #   96..119  (24) : Above90 HD        (96 + d*3 + k, centered)
+    #   120..143 (24) : Below90 HD        (120 + d*3 + k)
+    #   144..175 (32) : TurboWheel HD     (144 + d*4 + k)
+    #   176..199 (24) : Above45 HD        (176 + d*3 + k, centered)
     raw_frames: list[tuple[Image.Image, bool]] = []
 
     for d in range(8):
-        for k in range(12):
+        for k in (0, 1, 3, 4, 6, 7, 9, 10):
             raw_frames.append((roll_grid[d][k], False))
     for d in range(8):
-        for idx_s in (0, 2, 3, 5, 6, 8, 9, 11):
+        for idx_s in (0, 3, 6, 9):
             raw_frames.append((scream_grid[d][idx_s], False))
     for d in range(8):
-        for k in range(6):
-            raw_frames.append((vert_dict_12["above90"][k * 2].rotate(-d * 45.0, resample=Image.BICUBIC, expand=False), True))
+        for k in range(3):
+            raw_frames.append((vert_dict_12["above90"][k * 4].rotate(-d * 45.0, resample=Image.BICUBIC, expand=False), True))
     for d in range(8):
-        for k in range(6):
-            raw_frames.append((vert_dict_12["below90"][k * 2].rotate(+d * 45.0, resample=Image.BICUBIC, expand=False), False))
+        for k in range(3):
+            raw_frames.append((vert_dict_12["below90"][k * 4].rotate(+d * 45.0, resample=Image.BICUBIC, expand=False), False))
     for d in range(8):
-        for k in range(6):
-            raw_frames.append((_render_turbo_wheelie_frame(roll_grid[d][k * 2], d, (k + 1) / 6.0), False))
+        for k in range(4):
+            raw_frames.append((_render_turbo_wheelie_frame(roll_grid[d][k * 3], d, (k + 1) / 4.0), False))
     for d in range(8):
-        for k in range(6):
-            raw_frames.append((above45_8dir_3[d][k // 2], True))
+        for k in range(3):
+            raw_frames.append((above45_8dir_3[d][k], True))
 
-    assert len(raw_frames) == 352
+    assert len(raw_frames) == 200
     packed = [_tight_crop_and_bleed(_enhance_hd_frame(im), is_center=ctr) for im, ctr in raw_frames]
     _save_atlas(packed)
 
@@ -234,12 +240,12 @@ def main() -> None:
     SCRATCH_DIR.mkdir(parents=True, exist_ok=True)
     cw, ch = 220, 175
     rows_spec = [
-        ("DriveFast(f0)",  0,   12, 0),
-        ("DriveFast(f6)",  0,   12, 6),
-        ("Screaming(f0)",  96,  8,  0),
-        ("TurboWheel(k1)", 256, 6,  1),
-        ("Above90(f0)",    160, 6,  0),
-        ("Above45(f0)",    304, 6,  0),
+        ("DriveFast(f0)",  0,   8, 0),
+        ("DriveFast(f4)",  0,   8, 4),
+        ("Screaming(f0)",  64,  4, 0),
+        ("TurboWheel(k1)", 144, 4, 1),
+        ("Above90(f0)",    96,  3, 0),
+        ("Above45(f0)",    176, 3, 0),
     ]
     sheet = Image.new("RGB", (cw * 8, ch * len(rows_spec)), (22, 26, 34))
     dr = ImageDraw.Draw(sheet)
@@ -247,7 +253,7 @@ def main() -> None:
         for d in range(8):
             ox, oy, fim = packed[base + d * fpd + kf]
             c = Image.new("RGBA", (HD_W, HD_H), (0, 0, 0, 0))
-            if base in (160, 304):
+            if base in (96, 176):
                 c.paste(fim, (HD_W // 2 - fim.width // 2, HD_H // 2 - fim.height // 2))
             else:
                 c.paste(fim, (ox - BASE_OX, BASE_OY - oy))

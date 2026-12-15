@@ -1,5 +1,6 @@
 """Builds zz_wewcannon.pk3: adjusted 1st-person pose for progs/v_wewcannon.md3,
-crisp 160x160 progs/wheelman_dance.spr32, and voted Larry sound clips.
+lean 1.5x HD progs/wheelman.spr32 (200f @ 216x153), lean 1.6x HD progs/wheelman_dance.spr32
+(696f @ 128x128), and voted Larry sound clips.
 
     python -I source/mm_tools/wew_cannon/build_wewcannon_pk3.py <path to bakersfield.pk3> [output pk3]
 
@@ -110,7 +111,7 @@ def write_pk3(out_path: Path, entries: dict[str, bytes]) -> None:
             info = zipfile.ZipInfo(name, date_time=FIXED_DATE)
             info.create_system = 3
             info.external_attr = FILE_ATTR
-            zf.writestr(info, entries[name], compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+            zf.writestr(info, entries[name], compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     tmp.replace(out_path)
 
 

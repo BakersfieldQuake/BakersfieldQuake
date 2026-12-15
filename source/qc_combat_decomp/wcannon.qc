@@ -162,8 +162,8 @@ float(vector from) WC_View =
 	return d;
 };
 
-// the shot (2x HD 288x204 progs/wheelman.spr32, 352 frames, NO idle & NO fire-wheels):
-// two thirds of the time he drives fast (d * 12 + k @ 20 FPS), one third screaming (96 + d * 8 + k) or turbo wheelie (256 + d * 6 + k).
+// the shot (1.5x HD 216x153 progs/wheelman.spr32, 200 frames, NO idle & NO fire-wheels):
+// two thirds of the time he drives fast (d * 8 + k @ 16 FPS), one third screaming (64 + d * 4 + k) or turbo wheelie (144 + d * 4 + k).
 // In the air he screams.
 float() WC_ShotCustomize =
 {
@@ -177,16 +177,16 @@ float() WC_ShotCustomize =
 	hd = vlen (delta);
 	if (dz > hd * 1.73)
 	{
-		k = floor (time * 16);
-		k = k - 6 * floor (k / 6);
-		self.frame = 160 + d * 6 + k;
+		k = floor (time * 12);
+		k = k - 3 * floor (k / 3);
+		self.frame = 96 + d * 3 + k;
 		return TRUE;
 	}
 	if (dz > hd * 0.58)
 	{
-		k = floor (time * 16);
-		k = k - 6 * floor (k / 6);
-		self.frame = 304 + d * 6 + k;
+		k = floor (time * 12);
+		k = k - 3 * floor (k / 3);
+		self.frame = 176 + d * 3 + k;
 		return TRUE;
 	}
 	a = self.wc_anim;
@@ -196,27 +196,27 @@ float() WC_ShotCustomize =
 	{
 		if (dz < 0 - hd * 0.55)
 		{
-			k = floor (time * 16);
-			k = k - 6 * floor (k / 6);
-			self.frame = 208 + d * 6 + k;
+			k = floor (time * 12);
+			k = k - 3 * floor (k / 3);
+			self.frame = 120 + d * 3 + k;
 			return TRUE;
 		}
-		k = floor (time * 20 + self.origin_x * 0.05);
-		k = k - 12 * floor (k / 12);
-		self.frame = d * 12 + k;
+		k = floor (time * 16 + self.origin_x * 0.05);
+		k = k - 8 * floor (k / 8);
+		self.frame = d * 8 + k;
 		return TRUE;
 	}
 	if (a == 1)
 	{
-		k = floor (time * 18);
-		k = k - 8 * floor (k / 8);
-		self.frame = 96 + d * 8 + k;
+		k = floor (time * 12);
+		k = k - 4 * floor (k / 4);
+		self.frame = 64 + d * 4 + k;
 	}
 	else
 	{
-		k = floor (time * 16);
-		k = k - 6 * floor (k / 6);
-		self.frame = 256 + d * 6 + k;
+		k = floor (time * 12);
+		k = k - 4 * floor (k / 4);
+		self.frame = 144 + d * 4 + k;
 	}
 	return TRUE;
 };
@@ -361,25 +361,24 @@ void(vector org, float tier, entity hit) WC_Boom =
 };
 
 // ---------------------------------------------------------------- the post-crash crazed runner
-// progs/wheelman_dance.spr32 (build_wheelman_360_suite.py, 960 frames at 160x160 tight-cropped, type 2 SPR_VP_PARALLEL, scale 0.70):
-//   0..39    (0) sprint_clean        0 + d * 5 + k   (crowd_npcs compatible)
-//   40..79   (1) hands_up_kick_clean 40 + d * 5 + k  (Comedy Wheelie clean!)
+// progs/wheelman_dance.spr32 (build_wheelman_360_suite.py, 696 frames at 128x128 lean HD tight-cropped, type 2 SPR_VP_PARALLEL, scale 0.875):
+//   0..39    (9) sprint_clean        0 + d * 5 + k   (crowd_npcs compatible)
+//   40..79   (7) stand_bar_surf      40 + d * 5 + k  (deduped Stand & Surf!)
 //   80..127      dance               80 + d * 6 + k  (mm_tank)
-//   128..167     hands_up_kick_clean 128 + d * 5 + k (mm_tank)
+//   128..167 (8) hands_up_kick_clean 128 + d * 5 + k (Comedy Wheelie + mm_tank)
 //   168..215     spin_bar            168 + d * 6 + k (mm_tank)
 //   216..263     weightlift          216 + d * 6 + k (mm_tank)
 //   264..311     throw_rig           264 + d * 6 + k (mm_tank)
-//   312..367     cowboy_rodeo        312 + d * 7 + k (replaces deleted turn_robot)
+//   312..367 (6) cowboy_rodeo        312 + d * 7 + k (replaces deleted turn_robot)
 //   368..399     death_plank         368 + d * 4 + k (crowd_npcs)
-//   400..447     above45             400 + d * 6 + k (centered origin)
-//   448..495     above90             448 + d * 6 + k (centered origin)
-//   496..559     welding_mask_only   496 + d * 8 + k (Visor Peek-a-Boo!)
-//   560..623     factory_welding     560 + d * 8 + k (Torch & Sparks)
-//   624..703     skateboard_kickflip 624 + d * 10 + k
-//   704..767     bar_backflip        704 + d * 8 + k
-//   768..831     somersault_roll     768 + d * 8 + k (Super Cannonball!)
-//   832..895     ninja_bo_kick       832 + d * 8 + k
-//   896..959     stand_bar_surf      896 + d * 8 + k (Stand & Surf!)
+//   400..423     above45             400 + d * 3 + k (centered origin)
+//   424..447     above90             424 + d * 3 + k (centered origin)
+//   448..487 (0) welding_mask_only   448 + d * 5 + k (Visor Peek-a-Boo!)
+//   488..527 (1) factory_welding     488 + d * 5 + k (Torch & Sparks)
+//   528..575 (2) skateboard_kickflip 528 + d * 6 + k
+//   576..615 (3) bar_backflip        576 + d * 5 + k
+//   616..655 (4) somersault_roll     616 + d * 5 + k (Super Cannonball!)
+//   656..695 (5) ninja_bo_kick       656 + d * 5 + k
 
 float() WC_DancerCustomize =
 {
@@ -391,31 +390,31 @@ float() WC_DancerCustomize =
 	dz = delta_z;
 	delta_z = 0;
 	hd = vlen (delta);
-	k = floor ((time - self.wc_t0) * 15);
+	k = floor ((time - self.wc_t0) * 10);
 	if (k < 0)
 		k = 0;
 	if (dz > hd * 1.73)
 	{
-		self.frame = 448 + d * 6 + k - 6 * floor (k / 6);
+		self.frame = 424 + d * 3 + k - 3 * floor (k / 3);
 		return TRUE;
 	}
 	if (dz > hd * 0.58)
 	{
-		self.frame = 400 + d * 6 + k - 6 * floor (k / 6);
+		self.frame = 400 + d * 3 + k - 3 * floor (k / 3);
 		return TRUE;
 	}
 	a = self.wc_anim;
 	base = 0; n = 5; fps = 15;
-	if (a == 0)      { base = 496; n = 8;  fps = 12; }	// 1 · Welding Mask Visor Peek-a-Boo
-	else if (a == 1) { base = 560; n = 8;  fps = 14; }	// 2 · Welding Factory Torch & Sparks
-	else if (a == 2) { base = 624; n = 10; fps = 16; }	// 3 · Air-Toss -> Skateboard Kickflip
-	else if (a == 3) { base = 704; n = 8;  fps = 16; }	// 4 · 360 Acrobatic Backflip
-	else if (a == 4) { base = 768; n = 8;  fps = 18; }	// 5 · Tucked Forward Cannonball Roll
-	else if (a == 5) { base = 832; n = 8;  fps = 16; }	// 6 · Ninja Bo-Staff Flying Kick
-	else if (a == 6) { base = 312; n = 7;  fps = 15; }	// 7 · Cowboy Rodeo on Mega Man
-	else if (a == 7) { base = 896; n = 8;  fps = 16; }	// 8 · True-Scale Stand & Surf
-	else if (a == 8) { base = 40;  n = 5;  fps = 15; }	// 9 · Comedy Wheelie Hands-Up & Kick
-	else             { base = 0;   n = 5;  fps = 15; }	// 10 · Sprint w/ Mega Man
+	if (a == 0)      { base = 448; n = 5; fps = 10; }	// 1 · Welding Mask Visor Peek-a-Boo
+	else if (a == 1) { base = 488; n = 5; fps = 12; }	// 2 · Welding Factory Torch & Sparks
+	else if (a == 2) { base = 528; n = 6; fps = 14; }	// 3 · Air-Toss -> Skateboard Kickflip
+	else if (a == 3) { base = 576; n = 5; fps = 14; }	// 4 · 360 Acrobatic Backflip
+	else if (a == 4) { base = 616; n = 5; fps = 15; }	// 5 · Tucked Forward Cannonball Roll
+	else if (a == 5) { base = 656; n = 5; fps = 14; }	// 6 · Ninja Bo-Staff Flying Kick
+	else if (a == 6) { base = 312; n = 7; fps = 15; }	// 7 · Cowboy Rodeo on Mega Man
+	else if (a == 7) { base = 40;  n = 5; fps = 14; }	// 8 · True-Scale Stand & Surf
+	else if (a == 8) { base = 128; n = 5; fps = 15; }	// 9 · Comedy Wheelie Hands-Up & Kick
+	else             { base = 0;   n = 5; fps = 15; }	// 10 · Sprint w/ Mega Man
 
 	k = floor ((time - self.wc_t0) * fps);
 	if (k < 0)
@@ -764,7 +763,7 @@ void(vector org, vector in_dir) WC_Dancer =
 	d.wc_remix = wc_last_remix;
 	setmodel (d, "progs/wheelman_dance.spr32");
 	SkyPad_RegisterExtra (d);
-	d.scale = 0.70;			// 2x HD 160x160 sprite (halved from 1.40 for same world size)
+	d.scale = 0.875;			// 1.6x HD 128x128 sprite (1.25x of 0.70 for same world size)
 	setsize (d, '-12 -12 0', '12 12 48');
 	setorigin (d, spot);
 	d.velocity = best_dir * d.wc_speed + '0 0 175';

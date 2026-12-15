@@ -1470,7 +1470,7 @@ jobs:
                   for req in ("progs/v_wewcannon.md3", "progs/wheelman.spr32", "progs/wheelman_dance.spr32", "sound/wcannon/wc_charge.wav", "sound/wcannon/wc_shoot.wav", "sound/wcannon/wc_scream.wav", "sound/wcannon/wc_lrun01.wav"):
                       if req not in wnames:
                           errors.append(f"zz_wewcannon.pk3 lacks {req}")
-                  for sp_name, exp_nf in (("progs/wheelman.spr32", 352), ("progs/wheelman_dance.spr32", 960)):
+                  for sp_name, exp_nf in (("progs/wheelman.spr32", 200), ("progs/wheelman_dance.spr32", 696)):
                       if sp_name in wnames:
                           shdr = z.read(sp_name)[:36]
                           ident, ver, _, _, _, _, nframes = struct.unpack("<4siifiii", shdr[:28])

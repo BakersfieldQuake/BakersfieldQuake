@@ -1,10 +1,8 @@
-"""Build Full 360° (8-direction) 160x160 Wheelman Animations for the Woo Cannon.
+"""Build Full 360° (8-direction) Lean 128x128 HD Wheelman Animations for the Woo Cannon.
 
-Replaces turn_robot (312..367) with 360° Cowboy Rodeo, upgrades Sprint (0..39)
-and Comedy Wheelie (40..79 & 128..167) with clean black shorts & strict 2-arm /
-2-leg anatomy, and adds 7 full 360° high-FPS animations (496..959) to
-progs/wheelman_dance.spr32 using unified canonical barefoot dark-haired
-black-shorts Wheelman plates across ALL 8 angles.
+Replaces turn_robot with 360° Cowboy Rodeo, deduplicates Comedy Wheelie (128..167) and places
+Stand & Surf (5f) at 40..79, scales cleanly to 128x128 (1.6x HD, 2.56x pixels over orig 80x80)
+with 2px edge-bleed and 6-bit unbiased RGB packing -> 696 frames (~4.4 MiB pk3 zip).
 
     python3.13 source/mm_tools/wew_cannon/build_wheelman_360_suite.py
 """
@@ -35,9 +33,9 @@ import wheelman_actions_core as core
 
 W_C, H_C = 360, 360
 GY = 330
-OUT_N = 160
-BASE_OX = -80
-BASE_OY = 148
+OUT_N = 128
+BASE_OX = -64
+BASE_OY = 118
 
 NEW10_REF = MM_TOOLS / "wheelman_actions" / "new10_ref"
 ORIG_REF = MM_TOOLS / "wheelman_actions" / "ref"
@@ -669,12 +667,12 @@ def _to_160(im360: Image.Image) -> np.ndarray:
     scaled = hd.resize_rgba_premul(arr360, OUT_N, OUT_N)
     alpha = scaled[..., 3]
     interior = (alpha >= 228).astype(np.float32)
-    rgb_im = Image.fromarray(scaled[..., :3], "RGB").filter(ImageFilter.UnsharpMask(radius=0.65, percent=28, threshold=2))
+    rgb_im = Image.fromarray(scaled[..., :3], "RGB").filter(ImageFilter.UnsharpMask(radius=0.65, percent=32, threshold=2))
     sharp = np.asarray(rgb_im, dtype=np.float32)
     orig = scaled[..., :3].astype(np.float32)
     w = interior[..., None]
     out_rgb = np.clip(np.round(orig * (1.0 - w) + sharp * w), 0, 255).astype(np.uint8)
-    out_a = np.where(alpha < 10, 0, alpha).astype(np.uint8)
+    out_a = np.where(alpha <= 10, 0, np.where(alpha >= 248, 255, alpha)).astype(np.uint8)
     out_rgb[out_a == 0] = 0
     return np.dstack([out_rgb, out_a])
 
@@ -686,22 +684,54 @@ def _unpack_preserved_source() -> list[tuple[int, int, Image.Image]]:
     src_json = prev_json if prev_json.is_file() else META_JSON
     meta = json.loads(src_json.read_text(encoding="utf-8"))
     atlas = np.asarray(Image.open(src_png).convert("RGBA"), dtype=np.uint8)
+    src_n = 160
+    src_ox, src_oy = -80, 148
     out = []
-    for ox, oy, px, py, w, h in meta["frames"][:496]:
+    for idx, (ox, oy, px, py, w, h) in enumerate(meta["frames"][:496]):
         crop = Image.fromarray(atlas[py:py + h, px:px + w], "RGBA")
-        out.append((int(ox), int(oy), crop))
+        is_ctr = idx >= 400
+        if int(meta.get("mw", 0)) <= 136 and OUT_N == 128:
+            # Already 128x128: pass through after packing optimization
+            cv = Image.new("RGBA", (OUT_N, OUT_N), (0, 0, 0, 0))
+            x_p = (OUT_N // 2 - crop.width // 2) if is_ctr else (int(ox) - BASE_OX)
+            y_p = (OUT_N // 2 - crop.height // 2) if is_ctr else (BASE_OY - int(oy))
+            cv.paste(crop, (x_p, y_p))
+            out.append(_tight_frame_from_160(np.asarray(cv, dtype=np.uint8), is_center=is_ctr))
+        else:
+            cv160 = Image.new("RGBA", (src_n, src_n), (0, 0, 0, 0))
+            x_p = (src_n // 2 - crop.width // 2) if is_ctr else (int(ox) - src_ox)
+            y_p = (src_n // 2 - crop.height // 2) if is_ctr else (src_oy - int(oy))
+            cv160.paste(crop, (x_p, y_p))
+            arr128 = hd.resize_rgba_premul(np.asarray(cv160, dtype=np.uint8), OUT_N, OUT_N)
+            arr128[arr128[..., 3] <= 10, 3] = 0
+            arr128[arr128[..., 3] >= 248, 3] = 255
+            out.append(_tight_frame_from_160(arr128, is_center=is_ctr))
     return out
 
 
 def _tight_frame_from_160(arr160: np.ndarray, is_center: bool = False) -> tuple[int, int, Image.Image]:
-    ys, xs = np.nonzero(arr160[..., 3] > 6)
+    arr160 = arr160.copy()
+    arr160[arr160[..., 3] <= 10, 3] = 0
+    arr160[arr160[..., 3] >= 248, 3] = 255
+    ys, xs = np.nonzero(arr160[..., 3] > 0)
     if len(xs) == 0:
         return (0, 0, Image.new("RGBA", (2, 2), (0, 0, 0, 0)))
     x0 = max(0, int(xs.min()) - 1)
     y0 = max(0, int(ys.min()) - 1)
     x1 = min(OUT_N, int(xs.max()) + 2)
     y1 = min(OUT_N, int(ys.max()) + 2)
-    sub = arr160[y0:y1, x0:x1]
+    sub = arr160[y0:y1, x0:x1].copy()
+    sub[..., :3] = np.clip(((sub[..., :3].astype(np.uint16) + 2) >> 2) << 2, 0, 252).astype(np.uint8)
+    fg = sub[..., 3] >= 32
+    if not np.any(fg):
+        fg = sub[..., 3] > 0
+    tr = sub[..., 3] == 0
+    if np.any(fg) and np.any(tr):
+        dist, (iy, ix) = ndimage.distance_transform_edt(~fg, return_indices=True)
+        near = tr & (dist <= 2.0)
+        far = tr & (dist > 2.0)
+        sub[near, :3] = sub[iy[near], ix[near], :3]
+        sub[far, :3] = 0
     cw, ch = x1 - x0, y1 - y0
     if is_center:
         ox, oy = -(cw // 2), ch // 2
@@ -711,17 +741,22 @@ def _tight_frame_from_160(arr160: np.ndarray, is_center: bool = False) -> tuple[
     return (ox, oy, Image.fromarray(sub, "RGBA"))
 
 
-def _flatten_bank(dirs8: list[list[Image.Image]], is_center: bool = False) -> list[tuple[int, int, Image.Image]]:
+def _flatten_bank(
+    dirs8: list[list[Image.Image]],
+    is_center: bool = False,
+    picks: tuple[int, ...] | None = None,
+) -> list[tuple[int, int, Image.Image]]:
     out = []
     for d in range(8):
-        for im in dirs8[d]:
+        seq = dirs8[d] if picks is None else [dirs8[d][k] for k in picks]
+        for im in seq:
             out.append(_tight_frame_from_160(_to_160(im), is_center=is_center))
     return out
 
 
 def _save_atlas_and_meta(all_frames: list[tuple[int, int, Image.Image]]) -> None:
     n = len(all_frames)
-    atlas_w = 4096
+    atlas_w = 2048
     x, y, row_h = 0, 0, 0
     coords = []
     for _, _, im in all_frames:
@@ -831,7 +866,7 @@ def _write_html_preview(banks_info: list[tuple[str, str, list[tuple[int, int, Im
 </style>
 </head>
 <body>
-<h1>Wheelman 360° Woo Cannon Suite (160x160 Crisp In-Game Sprites)</h1>
+<h1>Wheelman 360° Woo Cannon Suite (128x128 Lean HD In-Game Sprites)</h1>
 <div class="sub">All 10 animations + Cowboy Rodeo + Clean Hands-Up Kick in full 8-direction 360° inside <code>progs/wheelman_dance.spr32</code></div>
 <div class="ctrl">
   <label>Compass View <strong id="dlbl">d=0 (0° Front)</strong>:
@@ -880,69 +915,68 @@ def main() -> None:
 
     skin_samples, _ = core.load_authentic_skin_ref()
 
-    print("Building 360° unified canonical barefoot Wheelman 10-animation suite...")
-    b_run         = _flatten_bank(build_360_sprint_clean(skin_samples))          # 8*5  = 40f (0..39: crowd_npcs + WC_Dancer!)
-    b_hands_clean = _flatten_bank(build_360_hands_up_kick_clean(skin_samples))   # 8*5  = 40f (40..79 & 128..167: Comedy Wheelie!)
-    b_cowboy      = _flatten_bank(build_360_cowboy_rodeo(skin_samples))          # 8*7  = 56f (312..367: Cowboy Rodeo!)
-    b_visor       = _flatten_bank(build_360_welding_mask_only(skin_samples))     # 8*8  = 64f (496..559)
-    b_weld        = _flatten_bank(build_360_factory_welding(skin_samples))       # 8*8  = 64f (560..623)
-    b_skate       = _flatten_bank(build_360_skateboard_kickflip(skin_samples))   # 8*10 = 80f (624..703)
-    b_backflip    = _flatten_bank(build_360_backflip(skin_samples))              # 8*8  = 64f (704..767)
-    b_cannonball  = _flatten_bank(build_360_somersault_cannonball(skin_samples)) # 8*8  = 64f (768..831)
-    b_ninja       = _flatten_bank(build_360_ninja_bo_kick(skin_samples))         # 8*8  = 64f (832..895)
-    b_surf        = _flatten_bank(build_360_stand_bar_surf(skin_samples))        # 8*8  = 64f (896..959)
+    print("Building 360° unified canonical barefoot Wheelman 10-animation suite (lean 128x128 696f)...")
+    b_run         = _flatten_bank(build_360_sprint_clean(skin_samples))                                  # 8*5 = 40f (0..39)
+    b_surf        = _flatten_bank(build_360_stand_bar_surf(skin_samples), picks=(0, 1, 3, 5, 7))         # 8*5 = 40f (40..79)
+    b_hands_clean = _flatten_bank(build_360_hands_up_kick_clean(skin_samples))                           # 8*5 = 40f (128..167)
+    b_cowboy      = _flatten_bank(build_360_cowboy_rodeo(skin_samples))                                  # 8*7 = 56f (312..367)
+    b_visor       = _flatten_bank(build_360_welding_mask_only(skin_samples), picks=(0, 2, 4, 5, 7))      # 8*5 = 40f (448..487)
+    b_weld        = _flatten_bank(build_360_factory_welding(skin_samples), picks=(0, 2, 4, 6, 7))        # 8*5 = 40f (488..527)
+    b_skate       = _flatten_bank(build_360_skateboard_kickflip(skin_samples), picks=(0, 2, 4, 5, 7, 8))# 8*6 = 48f (528..575)
+    b_backflip    = _flatten_bank(build_360_backflip(skin_samples), picks=(0, 1, 3, 5, 6))               # 8*5 = 40f (576..615)
+    b_cannonball  = _flatten_bank(build_360_somersault_cannonball(skin_samples), picks=(0, 2, 4, 5, 7))  # 8*5 = 40f (616..655)
+    b_ninja       = _flatten_bank(build_360_ninja_bo_kick(skin_samples), picks=(0, 2, 4, 6, 7))          # 8*5 = 40f (656..695)
 
     b_dance       = existing[80:128]
     b_spin_to_thr = existing[168:312]
     b_death       = existing[368:400]
-    b_above45     = existing[400:448]
-    b_above90     = existing[448:496]
+    b_above45     = [existing[400 + d * 6 + k] for d in range(8) for k in (0, 2, 4)]  # 24f (400..423)
+    b_above90     = [existing[448 + d * 6 + k] for d in range(8) for k in (0, 2, 4)]  # 24f (424..447)
 
     all_frames = (
         b_run +               # 0..39
-        b_hands_clean +       # 40..79
+        b_surf +              # 40..79   (deduped: Stand & Surf!)
         b_dance +             # 80..127
-        b_hands_clean +       # 128..167
-        b_spin_to_thr +       # 168..311
-        b_cowboy +            # 312..367
-        b_death +             # 368..399
-        b_above45 +           # 400..447
-        b_above90 +           # 448..495
-        b_visor +             # 496..559
-        b_weld +              # 560..623
-        b_skate +             # 624..703
-        b_backflip +          # 704..767
-        b_cannonball +        # 768..831
-        b_ninja +             # 832..895
-        b_surf                # 896..959
+        b_hands_clean +       # 128..167 (Comedy Wheelie + mm_tank)
+        b_spin_to_thr +       # 168..311 (mm_tank)
+        b_cowboy +            # 312..367 (Cowboy Rodeo)
+        b_death +             # 368..399 (crowd_npcs)
+        b_above45 +           # 400..423
+        b_above90 +           # 424..447
+        b_visor +             # 448..487
+        b_weld +              # 488..527
+        b_skate +             # 528..575
+        b_backflip +          # 576..615
+        b_cannonball +        # 616..655
+        b_ninja               # 656..695
     )
-    assert len(all_frames) == 960, f"Expected 960 frames, got {len(all_frames)}"
+    assert len(all_frames) == 696, f"Expected 696 frames, got {len(all_frames)}"
 
     _save_atlas_and_meta(all_frames)
 
     audit_banks = [
-        ("1.Visor",      b_visor,       8),
-        ("2.FactoryWld", b_weld,        8),
-        ("3.SkateFlip",  b_skate,      10),
-        ("4.Backflip",   b_backflip,    8),
-        ("5.Cannonball", b_cannonball,  8),
-        ("6.NinjaKick",  b_ninja,       8),
+        ("1.Visor",      b_visor,       5),
+        ("2.FactoryWld", b_weld,        5),
+        ("3.SkateFlip",  b_skate,       6),
+        ("4.Backflip",   b_backflip,    5),
+        ("5.Cannonball", b_cannonball,  5),
+        ("6.NinjaKick",  b_ninja,       5),
         ("7.Rodeo",      b_cowboy,      7),
-        ("8.StandSurf",  b_surf,        8),
+        ("8.StandSurf",  b_surf,        5),
         ("9.Wheelie",    b_hands_clean, 5),
         ("10.Sprint",    b_run,         5),
     ]
     _write_audit_sheets(audit_banks, SCRATCH_DIR)
 
     preview_info = [
-        ("welding_mask_only",   "1 · Welding Mask Only (Visor Peek-a-Boo)", b_visor,       8, 12),
-        ("factory_welding",     "2 · Welding Factory Torch & Sparks",       b_weld,        8, 12),
-        ("skateboard_kickflip", "3 · Air-Toss -> Catch -> Kickflip!",       b_skate,      10, 14),
-        ("bar_backflip",        "4 · 360° Acrobatic Backflip",              b_backflip,    8, 14),
-        ("somersault_roll",     "5 · Tucked Forward Super Cannonball",      b_cannonball,  8, 16),
-        ("ninja_bo_kick",       "6 · Ninja Master Bo-Staff Flying Kick",    b_ninja,       8, 14),
+        ("welding_mask_only",   "1 · Welding Mask Only (Visor Peek-a-Boo)", b_visor,       5, 10),
+        ("factory_welding",     "2 · Welding Factory Torch & Sparks",       b_weld,        5, 12),
+        ("skateboard_kickflip", "3 · Air-Toss -> Catch -> Kickflip!",       b_skate,       6, 14),
+        ("bar_backflip",        "4 · 360° Acrobatic Backflip",              b_backflip,    5, 14),
+        ("somersault_roll",     "5 · Tucked Forward Super Cannonball",      b_cannonball,  5, 15),
+        ("ninja_bo_kick",       "6 · Ninja Master Bo-Staff Flying Kick",    b_ninja,       5, 14),
         ("cowboy_rodeo",        "7 · Cowboy Rodeo on Mega Man",             b_cowboy,      7, 14),
-        ("stand_bar_surf",      "8 · True-Scale Stand & Surf · Fast Wheels",b_surf,        8, 16),
+        ("stand_bar_surf",      "8 · True-Scale Stand & Surf · Fast Wheels",b_surf,        5, 15),
         ("hands_up_kick_clean", "9 · Comedy Wheelie Hands-Up & Kick",       b_hands_clean, 5, 14),
         ("run_sprint",          "10 · Sprint w/ Mega Man (All 8 Angles)",   b_run,         5, 14),
     ]
