@@ -109,8 +109,8 @@ or run BAKOQUAKE again and pick your Quake id1 folder."
     }
 done
 
-# 1a. Quake's own lightning gun back, from your pak0.pak. A loose file in the userdir's BakersfieldQuake (the last folder
-#     the engine adds) beats every pk3, in the bundle too. Never stops the game.
+# 1a. Quake's own lightning gun back, from your pak0.pak, as zzzz_stock_lg.pk3 in the userdir's BakersfieldQuake (the last
+#     folder the engine adds, so its pk3s beat the bundle's). Never stops the game.
 if [ -f "$GAME/tools/find-quake-paks.sh" ]; then
     # shellcheck source=../../tools/find-quake-paks.sh
     . "$GAME/tools/find-quake-paks.sh" && bq_restore_stock_lg "$USERDIR"

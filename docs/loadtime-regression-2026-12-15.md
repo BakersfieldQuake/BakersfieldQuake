@@ -66,6 +66,36 @@ driver frames. It belongs under `source/mm_tools/perf/` if it is kept.
 The 8 s stall on `progs/ds_classic_scr_active.png` did not reproduce here, with or without `pretty.cfg`. It is a
 512x512 PNG that loads in 0 ms.
 
+## Loose progs/ folders: about 8 s on every map
+
+The runs above use an isolated user folder. With the layout `Play.cmd` uses (`-userdir` = `-basedir`, built as a
+hard-linked copy of the install, `--quiet`), the sampler put 31% of a bakersfielddowntown load in `GetFileAttributesW`.
+For every model texture the engine looks on disk for about 40 optional files (`_norm`, `_glow`, `_gloss`... as
+`.tga/.png/.jpg`). The November `fs_dircache` patch skips that only for first-level folders that do not exist, and
+every install had two `progs/` folders:
+
+- `quake15/progs/`, shipped by every package since v1.0: byte-identical copies of `q15.pk3` entries, plus four unused
+  `- Copy` models in the early ones.
+- `BakersfieldQuake/progs/v_light.mdl`, written by the launchers on every launch so that id's lightning gun beats the
+  mod's pk3s.
+
+The fix:
+- CI drops `quake15/progs/` after checking that each file matches its `q15.pk3` entry.
+- The release check now fails on any loose `progs/` folder in a game folder.
+- The launchers (`find-quake-paks.ps1/.sh`, run by Play and Start Server on Windows and Linux and by the macOS app)
+  write the stock model into `BakersfieldQuake/zzzz_stock_lg.pk3`. That name sorts after every `zz_` overlay, and
+  the updater's stray check only looks at `zz_` names. They then pack and remove an old loose copy, delete the old
+  `quake15/progs` files by name, and remove the folders once they are empty. The engine confirms
+  `progs/v_light.mdl is in package zzzz_stock_lg.pk3`.
+
+| bakersfielddowntown, release layout, build 172 | Runs | In game after the map command |
+|---|---|---|
+| with the two loose `progs/` folders | 34.6 s, 29.0 s | 31.8 s on average |
+| without them | 24.9 s, 24.8 s, 21.5 s | 23.7 s on average |
+
+`GetFileAttributesW` drops out of the profile. What is left: zlib inflate (16%, PNGs stored deflated inside the
+base pk3s), PNG decode and mipmaps in the engine (about 44%), and GPU allocations in the driver (about 12%).
+
 ## Still open
 
 - The menu font is still built twice, by both `quake.rc` and `m_init`, which costs about 80 MB. The first set is never

@@ -6,7 +6,7 @@
 # different pak0.pak, so rerelease / "Quake Enhanced" folders are skipped. Exit code 0 = paks are in place.
 #
 # With the paks in place it also puts Quake's original first-person lightning gun back (Restore-StockLightningGun), so
-# Play.cmd and Start Server.cmd call it again whenever that file is missing.
+# Play.cmd and Start Server.cmd call it again whenever BakersfieldQuake\zzzz_stock_lg.pk3 is missing.
 param([Parameter(Mandatory = $true)][string]$Root)
 
 $ErrorActionPreference = 'SilentlyContinue'
@@ -26,44 +26,85 @@ function Test-Mdl ([string]$path) {
     } finally { $s.Close() }
 }
 
-# The mod's base pk3s replace progs/v_light.mdl. A loose file beats every pk3 in a game folder, so copy id's original out
-# of the player's own id1\pak0.pak to BakersfieldQuake\progs\ (id Software data: never committed or packaged). Never
-# throws: the game just keeps the mod's model.
-function Restore-StockLightningGun {
-    $out = "$Root\BakersfieldQuake\progs\v_light.mdl"
-    $tmp = "$Root\BakersfieldQuake\progs\v_light.$PID.tmp"
+# A whole-looking pk3 holding the model: zip signature, at least 20000 bytes.
+function Test-LgPk3 ([string]$path) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+    $s = [IO.File]::OpenRead($path)
     try {
-        if (Test-Mdl $out) { return }
+        $h = New-Object byte[] 4
+        return $s.Length -ge 20000 -and $s.Read($h, 0, 4) -eq 4 -and [BitConverter]::ToString($h) -eq '50-4B-03-04'
+    } finally { $s.Close() }
+}
+
+# The mod's base pk3s replace progs/v_light.mdl. id's original is copied out of the player's own id1\pak0.pak into
+# BakersfieldQuake\zzzz_stock_lg.pk3, which sorts after every zz_ overlay and so beats them all (id Software data:
+# never committed or packaged). It used to be a loose BakersfieldQuake\progs\v_light.mdl, but any loose progs\ folder
+# makes the engine look on disk for about 40 optional files per model texture (fs_dircache only skips first-level
+# folders that do not exist): about 10 s per map load. So a loose copy (from an older launcher, or put there by the
+# player) is packed into the pk3 and removed, and the empty folders left behind are deleted. Never throws: the game
+# just keeps the mod's model.
+function Restore-StockLightningGun {
+    $gd = "$Root\BakersfieldQuake"
+    $out = "$gd\zzzz_stock_lg.pk3"
+    $loose = "$gd\progs\v_light.mdl"
+    $tmp = "$gd\stock_lg.$PID.tmp"
+    try {
         $data = $null
-        # Pak header: "PACK", dir offset, dir length. Each 64-byte entry: name[56], offset, length.
-        $pak = [IO.File]::OpenRead("$Root\id1\pak0.pak")
-        try {
-            $r = New-Object IO.BinaryReader $pak
-            if ([Text.Encoding]::ASCII.GetString($r.ReadBytes(4)) -ne 'PACK') { throw 'pak0.pak is not a pak file' }
-            $dirOfs = [long]$r.ReadUInt32()
-            $dirLen = [long]$r.ReadUInt32()
-            if ($dirLen % 64 -or $dirLen -gt 4MB -or $dirOfs + $dirLen -gt $pak.Length) { throw 'pak0.pak is damaged' }
-            $pak.Position = $dirOfs
-            $dir = $r.ReadBytes([int]$dirLen)
-            for ($i = 0; $i -lt $dir.Length; $i += 64) {
-                if ([Text.Encoding]::ASCII.GetString($dir, $i, 56).Split([char]0)[0] -ne 'progs/v_light.mdl') { continue }
-                $ofs = [long][BitConverter]::ToUInt32($dir, $i + 56)
-                $len = [long][BitConverter]::ToUInt32($dir, $i + 60)
-                if ($len -gt 1MB -or $ofs + $len -gt $pak.Length) { throw 'pak0.pak is damaged' }
-                $pak.Position = $ofs
-                $data = $r.ReadBytes([int]$len)
-                break
-            }
-        } finally { $pak.Close() }
-        if (-not $data) { throw 'pak0.pak has no progs/v_light.mdl' }
-        [void][IO.Directory]::CreateDirectory("$Root\BakersfieldQuake\progs")
-        [IO.File]::WriteAllBytes($tmp, $data)
-        if (-not (Test-Mdl $tmp)) { throw 'progs/v_light.mdl in pak0.pak is not a Quake model' }
-        Move-Item -LiteralPath $tmp -Destination $out -Force -ErrorAction Stop
-        Write-Host "Restored Quake's original lightning gun model from your pak0.pak."
+        if (Test-Mdl $loose) {
+            $data = [IO.File]::ReadAllBytes($loose)
+        } elseif (-not (Test-LgPk3 $out)) {
+            # Pak header: "PACK", dir offset, dir length. Each 64-byte entry: name[56], offset, length.
+            $pak = [IO.File]::OpenRead("$Root\id1\pak0.pak")
+            try {
+                $r = New-Object IO.BinaryReader $pak
+                if ([Text.Encoding]::ASCII.GetString($r.ReadBytes(4)) -ne 'PACK') { throw 'pak0.pak is not a pak file' }
+                $dirOfs = [long]$r.ReadUInt32()
+                $dirLen = [long]$r.ReadUInt32()
+                if ($dirLen % 64 -or $dirLen -gt 4MB -or $dirOfs + $dirLen -gt $pak.Length) { throw 'pak0.pak is damaged' }
+                $pak.Position = $dirOfs
+                $dir = $r.ReadBytes([int]$dirLen)
+                for ($i = 0; $i -lt $dir.Length; $i += 64) {
+                    if ([Text.Encoding]::ASCII.GetString($dir, $i, 56).Split([char]0)[0] -ne 'progs/v_light.mdl') { continue }
+                    $ofs = [long][BitConverter]::ToUInt32($dir, $i + 56)
+                    $len = [long][BitConverter]::ToUInt32($dir, $i + 60)
+                    if ($len -gt 1MB -or $ofs + $len -gt $pak.Length) { throw 'pak0.pak is damaged' }
+                    $pak.Position = $ofs
+                    $data = $r.ReadBytes([int]$len)
+                    break
+                }
+            } finally { $pak.Close() }
+            if (-not $data) { throw 'pak0.pak has no progs/v_light.mdl' }
+            [IO.File]::WriteAllBytes($tmp, $data)
+            $ok = Test-Mdl $tmp
+            Remove-Item -LiteralPath $tmp -Force
+            if (-not $ok) { throw 'progs/v_light.mdl in pak0.pak is not a Quake model' }
+        }
+        if ($data) {
+            Add-Type -AssemblyName System.IO.Compression
+            [void][IO.Directory]::CreateDirectory($gd)
+            $fs = [IO.File]::Open($tmp, [IO.FileMode]::Create)
+            try {
+                $zip = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create)
+                $e = $zip.CreateEntry('progs/v_light.mdl', [IO.Compression.CompressionLevel]::NoCompression)
+                $w = $e.Open(); $w.Write($data, 0, $data.Length); $w.Close()
+                $zip.Dispose()
+            } finally { $fs.Close() }
+            if (-not (Test-LgPk3 $tmp)) { throw 'the pk3 came out damaged' }
+            Move-Item -LiteralPath $tmp -Destination $out -Force -ErrorAction Stop
+            if (-not (Test-Path -LiteralPath $loose)) { Write-Host "Restored Quake's original lightning gun model from your pak0.pak." }
+        }
     } catch {
         Write-Host "  warning: could not restore the original lightning gun model: $_"
         Remove-Item -LiteralPath $tmp -Force
+    }
+    if (Test-LgPk3 $out) { Remove-Item -LiteralPath $loose -Force }
+    # Packages up to v1.172 shipped quake15\progs\: copies of q15.pk3 entries, plus a few unused "- Copy" models. The
+    # updater deletes the files it still tracks, never the folders. Only these names go, then the folders if empty.
+    foreach ($f in @('gib_sBoss.mdl', 'QC\g_shot.mdl', 'QC\p_ssg.log', 'QC\p_ssg.md3', 'QC\v_shot2.mdl', 'centered\QC\v_shot2.mdl', 'centered\v_laserg.mdl', 'centered\v_light.mdl', 'centered\v_nail.mdl', 'centered\v_nail2 - Copy.mdl', 'centered\v_nail2.mdl', 'centered\v_nail2_barrel.mdl', 'centered\v_nail2_barrel.mdl_0.png', 'centered\v_nail2_barrel.mdl_0_glow.png', 'centered\v_rock.mdl', 'centered\v_rock2 - Copy.mdl', 'centered\v_rock2.mdl', 'centered\v_shot - Copy.mdl', 'centered\v_shot.mdl', 'centered\v_shot2 - Copy (2).mdl', 'centered\v_shot2 - Copy.mdl', 'centered\v_shot2.mdl', 'centered\v_shot_doom.mdl')) {
+        Remove-Item -LiteralPath "$Root\quake15\progs\$f" -Force
+    }
+    foreach ($d in @("$gd\progs", "$Root\quake15\progs\centered\QC", "$Root\quake15\progs\centered", "$Root\quake15\progs\QC", "$Root\quake15\progs")) {
+        try { [IO.Directory]::Delete($d) } catch { }   # not recursive: only an empty folder goes
     }
 }
 

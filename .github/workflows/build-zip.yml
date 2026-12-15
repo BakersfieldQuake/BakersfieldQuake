@@ -222,6 +222,27 @@ jobs:
             rm -f out/BAKOQUAKE/BakersfieldQuake/maps/$m.* out/BAKOQUAKE/BakersfieldQuake/levelshots/$m.jpg
           done
           rm -f out/BAKOQUAKE/BakersfieldQuake/zz_hart.pk3 out/BAKOQUAKE/BakersfieldQuake/zz_bakersfieldish.pk3 out/BAKOQUAKE/BakersfieldQuake/zz_parkour.pk3 out/BAKOQUAKE/BakersfieldQuake/bm_up_30.cfg
+          # quake15/progs/ held copies of q15.pk3 entries. Any loose progs/ folder makes the engine look on disk for about 40
+          # optional files per model texture (fs_dircache only skips first-level folders that do not exist): about 10 s per
+          # map load. Drop it once every file is checked to be in q15.pk3 byte for byte (the launchers clean old installs).
+          if [ -d out/BAKOQUAKE/quake15/progs ]; then
+            python -I - out/BAKOQUAKE/quake15 <<'PY' || exit 1
+          import os, sys, zipfile
+          root = sys.argv[1]
+          z = zipfile.ZipFile(os.path.join(root, "q15.pk3"))
+          names = {n.lower(): n for n in z.namelist()}
+          bad = []
+          for d, _, files in os.walk(os.path.join(root, "progs")):
+              for f in files:
+                  rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+                  n = names.get(rel.lower())
+                  if n is None or z.read(n) != open(os.path.join(d, f), "rb").read():
+                      bad.append(rel)
+          if bad:
+              sys.exit("quake15 loose files that differ from q15.pk3 (pack them into a pk3 instead): %s" % bad)
+          PY
+            rm -rf out/BAKOQUAKE/quake15/progs
+          fi
           base_bakersfield=$(sha256sum out/BAKOQUAKE/BakersfieldQuake/bakersfield.pk3 | awk '{print $1}')
           base_q15=$(sha256sum out/BAKOQUAKE/quake15/q15.pk3 | awk '{print $1}')
           base_maps=$(LC_ALL=C sha256sum out/BAKOQUAKE/BakersfieldQuake/maps/*.bsp | sha256sum | awk '{print $1}')
@@ -1266,13 +1287,15 @@ jobs:
               for marker in (b"misc_vehicle_rocketrider", b"progs/rocket_rider.md3", b"progs/rocket_rider_rider.md3"):
                   if marker not in progs_raw:
                       errors.append(f"BakersfieldQuake/progs.dat missing expected symbol/string {marker.decode('ascii')}")
-          # the launchers copy progs/v_light.mdl out of the player's own pak0.pak: it is id Software's file
+          # the launchers copy progs/v_light.mdl out of the player's own pak0.pak into zzzz_stock_lg.pk3: it is id Software's file
           for game in ("id1", "quake15", "BakersfieldQuake"):
               for d, _, files in os.walk(os.path.join(root, game)):
                   for f in files:
                       rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
-                      if rel.lower().endswith("/progs/v_light.mdl"):
+                      if rel.lower().endswith(("/progs/v_light.mdl", "/zzzz_stock_lg.pk3")):
                           errors.append(f"{rel} may be id Software's model and must not ship")
+                      elif "/progs/" in rel.lower() and rel.count("/") >= 2:
+                          errors.append(f"{rel}: a loose progs/ folder in a game folder adds about 10 s to every map load; ship it in a pk3")
           for rel in ("id1/pak0.pak", "id1/pak1.pak"):
               if os.path.exists(os.path.join(root, rel)):
                   errors.append(f"{rel} is id Software's paid Quake data and must not ship (the launchers find the player's own)")

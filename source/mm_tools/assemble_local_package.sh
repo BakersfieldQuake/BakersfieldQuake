@@ -32,7 +32,10 @@ mkdir -p "$(dirname "$OUT")"
 # Copy-on-write clone where the filesystem has it (APFS, btrfs, XFS): instant, shares blocks with the base.
 if [ "$(uname -s)" = Darwin ]; then cp -Rc "$BASE" "$OUT"; else cp -R --reflink=auto "$BASE" "$OUT"; fi
 G="$OUT/BakersfieldQuake"
-rm -f "$G/progs/v_light.mdl"   # a played base holds id's model (the launchers extract it); never package it
+rm -f "$G/progs/v_light.mdl" "$G/zzzz_stock_lg.pk3"   # a played base holds id's model (the launchers extract it); never package it
+rmdir "$G/progs" 2>/dev/null || true
+# quake15/progs/ held copies of q15.pk3 entries; a loose progs/ folder costs about 10 s per map load (as in CI)
+rm -rf "$OUT/quake15/progs"
 
 step "overlay repo configs and tools"
 # lan_server.cfg is written at run time by tools/lanscan, so the repo copy is not shipped (as in CI).

@@ -97,9 +97,11 @@ bq_install_paks() {
         echo "  copied pak0.pak + pak1.pak into $root/id1/"
 }
 
-# The mod's base pk3s replace progs/v_light.mdl (the first-person lightning gun). A loose file beats every pk3 in a game
-# folder, so id's original is copied out of the player's own id1/pak0.pak to BakersfieldQuake/progs/. It is id Software
-# data: made on the player's PC only, never committed or packaged.
+# The mod's base pk3s replace progs/v_light.mdl (the first-person lightning gun). id's original is copied out of the
+# player's own id1/pak0.pak into BakersfieldQuake/zzzz_stock_lg.pk3, which sorts after every zz_ overlay and so beats
+# them all. It is id Software data: made on the player's PC only, never committed or packaged. It used to be a loose
+# BakersfieldQuake/progs/v_light.mdl, but any loose progs/ folder makes the engine look on disk for about 40 optional
+# files per model texture (fs_dircache only skips first-level folders that do not exist): about 10 s per map load.
 
 # A whole-looking Quake model: "IDPO", version 6, at least 20000 bytes (id's lightning gun is 56204). Not pinned to one
 # hash, so any genuine pak edition is accepted, and a larger model the player put there on purpose is left alone.
@@ -129,22 +131,71 @@ _bq_pak_lg_entry() {
         } }'
 }
 
-# bq_restore_stock_lg <root>: <root>/id1/pak0.pak -> <root>/BakersfieldQuake/progs/v_light.mdl. Run on every launch:
-# does nothing when the file is already there, and never fails (the game just keeps the mod's model).
+# A whole-looking pk3 holding the model: zip signature, at least 20000 bytes.
+_bq_is_lg_pk3() {
+    [ -f "$1" ] && [ $(($(wc -c <"$1"))) -ge 20000 ] && [ "$(head -c 4 "$1" | od -An -tx1 | tr -d ' \n')" = 504b0304 ]
+}
+
+_bq_le() {   # _bq_le <value> <bytes>: the value as raw little-endian bytes
+    local v=$1 n=$2 s=""
+    while [ "$n" -gt 0 ]; do s="$s\\$(printf %03o $((v & 255)))"; v=$((v >> 8)); n=$((n - 1)); done
+    printf "$s"
+}
+
+# _bq_write_pk3 <file> <name inside> <out>: a one-entry, uncompressed zip. The CRC-32 is the one gzip writes in its
+# trailer (same polynomial as zip), so nothing beyond gzip, od and the shell is needed.
+_bq_write_pk3() {
+    local src="$1" name="$2" out="$3" size nl crc
+    size=$(($(wc -c <"$src"))); nl=${#name}
+    set -- $(gzip -c -n <"$src" 2>/dev/null | tail -c 8 | head -c 4 | od -An -tu1)
+    [ "$#" = 4 ] || return 1
+    crc=$(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
+    {
+        printf 'PK\003\004'; _bq_le 20 2; _bq_le 0 6; _bq_le 33 2; _bq_le "$crc" 4; _bq_le "$size" 4; _bq_le "$size" 4
+        _bq_le "$nl" 2; _bq_le 0 2; printf %s "$name"; cat "$src"
+        printf 'PK\001\002'; _bq_le 20 2; _bq_le 20 2; _bq_le 0 6; _bq_le 33 2; _bq_le "$crc" 4; _bq_le "$size" 4
+        _bq_le "$size" 4; _bq_le "$nl" 2; _bq_le 0 16; printf %s "$name"
+        printf 'PK\005\006'; _bq_le 0 4; _bq_le 1 2; _bq_le 1 2; _bq_le $((46 + nl)) 4; _bq_le $((30 + nl + size)) 4; _bq_le 0 2
+    } >"$out" 2>/dev/null && [ $(($(wc -c <"$out"))) = $((98 + 2 * nl + size)) ]
+}
+
+# bq_restore_stock_lg <root>: <root>/id1/pak0.pak -> <root>/BakersfieldQuake/zzzz_stock_lg.pk3. Run on every launch:
+# does nothing when the pk3 is already there, and never fails (the game just keeps the mod's model). A loose
+# progs/v_light.mdl (from an older launcher, or put there by the player) is packed into the pk3 and removed, and the
+# empty folders left behind are deleted.
 bq_restore_stock_lg() {
-    local out="$1/BakersfieldQuake/progs/v_light.mdl" tmp="$1/BakersfieldQuake/progs/v_light.$$.tmp" pak ofs len
-    _bq_is_mdl "$out" && return 0
-    pak="$(_bq_pick "$1/id1" pak0.pak)" || return 0
-    read -r ofs len <<<"$(_bq_pak_lg_entry "$pak")"
-    case "$ofs/$len" in /*|*/|*[!0-9/]*) len="" ;; esac
-    # Temp file + rename, and the copy must have the exact length the pak lists (a cut-off pak gives fewer bytes).
-    if [ -n "$len" ] && [ "$len" -le 1048576 ] && mkdir -p "${out%/*}" 2>/dev/null &&
-            tail -c +$((ofs + 1)) "$pak" 2>/dev/null | head -c "$len" 2>/dev/null >"$tmp" &&
-            [ $(($(wc -c <"$tmp"))) = "$len" ] && _bq_is_mdl "$tmp" && mv -f "$tmp" "$out" 2>/dev/null; then
-        echo "Restored Quake's original lightning gun model from your pak0.pak."
-    else
-        rm -f "$tmp" 2>/dev/null
-        echo "  warning: could not copy the original lightning gun model out of $pak; keeping the mod's." >&2
+    local gd="$1/BakersfieldQuake" pk3 loose mdl tmp pak ofs len d
+    pk3="$gd/zzzz_stock_lg.pk3" loose="$gd/progs/v_light.mdl" mdl="" tmp="$gd/stock_lg.$$.tmp"
+    if _bq_is_mdl "$loose"; then
+        mdl="$loose"
+    elif ! _bq_is_lg_pk3 "$pk3" && pak="$(_bq_pick "$1/id1" pak0.pak)"; then
+        read -r ofs len <<<"$(_bq_pak_lg_entry "$pak")"
+        case "$ofs/$len" in /*|*/|*[!0-9/]*) len="" ;; esac
+        # the copy must have the exact length the pak lists (a cut-off pak gives fewer bytes)
+        if [ -n "$len" ] && [ "$len" -le 1048576 ] && mkdir -p "$gd" 2>/dev/null &&
+                tail -c +$((ofs + 1)) "$pak" 2>/dev/null | head -c "$len" 2>/dev/null >"$tmp.mdl" &&
+                [ $(($(wc -c <"$tmp.mdl"))) = "$len" ] && _bq_is_mdl "$tmp.mdl"; then
+            mdl="$tmp.mdl"
+        else
+            echo "  warning: could not copy the original lightning gun model out of $pak; keeping the mod's." >&2
+        fi
     fi
+    if [ -n "$mdl" ]; then
+        if _bq_write_pk3 "$mdl" progs/v_light.mdl "$tmp" && _bq_is_lg_pk3 "$tmp" && mv -f "$tmp" "$pk3" 2>/dev/null; then
+            [ "$mdl" = "$loose" ] || echo "Restored Quake's original lightning gun model from your pak0.pak."
+        else
+            echo "  warning: could not write $pk3; keeping the mod's lightning gun." >&2
+        fi
+    fi
+    rm -f "$tmp" "$tmp.mdl" 2>/dev/null
+    _bq_is_lg_pk3 "$pk3" && rm -f "$loose" 2>/dev/null
+    # Packages up to v1.172 shipped quake15/progs/: copies of q15.pk3 entries, plus a few unused "- Copy" models. The
+    # updater deletes the files it still tracks, never the folders. Only these names go, then the folders if empty.
+    for d in "gib_sBoss.mdl" "QC/g_shot.mdl" "QC/p_ssg.log" "QC/p_ssg.md3" "QC/v_shot2.mdl" "centered/QC/v_shot2.mdl" "centered/v_laserg.mdl" "centered/v_light.mdl" "centered/v_nail.mdl" "centered/v_nail2 - Copy.mdl" "centered/v_nail2.mdl" "centered/v_nail2_barrel.mdl" "centered/v_nail2_barrel.mdl_0.png" "centered/v_nail2_barrel.mdl_0_glow.png" "centered/v_rock.mdl" "centered/v_rock2 - Copy.mdl" "centered/v_rock2.mdl" "centered/v_shot - Copy.mdl" "centered/v_shot.mdl" "centered/v_shot2 - Copy (2).mdl" "centered/v_shot2 - Copy.mdl" "centered/v_shot2.mdl" "centered/v_shot_doom.mdl"; do
+        rm -f "$1/quake15/progs/$d" 2>/dev/null
+    done
+    for d in "$gd/progs" "$1/quake15/progs/centered/QC" "$1/quake15/progs/centered" "$1/quake15/progs/QC" "$1/quake15/progs"; do
+        rmdir "$d" 2>/dev/null
+    done
     return 0
 }
