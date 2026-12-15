@@ -80,6 +80,23 @@ both places, and commit the effectinfo block and `johnbomb_vm.qc` with it.
 
 ## Testing
 
+### Paycheck Rider artwork
+
+The eight views in `source/mm_tools/paycheck_rider_hd/art/` supply the rider's new textures. The release workflow and local package script build `zz_paycheck.pk3` after fetching `zz_johnbomb.pk3`. Zircon loads the external `progs/paycheck_rider_hd.spr32_<index>.png` for each rider frame at four times the embedded dimensions on both axes. The original sprite still supplies all pivots, frame numbers, final crash debris and the empty end frames.
+
+To rebuild from the mod directory with the workflow's pinned NumPy and Pillow versions, run
+
+```sh
+python source/mm_tools/paycheck_rider_hd/build_paycheck_pk3.py zz_johnbomb.pk3 zz_paycheck.pk3
+python source/mm_tools/paycheck_rider_hd/build_john_html.py zz_johnbomb.pk3 zz_paycheck.pk3 docs/johnbomb/John-Paycheck-Rider-HD.html
+```
+
+The offline viewer exports the transparent source art. Its animation previews use the game textures with brightness adjusted for a browser. The 45° view uses the 1024 × 1536 portrait. The other seven views come from two turnaround sheets. The [art prompts](../prompts/paycheck-rider-hd.md) record the video frame choices.
+
+To check loading in the Zircon console, run `modelprecache progs/paycheck_rider_hd.spr32` followed by `r_texturestats`. Frame 20 should use a 392 × 544 RGBA texture, about 833 KiB before mipmaps.
+
+### Gameplay
+
 Test cheats, available with sv_cheats or in single player:
 
 - `impulse 161`: a John Bomb in your hand.

@@ -141,6 +141,7 @@ fetch_pk3 hats https://bakersfield.larrywew.fun/pk3/zz_hats-5522f13f.pk3 \
     5522f13ffc5203c1a08807357b1932d4fa06ca03154b347f9e60c2a541955bb5
 fetch_pk3 johnbomb https://bakersfield.larrywew.fun/pk3/zz_johnbomb-e7acc2db.pk3 \
     e7acc2db6de3259e406f3f7f04e77b2543b492af30c1be631175dab20f0ffef4
+pk3 paycheck -I "$M/paycheck_rider_hd/build_paycheck_pk3.py" "$G/zz_johnbomb.pk3"
 fetch_pk3 jessjet https://bakersfield.larrywew.fun/pk3/zz_jessjet-b45c1daf.pk3 \
     b45c1dafff1483be1cae25e9b618098b1794f23a548cc6dc8d9edd58c5fca2da
 pk3 johnbird -I "$M/build_john_bird_pk3.py" --base-pk3 "$BASE/BakersfieldQuake/zz_johnbird.pk3" --out-pk3

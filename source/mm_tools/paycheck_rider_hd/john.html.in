@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>John • Paycheck Rider | Bakersfield Quake</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#102d38;--sun:#ffd379;--paper:#fff3d5;--muted:#acccd0;color:var(--paper);background:var(--ink);font:16px/1.2 "Segoe UI",Arial,sans-serif}
+body,h1{margin:0}body{min-height:100svh;display:grid;grid-template-rows:1fr auto}
+button,a,select{appearance:none;background:transparent;color:inherit;cursor:pointer;border:none;text-decoration:none;font:inherit;font-weight:650;display:inline-flex;gap:8px;align-items:center;justify-content:center;min-height:42px;border-radius:8px;padding:0 12px}
+button:hover,a:hover,select:hover{background-color:#ffffff16}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #ff9857;outline-offset:2px}
+button[aria-pressed=true]{color:var(--sun);background:#ffd37917}
+svg{display:block}svg.icon{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+#stage{position:relative;isolation:isolate;overflow:hidden;min-height:max(385px,62svh);touch-action:pan-y;user-select:none;background:#8ed5ce;color:var(--ink)}
+#plate{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.brand{display:flex;position:absolute;align-items:center;gap:10px;top:6%;left:6%;font-size:clamp(15px,1.6vw,24px);font-weight:900;font-style:italic;letter-spacing:-.04em}
+.brand svg{width:2.5em;height:1.55em}
+h1{position:absolute;left:5%;top:17%;width:min(44vw,62svh);transform:rotate(-5deg) skewX(-13deg)}
+h1 svg{width:100%;overflow:visible;filter:drop-shadow(0 4px 0 #ffedbd)}
+h1 svg{fill:var(--ink);fill-rule:evenodd}
+#holder{position:absolute;inset:2% 6% 3% 45%;display:flex;align-items:center;justify-content:center;cursor:zoom-in}
+#holder:before{content:"";position:absolute;width:65%;bottom:3%;height:4%;border-radius:50%;background:#101e25a3;filter:blur(5px)}
+#rider{display:block;width:100%;height:100%;object-fit:contain;position:relative;pointer-events:none}
+#rider.tile{height:93%}
+#rider.animated{height:112%;max-width:115%;width:115%;flex:none}
+#stage.inspect{background:repeating-conic-gradient(#cfdbd9 0 25%,#e5edea 0 50%) 50% / 30px 30px}
+.inspect #plate,.inspect .brand,.inspect h1,.inspect #holder:before,.zoom h1,.zoom .brand,.zoom #holder:before{display:none}
+.inspect #holder,.zoom #holder{left:0;right:0}
+#stage.zoom{touch-action:none}
+.zoom #holder{cursor:grab}.zoom #holder:active{cursor:grabbing}
+.zoom #rider{transform:translate(var(--x,0px),var(--y,0px)) scale(2.2)}
+#tools{position:absolute;right:2.5%;top:4%;display:flex;gap:6px}
+#tools button,.arrow{background:#102d38ea;color:var(--paper);padding:0;width:42px;border-radius:50%}
+#tools button:hover,.arrow:hover{background:#234d58}
+#tools button[aria-pressed=true]{color:var(--ink);background:var(--sun)}
+.arrow{position:absolute;top:52%;transform:translateY(-50%)}#prev{left:2.5%}#next{right:2.5%}
+#stage:not(.inspect,.zoom) #prev{left:46%}
+footer{margin:auto;width:min(100%,1160px);padding:14px 28px 22px}
+.bar,.group,.details{display:flex;align-items:center}.bar{gap:20px;justify-content:space-between;margin-bottom:14px}
+.group{gap:6px}.details{flex-direction:column;align-items:flex-start;gap:3px;min-width:170px}
+#caption{font-size:20px;font-weight:750;letter-spacing:-.025em}#size{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+#save{background:var(--sun);color:var(--ink);padding:0 20px}#save:hover{background:#ffe1a5}
+.player{display:flex;align-items:center;border:1px solid #50707a;border-radius:9px}
+#play{width:44px;padding:0;border-right:1px solid #50707a;border-radius:8px 0 0 8px}
+#play svg{width:16px}
+.select{position:relative}.select svg{position:absolute;right:10px;top:13px;width:17px;height:17px;pointer-events:none}
+select{padding-right:32px;min-width:96px}option{background:var(--ink)}#compare{margin-left:5px}
+#angles{display:grid;grid-template-columns:repeat(8,1fr);gap:10px}
+#angles button{display:flex;position:relative;flex-direction:column;gap:4px;background:#234550;color:#cfe0dc;padding:7px 0 5px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;border:2px solid transparent}
+#angles button:hover{background:#325a65}#angles button[aria-pressed=true]{color:var(--ink);background:var(--sun)}
+#angles img{object-fit:contain;height:clamp(50px,9svh,108px);width:94%;pointer-events:none}
+[hidden]{display:none!important}
+@media(max-width:810px){footer{padding:12px 14px 16px}#angles{gap:5px}.bar{gap:6px}#save{padding:0 13px}.details{min-width:144px}#caption{font-size:17px}.group{gap:0}#compare{margin:0}.brand{left:4%}}
+@media(max-width:660px),(max-aspect-ratio:4/5){
+#stage{min-height:max(370px,57svh)}#plate{object-fit:cover;object-position:62% bottom}
+.brand{display:none}h1{width:min(47vw,26svh);left:5%;top:5%}h1 svg{filter:drop-shadow(0 2px 0 #ffedbd)}
+#holder{inset:17% 4% 2% 4%}#stage:not(.inspect,.zoom) #prev{left:2.5%}
+#stage:not(.inspect,.zoom) #rider{object-position:center bottom}
+#stage:not(.inspect,.zoom) #rider.animated{bottom:1%}
+.zoom #holder,.inspect #holder{top:4%}#tools button,.arrow{width:36px;min-height:36px}
+#tools{right:4%;top:4%}.bar{display:grid;grid-template-columns:1fr auto;margin-bottom:10px;gap:10px}
+.group{grid-area:2/1/3/3;justify-content:space-between}.player{flex:1}.select,select{width:100%}#compare{margin-left:6px}
+#angles{gap:4px}#angles img{height:clamp(39px,6.8svh,70px);width:100%}#angles button{font-size:11px;padding:5px 0 4px;border-radius:5px}
+}
+@media(max-width:365px){footer{padding:10px 7px}#angles button{font-size:10px}#compare{padding:0 5px}#save{font-size:14px}}
+</style>
+<main id="stage" aria-label="John on his bicycle">
+<img id="plate" src="@SCENE@" alt="">
+<div class="brand"><svg viewBox="0 0 64 36" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true"><circle cx="44" cy="18" r="15"/><circle cx="44" cy="18" r="4"/><path d="M44 3v11m0 8v11M29 18h11m8 0h11M33 7l8 8m6 6 8 8m0-22-8 8m-6 6-8 8M30 7H0m25 9H5m22 9H11"/></svg>Bakersfield Quake</div>
+<h1 aria-label="Paycheck Rider"><svg viewBox="0 0 560 231" aria-hidden="true">
+<defs>
+<path id="p" d="M0 100V0H37Q62 0 62 24V45Q62 68 37 68H24V100ZM24 18V50H31Q38 50 38 42V26Q38 18 31 18Z"/>
+<path id="c" d="M63 41H39V26Q39 18 32 18Q24 18 24 26V74Q24 82 32 82Q39 82 39 74V57H63V75Q63 101 32 101Q0 101 0 75V25Q0 -1 32 -1Q63 -1 63 25Z"/>
+<path id="e" d="M0 0H55V20H24V39H51V58H24V80H55V100H0Z"/>
+<path id="r" d="M0 100V0H37Q62 0 62 23V35Q62 48 51 53Q62 56 62 71V100H38V70Q38 62 30 62H24V100ZM24 18V44H31Q38 44 38 36V26Q38 18 31 18Z"/>
+</defs>
+<use href="#p"/>
+<path d="M62 100L79 0H116L132 100H107L105 80H89L87 100ZM91 61H103L97 16Z"/>
+<path d="M122 0H148L157 41L166 0H191L169 65V100H145V65Z"/>
+<use href="#c" x="192"/>
+<path d="M263 0H287V38H302V0H326V100H302V58H287V100H263Z"/>
+<use href="#e" x="335"/><use href="#c" x="397"/>
+<path d="M468 0H492V40L510 0H537L512 47L538 100H510L492 58V100H468Z"/>
+<g transform="translate(0 115) scale(1.08 1.12)">
+<use href="#r"/><path d="M71 0H95V100H71Z"/>
+<path d="M104 0H139Q167 0 167 25V75Q167 100 139 100H104ZM128 19V81H135Q143 81 143 72V28Q143 19 135 19Z"/>
+<use href="#e" x="176"/><use href="#r" x="239"/>
+</g>
+<path fill="#d64b25" d="M357 141h186l-16 21H357z"/><path fill="#f28737" d="M357 172h163l-16 21H357z"/><path fill="#ffbe46" d="M357 203h140l-16 21H357z"/>
+</svg></h1>
+<div id="holder"><img id="rider" draggable="false" alt="John in a tan suit holding a paycheck on a vintage bronze bicycle" src="@HERO@"></div>
+<button id="prev" class="arrow" aria-label="Previous angle"><svg class="icon" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<button id="next" class="arrow" aria-label="Next angle"><svg class="icon" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+<div id="tools">
+<button id="backdrop" aria-label="Show transparency" title="Transparency" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path fill="currentColor" stroke="none" d="M3 3h6v6H3zm12 0h6v6h-6zM9 9h6v6H9zm-6 6h6v6H3zm12 0h6v6h-6z"/></svg></button>
+<button id="zoom" title="Zoom and drag" aria-label="Zoom and drag" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path id="plus" d="M10 7v6"/></svg></button>
+</div>
+</main>
+<footer>
+<div class="bar">
+<div class="details" aria-live="polite"><span id="caption">John · 45°</span><span id="size">1024 × 1536 px</span></div>
+<div class="group">
+<div class="player">
+<button id="play" aria-label="Play" title="Play"><svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path id="symbol" fill="currentColor" d="M5 3l15 9-15 9z"/></svg></button>
+<div class="select"><select id="mode" aria-label="Animation"><option>Turntable</option><option>Ride</option><option>Wave</option><option>Hit</option><option>Crash</option></select><svg class="icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+</div>
+<button id="compare" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24"><path d="M12 2v20M8 5H3v14h5m8 0h5V5h-5"/></svg>Original</button>
+</div>
+<a id="save" download="John-045.png" href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"/></svg>Save PNG</a>
+</div>
+<div id="angles" role="group" aria-label="Viewing angle"></div>
+</footer>
+<script>
+const data=@DATA@;
+const $=id=>document.getElementById(id), rider=$("rider"), stage=$("stage"), mode=$("mode");
+data.masters[1]=rider.src;
+const clips=[null,[0,20,40],[160,12,24],[256,6,15],[304,10,18]];
+let angle=1,original=false,timer=0,cache=[],zoomed=false,x=0,y=0,start;
+function press(el,state){el.setAttribute("aria-pressed",String(state))}
+const thumbs=data.masters.map((src,i)=>{
+ const btn=document.createElement("button"),pic=new Image();
+ pic.src=src;pic.alt="";btn.append(pic,i*45+"°");btn.onclick=()=>choose(i);$("angles").append(btn);
+ return btn;
+});
+function resetPan(){x=0;y=0;pan()}
+function pan(){
+ x=Math.max(-stage.clientWidth*.55,Math.min(stage.clientWidth*.55,x));
+ y=Math.max(-stage.clientHeight*.55,Math.min(stage.clientHeight*.55,y));
+ stage.style.setProperty("--x",x+"px");stage.style.setProperty("--y",y+"px")
+}
+function show(){
+ thumbs.forEach((b,i)=>press(b,i===angle));
+ press($("compare"),original);
+ rider.className=original?"animated":angle===1?"":"tile";
+ rider.src=original?data.old[angle]:data.masters[angle];
+ $("caption").textContent=(original?"Original":"John")+" · "+angle*45+"°";
+ const pic=thumbs[angle].firstChild;
+ $("size").textContent=original?"In-game sprite":pic.naturalWidth+" × "+pic.naturalHeight+" px";
+ $("save").href=data.masters[angle];$("save").download="John-"+String(45*angle).padStart(3,"0")+".png";
+ $("save").title="Save the new transparent PNG at this angle";
+}
+function playing(on){
+ const btn=$("play");
+ btn.title=on?"Stop":"Play";btn.setAttribute("aria-label",btn.title);
+ $("symbol").setAttribute("d",on?"M5 5h14v14H5z":"M5 3l15 9-15 9z")
+}
+function stop(){clearInterval(timer);timer=0;cache=[];playing(false)}
+function choose(i){stop();angle=(8+i)%8;resetPan();show()}
+function run(){
+ stop();original=false;show();playing(true);
+ const c=clips[mode.selectedIndex];
+ if(!c){timer=setInterval(()=>{angle=(angle+1)%8;show()},470);return}
+ const [base,n,fps]=c;
+ cache=data.game.slice(base+n*angle,base+n*(angle+1)).map(src=>{const pic=new Image();pic.src=src;return pic});
+ rider.className="animated";
+ $("size").textContent=mode.value+" · "+fps+" fps";
+ let k=0;
+ timer=setInterval(()=>{
+  if(k<n)rider.src=cache[k].src;
+  if(++k>=n+(base>=256?Math.round(fps*.5):0))k=0;
+ },1000/fps)
+}
+$("play").onclick=()=>{if(timer){stop();show()}else run()};
+mode.onchange=run;
+$("compare").onclick=()=>{stop();original=!original;show()};
+$("backdrop").onclick=()=>press($("backdrop"),stage.classList.toggle("inspect"));
+$("zoom").onclick=()=>{zoomed=!zoomed;resetPan();stage.classList.toggle("zoom",zoomed);press($("zoom"),zoomed);$("plus").style.display=zoomed?"none":""};
+$("prev").onclick=()=>choose(angle-1);$("next").onclick=()=>choose(angle+1);
+stage.onpointerdown=e=>{
+ if(e.target.closest("button"))return;
+ start={x:e.clientX,y:e.clientY,tx:x,ty:y};stage.setPointerCapture(e.pointerId)
+};
+stage.onpointermove=e=>{if(start&&zoomed){x=start.tx+e.clientX-start.x;y=start.ty+e.clientY-start.y;pan()}};
+stage.onpointercancel=()=>start=null;
+stage.onpointerup=e=>{
+ if(!start)return;
+ const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;
+ if(!zoomed&&Math.abs(dx)>36)choose(angle+(dx<0?1:-1));
+ else if(Math.hypot(dx,dy)<6)$("zoom").click()
+};
+document.onkeydown=e=>{
+ if(e.target===mode)return;
+ if(e.key==="ArrowRight")choose(angle+1);
+ if(e.key==="ArrowLeft")choose(angle-1);
+ if(e.key==="Escape"){stop();original=false;if(zoomed)$("zoom").click();show()}
+ if(e.code==="Space"&&e.target===document.body){e.preventDefault();$("play").click()}
+};
+window.addEventListener("load",()=>{if(!timer)show()});
+show()
+</script>
+</html>
