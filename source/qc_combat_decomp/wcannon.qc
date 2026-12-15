@@ -162,12 +162,12 @@ float(vector from) WC_View =
 	return d;
 };
 
-// 360-degree Woo Cannon projectile (progs/wheelman_dance.spr32, 960 frames at 160x160 tight-cropped, scale 0.70):
-// Signature stunts in flight & cruising: True-Scale Stand & Surf (896), Tucked Forward Super Cannonball (768),
-// Comedy Wheelie (40), 360 Backflip (704), Ninja Flying Kick (832), Cowboy Rodeo (312), Skateboard Kickflip (624).
+// the shot: two thirds of the time he just drives (frames 8 + d * 6 + k, or the overhead / underneath views when the viewer is
+// steeply above or below him), the rest of the time one of the weird ones (WC_Think picks): 56 screaming, 136 fire-wheels,
+// 168 weightlifting bar (no jetpack frames: owner's review 2026-11-01). In the air he screams.
 float() WC_ShotCustomize =
 {
-	local float d, k, a, dz, hd, n, base, fps;
+	local float d, k, a, dz, hd;
 	local vector delta;
 
 	d = WC_View (self.origin + '0 0 24');
@@ -175,39 +175,45 @@ float() WC_ShotCustomize =
 	dz = delta_z;
 	delta_z = 0;
 	hd = vlen (delta);
-	k = floor ((time - self.wc_t0) * 16);
-	if (k < 0)
-		k = 0;
 	if (dz > hd * 1.73)
 	{
-		self.frame = 448 + d * 6 + k - 6 * floor (k / 6);
+		k = floor (time * 15);
+		k = k - 3 * floor (k / 3);
+		self.frame = 88 + d * 3 + k;
 		return TRUE;
 	}
 	if (dz > hd * 0.58)
 	{
-		self.frame = 400 + d * 6 + k - 6 * floor (k / 6);
+		k = floor (time * 15);
+		k = k - 3 * floor (k / 3);
+		self.frame = 200 + d * 3 + k;
 		return TRUE;
 	}
 	a = self.wc_anim;
 	if (self.wc_air)
+		a = 1;
+	if (a == 0)
 	{
-		if (a != 0 && a != 1 && a != 2 && a != 3 && a != 4)
-			a = 1;		// mid-air default: Tucked Forward Super Cannonball!
+		if (dz < 0 - hd * 0.55)
+		{
+			k = floor (time * 15);
+			k = k - 3 * floor (k / 3);
+			self.frame = 112 + d * 3 + k;
+			return TRUE;
+		}
+		k = floor (time * 10 + self.origin_x * 0.025);
+		k = k - 6 * floor (k / 6);
+		self.frame = 8 + d * 6 + k;
+		return TRUE;
 	}
-	base = 896; n = 8; fps = 18;
-	if (a == 1)      { base = 768; n = 8;  fps = 20; }	// Tucked Forward Super Cannonball!
-	else if (a == 2) { base = 40;  n = 5;  fps = 16; }	// Comedy Wheelie Hands-Up & Kick!
-	else if (a == 3) { base = 704; n = 8;  fps = 16; }	// 360 Acrobatic Backflip
-	else if (a == 4) { base = 832; n = 8;  fps = 16; }	// Ninja Master Bo-Staff Flying Kick
-	else if (a == 5) { base = 312; n = 7;  fps = 15; }	// Mechanical-Bull Cowboy Rodeo
-	else if (a == 6) { base = 624; n = 10; fps = 16; }	// Skateboard Kickflip
-	else if (a == 7) { base = 0;   n = 5;  fps = 15; }	// Sprint w/ Mega Man
-
-	k = floor ((time - self.wc_t0) * fps);
-	if (k < 0)
-		k = 0;
-	k = k - n * floor (k / n);
-	self.frame = base + d * n + k;
+	k = floor (time * 12);
+	k = k - 4 * floor (k / 4);
+	if (a == 1)
+		self.frame = 56 + d * 4 + k;
+	else if (a == 2)
+		self.frame = 136 + d * 4 + k;
+	else
+		self.frame = 168 + d * 4 + k;
 	return TRUE;
 };
 
@@ -883,7 +889,7 @@ void() WC_Touch =
 // his own physics, every 0.02 s: heading, gravity, driving along the floor (up ramps, over steps), the crash
 void() WC_Think =
 {
-	local float dt, g, i, rem, frac, grounded, c, sr;
+	local float dt, g, i, rem, frac, grounded, c;
 	local vector n, f, v0;
 
 	dt = time - self.wc_t;
@@ -1005,26 +1011,18 @@ void() WC_Think =
 		if (trace_fraction < 1 && !trace_startsolid && trace_plane_normal_z >= 0.7)
 			setorigin (self, trace_endpos);
 	}
-	// Cycle projectile stunts playfully: Stand & Surf, Super Cannonball, Comedy Wheelie, Backflip, Ninja Kick, Cowboy Rodeo
+	// two thirds of the time he just drives, one third one of the weird animations (screaming, fire-wheels, bar)
 	if (time >= self.wc_anim_t)
 	{
-		self.wc_anim_t = time + 0.65 + random () * 0.75;
-		sr = random ();
-		if (sr < 0.28)
-			self.wc_anim = 0;		// Stand & Surf
-		else if (sr < 0.56)
-			self.wc_anim = 1;		// Tucked Forward Super Cannonball
-		else if (sr < 0.76)
-			self.wc_anim = 2;		// Comedy Wheelie
-		else if (sr < 0.85)
-			self.wc_anim = 3;		// 360 Backflip
-		else if (sr < 0.92)
-			self.wc_anim = 4;		// Ninja Kick
-		else if (sr < 0.96)
-			self.wc_anim = 5;		// Cowboy Rodeo
+		self.wc_anim_t = time + 1 + random () * 1.2;
+		if (random () < 0.34)
+		{
+			self.wc_anim = 1 + floor (random () * 3);
+			if (self.wc_anim > 3)
+				self.wc_anim = 3;
+		}
 		else
-			self.wc_anim = 6;		// Skateboard Kickflip
-		self.wc_t0 = time;
+			self.wc_anim = 0;
 	}
 	if (autocvar_wc_debug && time >= self.wc_dbg)
 	{
@@ -1043,7 +1041,7 @@ void() WC_Think =
 void(float c) WC_Fire =
 {
 	local entity p;
-	local float a, tier, spd, pr;
+	local float a, tier, spd;
 	local vector org, aim;
 	local entity me;
 
@@ -1097,24 +1095,11 @@ void(float c) WC_Fire =
 	p.th_die = WC_Die;
 	p.fg_born = time;
 	p.wc_t = time;
-	p.wc_t0 = time;
-	pr = random ();
-	if (pr < 0.34)
-		p.wc_anim = 0;		// True-Scale Stand & Surf
-	else if (pr < 0.68)
-		p.wc_anim = 1;		// Tucked Forward Super Cannonball
-	else if (pr < 0.86)
-		p.wc_anim = 2;		// Comedy Wheelie Hands-Up & Kick
-	else if (pr < 0.94)
-		p.wc_anim = 4;		// Ninja Bo-Staff Flying Kick
-	else
-		p.wc_anim = 3;		// 360 Backflip
-	p.wc_anim_t = time + 0.65 + random () * 0.65;
 	p.wc_tier = tier;
 	p.wc_speed = spd;
 	p.wc_dir = v_forward;
 	p.angles_y = self.v_angle_y;
-	setmodel (p, "progs/wheelman_dance.spr32");
+	setmodel (p, "progs/wheelman.spr32");
 	p.scale = WC_SCALE;
 	setsize (p, '-14 -14 0', '14 14 48');
 	setorigin (p, org);
