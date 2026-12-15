@@ -50,14 +50,14 @@ airfriction 0.3
 // ---- Rising dark grey smoke column from a burning hood
 effect veh_smoke
 count 1
-type smoke
+type alphastatic
 tex 0 7
-color 0x242424 0x424242
-size 8 14
-sizeincrease 11
-alpha 38 68 175
+color 0x0c0c0c 0x1e1e1e
+size 14 24
+sizeincrease 20
+alpha 85 130 62
 originjitter 8 8 4
-velocityoffset 0 0 98
+velocityoffset 0 0 120
 velocityjitter 30 30 22
 gravity 0
 airfriction 1.1
@@ -110,7 +110,7 @@ airfriction 0.35
 
 effect veh_explode
 count 8
-type smoke
+type alphastatic
 tex 0 7
 color 0x202020 0x3c3c3c
 size 18 30
@@ -122,30 +122,84 @@ velocityjitter 150 150 95
 gravity 0
 airfriction 1.4
 
+effect veh_explode
+count 16
+type alphastatic
+tex 0 8
+color 0xffc868 0xfff8d8
+size 26 46
+sizeincrease 130
+alpha 256 256 1150
+originjitter 10 10 10
+velocityoffset 0 0 60
+velocityjitter 130 130 110
+airfriction 3
+
+effect veh_explode
+count 22
+type alphastatic
+tex 0 8
+color 0xc02400 0xff8a20
+size 16 30
+sizeincrease 46
+alpha 200 250 560
+originjitter 20 20 4
+velocityoffset 0 0 14
+velocityjitter 620 620 40
+airfriction 3.4
+
+effect veh_explode
+count 26
+type spark
+tex 0 8
+color 0xff6a08 0xffd860
+size 1.6 3.4
+alpha 256 256 120
+originjitter 20 20 14
+velocityoffset 0 0 360
+velocityjitter 420 420 260
+gravity 0.75
+bounce 1.4
+airfriction 0.25
+
+effect veh_explode
+count 14
+type alphastatic
+tex 0 7
+color 0x0c0c0c 0x262626
+size 34 60
+sizeincrease 34
+alpha 130 185 46
+originjitter 30 30 26
+velocityoffset 0 0 190
+velocityjitter 95 95 120
+gravity -0.02
+airfriction 0.85
+
 // ---- Lingering embers and thin smoke on the crumpled charred wreck
 effect veh_wreck_fire
 count 2
 type alphastatic
 tex 0 8
 color 0xc83000 0xf08820
-size 5 10
+size 10.5 21
 sizeincrease 4
-alpha 175 225 620
+alpha 190 240 470
 originjitter 18 14 4
-velocityoffset 0 0 52
+velocityoffset 0 0 95
 velocityjitter 24 24 18
 airfriction 1.6
 
 effect veh_wreck_fire
 count 1
-type smoke
+type alphastatic
 tex 0 7
-color 0x242424 0x3e3e3e
-size 7 12
-sizeincrease 8
-alpha 30 52 165
+color 0x0c0c0c 0x1e1e1e
+size 14 24
+sizeincrease 20
+alpha 85 130 62
 originjitter 18 14 5
-velocityoffset 0 0 70
+velocityoffset 0 0 120
 velocityjitter 22 22 15
 gravity 0
 airfriction 1.2
@@ -237,3 +291,230 @@ velocityoffset 0 0 45
 velocityjitter 65 65 40
 gravity 0.9
 airfriction 0.6
+
+// ---- Vehicle feel begin (veh_feel.qc, 2026-12-15): damage stages, big fires, milk, scrapes, landings, backfires
+// Flames take part of the vehicle's speed (velocitymultiplier), so they trail behind a moving one.
+effect veh_dmg_smoke
+count 1
+type alphastatic
+tex 0 7
+color 0x2a2a2a 0x444444
+size 6 10
+sizeincrease 13
+alpha 34 58 66
+originjitter 7 7 3
+velocitymultiplier 1
+velocityoffset 0 0 82
+velocityjitter 20 20 16
+gravity 0
+airfriction 1.3
+
+effect veh_dmg_fire
+count 1.1
+type alphastatic
+tex 0 7
+color 0x161616 0x2e2e2e
+size 8 14
+sizeincrease 17
+alpha 70 110 88
+originjitter 8 8 3
+velocitymultiplier 1
+velocityoffset 0 0 105
+velocityjitter 22 22 18
+gravity 0
+airfriction 1.2
+
+effect veh_dmg_fire
+count 1.6
+type alphastatic
+tex 0 8
+color 0xd84808 0xffb040
+size 5.2 10.4
+sizeincrease 8
+alpha 180 235 560
+originjitter 9 9 2
+velocitymultiplier 1
+velocityoffset 0 0 78
+velocityjitter 26 26 22
+airfriction 1.7
+
+effect veh_dmg_fire
+count 0.5
+type spark
+tex 0 8
+color 0xff8818 0xffe068
+size 0.8 1.5
+alpha 256 256 330
+originjitter 8 8 2
+velocitymultiplier 1
+velocityoffset 0 0 130
+velocityjitter 90 90 60
+gravity 0.4
+airfriction 0.5
+
+effect veh_blaze
+lightradius 210
+lightradiusfade 1500
+lightcolor 1.0 0.46 0.12
+lightshadow 0
+
+effect veh_blaze
+count 2.2
+type alphastatic
+tex 0 8
+color 0xffb038 0xfff0a0
+size 8.7 15.95
+sizeincrease 8
+alpha 215 250 660
+originjitter 13 13 4
+velocitymultiplier 1
+velocityoffset 0 0 95
+velocityjitter 34 34 34
+airfriction 1.5
+
+effect veh_blaze
+count 2.8
+type alphastatic
+tex 0 8
+color 0xc82800 0xf88018
+size 14.5 27.55
+sizeincrease 13
+alpha 180 235 470
+originjitter 18 18 6
+velocitymultiplier 1
+velocityoffset 0 0 128
+velocityjitter 42 42 40
+airfriction 1.5
+
+effect veh_blaze
+count 0.8
+type alphastatic
+tex 0 7
+color 0x0e0e0e 0x262626
+size 16 27
+sizeincrease 24
+alpha 125 175 92
+originjitter 14 14 6
+velocitymultiplier 1
+velocityoffset 0 0 165
+velocityjitter 28 28 26
+gravity -0.03
+airfriction 0.9
+
+effect veh_blaze
+count 1
+type spark
+tex 0 8
+color 0xff7a10 0xffe068
+size 0.9 1.9
+alpha 256 256 260
+originjitter 14 14 6
+velocitymultiplier 1
+velocityoffset 0 0 190
+velocityjitter 120 120 90
+gravity 0.35
+airfriction 0.5
+
+effect veh_milk
+count 12
+type alphastatic
+tex 0 8
+color 0xeef0ea 0xffffff
+size 1.8 4.6
+alpha 256 256 190
+originjitter 26 26 3
+velocitymultiplier 1
+velocityoffset 0 0 70
+velocityjitter 130 130 70
+gravity 1
+bounce 0.15
+
+effect veh_scrape
+count 7
+type spark
+tex 0 8
+color 0xffa030 0xfff4b0
+size 0.9 1.8
+alpha 256 256 480
+originjitter 3 3 8
+velocitymultiplier 1
+velocityoffset 0 0 40
+velocityjitter 90 90 80
+gravity 0.9
+airfriction 0.3
+
+effect veh_land_dust
+count 12
+type smoke
+tex 0 7
+color 0x3c3830 0x5c564a
+size 10 18
+sizeincrease 34
+alpha 60 95 110
+originjitter 34 34 2
+velocitymultiplier 1
+velocityoffset 0 0 18
+velocityjitter 190 190 22
+gravity 0
+airfriction 2.4
+
+effect veh_backblast
+count 1
+type alphastatic
+tex 0 7
+color 0x6a6a66 0x9a9a94
+size 4 8
+sizeincrease 26
+alpha 70 105 190
+originjitter 4 4 3
+velocitymultiplier 1
+velocityoffset 0 0 18
+velocityjitter 34 34 20
+airfriction 2.6
+
+effect veh_backfire
+lightradius 130
+lightradiusfade 1100
+lightcolor 1.0 0.55 0.15
+lightshadow 0
+
+effect veh_backfire
+count 6
+type alphastatic
+tex 0 8
+color 0xff8820 0xfff0a8
+size 4 9
+sizeincrease 20
+alpha 230 256 1300
+originjitter 2 2 2
+velocitymultiplier 1
+velocityjitter 34 34 30
+airfriction 3
+
+effect veh_backfire
+count 8
+type spark
+tex 0 8
+color 0xff9020 0xfff090
+size 0.8 1.6
+alpha 256 256 620
+originjitter 2 2 2
+velocitymultiplier 1.3
+velocityjitter 80 80 60
+gravity 0.6
+airfriction 0.6
+
+effect veh_backfire
+count 2
+type alphastatic
+tex 0 7
+color 0x202020 0x383838
+size 6 11
+sizeincrease 18
+alpha 60 95 120
+originjitter 3 3 3
+velocitymultiplier 0.4
+velocityoffset 0 0 30
+velocityjitter 20 20 14
+airfriction 2
+// ---- Vehicle feel end
