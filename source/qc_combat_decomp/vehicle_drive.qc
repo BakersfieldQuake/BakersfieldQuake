@@ -938,6 +938,7 @@ float() Veh_VanCustomize =
 	if (self.veh_state != VEH_STATE_WRECK && cam_inside)
 		k = k + 2;
 	self.skin = k;
+	Veh_PickModel ();
 	return TRUE;			// FALSE would mean: do not send the van to this client
 };
 

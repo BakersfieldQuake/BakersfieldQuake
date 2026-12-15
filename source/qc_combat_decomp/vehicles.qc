@@ -209,6 +209,56 @@ string(float kind) Veh_IntactModel =
 	return "progs/veh_coupe.md3";
 };
 
+// One-frame copies of the bodies (zz_vehstatic.pk3). The engine works out every vertex of a model with more than one frame again
+// on each screen frame, even when it stands still: 11,000 to 21,000 polygons per go-kart, 39 of them parked downtown.
+string(float kind) Veh_StaticModel =
+{
+	if (kind == VEH_TRUCK)
+		return "progs/st_veh_truck.md3";
+	if (kind == VEH_SEDAN)
+		return "progs/st_veh_sedan.md3";
+	if (kind == VEH_VAN)
+		return "progs/st_veh_van.md3";
+	if (kind == VEH_HDTRUCK)
+		return "progs/st_veh_hdtruck.md3";
+	if (kind == VEH_SCHOOLBUS)
+		return "progs/st_veh_schoolbus.md3";
+	if (kind == VEH_GTCAR)
+		return "progs/st_veh_gtcar.md3";
+	if (kind == VEH_COUPE)
+		return "progs/st_veh_coupe.md3";
+	if (kind == VEH_TUKTUK)
+		return "progs/st_veh_tuktuk.md3";
+	if (kind == VEH_GOKART_1)
+		return "progs/st_gokart_1.md3";
+	if (kind == VEH_GOKART_2)
+		return "progs/st_gokart_2.md3";
+	if (kind == VEH_GOKART_3)
+		return "progs/st_gokart_3.md3";
+	if (kind == VEH_GOKART_4)
+		return "progs/st_gokart_4.md3";
+	if (kind == VEH_GOKART_5)
+		return "progs/st_gokart_5.md3";
+	if (kind == VEH_GOKART_6)
+		return "progs/st_gokart_6.md3";
+	return "";		// the golf cart has one frame already
+};
+
+// TRUE if that pk3 is installed
+float() Veh_HasStatic =
+{
+	local float fh;
+
+	if (!veh_static_ok)
+	{
+		fh = fopen ("progs/st_gokart_1.md3", 0);
+		veh_static_ok = (fh >= 0) ? 1 : -1;
+		if (fh >= 0)
+			fclose (fh);
+	}
+	return veh_static_ok > 0;
+};
+
 string(float kind) Veh_WreckModel =
 {
 	if (kind == VEH_TRUCK)
@@ -1926,6 +1976,7 @@ void() Veh_Think =
 		}
 		if (!Veh_HumanNear (self, 700))
 		{
+			self.frame = 0;
 			self.nextthink = time + 0.5;
 			return;
 		}
@@ -1985,6 +2036,29 @@ void() Veh_Think =
 
 // ---------------------------------------------------------------- Initialization & Map Spawn Functions
 
+// Which of the two bodies this client (other) is sent: the one-frame copy if it is parked, or too far off to see it move
+void() Veh_PickModel =
+{
+	local float still, lim;
+	local vector d;
+
+	if (self.veh_mi_stat <= 0 || (self.modelindex != self.veh_mi_stat && self.modelindex != self.veh_mi_full))
+		return;		// a wreck
+	still = FALSE;
+	if (self.veh_state == VEH_STATE_IDLE && other.veh_van != self && other.veh_ride != self)
+	{
+		if (self.veh_driver == world && self.veh_coast_until <= 0)
+			still = (self.frame == 0);
+		else
+		{
+			d = ((other.clientcamera != world) ? other.clientcamera.origin : other.origin) - self.origin;
+			lim = (Veh_IsKart (self.veh_kind) && self.frame >= 28) ? 1800 : 1000;		// boost flames show from further off
+			still = (vlen (d) > lim);
+		}
+	}
+	self.modelindex = still ? self.veh_mi_stat : self.veh_mi_full;
+};
+
 // Fast box distance cull so parked high-poly vehicles & go-karts (11k-21k tris each) across huge maps
 // do not send/animate/trace for distant players or bots.
 float() Veh_Customize =
@@ -1994,6 +2068,7 @@ float() Veh_Customize =
 
 	if (other.ishuman == 0)		// bots see nothing; humans (1) and observers (3) see vehicles (audit 2026-11-26)
 		return FALSE;
+	Veh_PickModel ();
 	if (other.veh_van == self || other.veh_ride == self)
 		return TRUE;
 	vorg = (other.clientcamera != world) ? other.clientcamera.origin : other.origin;
@@ -2025,6 +2100,8 @@ void(float kind) Veh_PrecacheKind =
 		gk_loaded_mask = gk_loaded_mask | pow (2, kind - VEH_GOKART_1);
 	Veh_PrecacheSndKind (kind);
 	precache_model (Veh_IntactModel (kind));
+	if (Veh_StaticModel (kind) != "" && Veh_HasStatic ())
+		precache_model (Veh_StaticModel (kind));
 	precache_model (Veh_WreckModel (kind));
 	precache_model (Veh_WheelModel (kind));
 	precache_model (Veh_HoodModel (kind));
@@ -2087,7 +2164,14 @@ void(entity v, float kind) Veh_InitEntity =
 	v.th_pain = Veh_Pain;
 	v.th_die = Veh_Explode;
 
+	v.veh_mi_stat = 0;
+	if (Veh_StaticModel (kind) != "" && Veh_HasStatic ())
+	{
+		setmodel (v, Veh_StaticModel (kind));
+		v.veh_mi_stat = v.modelindex;
+	}
 	setmodel (v, Veh_IntactModel (kind));
+	v.veh_mi_full = v.modelindex;
 
 	// Snap tire contact patch cleanly onto map floor (+0.5u above BSP plane so splash traces never snag floor)
 	// Must run BEFORE Veh_Van_InitCollision so all 13 child clip/trigger boxes align with the snapped floor origin.

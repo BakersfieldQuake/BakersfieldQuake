@@ -1201,10 +1201,31 @@ jobs:
           fi
           echo "$sha  pk3cache/zz_jessjet.pk3" | sha256sum -c -
 
+      # One-frame copies of the vehicle bodies for parked and far away ones (vehicle_feel/build_vehstatic_pk3.py). Reads the
+      # base bakersfield.pk3 and the zz_bakovan, zz_karts and zz_jessjet packs above, so all of them are in the key.
+      - name: Cache zz_vehstatic.pk3
+        id: cache_vehstatic
+        uses: actions/cache/restore@v6
+        with:
+          path: pk3cache/zz_vehstatic.pk3
+          key: zz_vehstatic-${{ env.BASE_BAKERSFIELD_SHA256 }}-${{ hashFiles('pk3cache/zz_bakovan.pk3', 'pk3cache/zz_karts.pk3', 'pk3cache/zz_jessjet.pk3', 'repo/source/mm_tools/vehicle_feel/build_vehstatic_pk3.py') }}
+
+      - name: Build zz_vehstatic.pk3
+        if: steps.cache_vehstatic.outputs.cache-hit != 'true'
+        run: |
+          python -I repo/source/mm_tools/vehicle_feel/build_vehstatic_pk3.py out/BAKOQUAKE/BakersfieldQuake/bakersfield.pk3 pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_jessjet.pk3 pk3cache/zz_vehstatic.pk3
+
+      - name: Save zz_vehstatic.pk3 cache
+        if: steps.cache_vehstatic.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: pk3cache/zz_vehstatic.pk3
+          key: ${{ steps.cache_vehstatic.outputs.cache-primary-key }}
+
       - name: Add overlay pk3s to the package
         run: |
           cp pk3cache/zz_paycheck.pk3 pk3cache/zz_vmhalf.pk3 out/BAKOQUAKE/BakersfieldQuake/
-          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_flyvehicles.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_grenade.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 pk3cache/zz_willdozer.pk3 pk3cache/zz_jessjet.pk3 pk3cache/zz_megaman.pk3 pk3cache/zz_vehfeel.pk3 out/BAKOQUAKE/BakersfieldQuake/
+          cp pk3cache/zz_bakovan.pk3 pk3cache/zz_karts.pk3 pk3cache/zz_gunnomip.pk3 pk3cache/zz_minimap.pk3 pk3cache/zz_pinklady.pk3 pk3cache/zz_kyle.pk3 pk3cache/zz_wewcannon.pk3 pk3cache/zz_rocketrider.pk3 pk3cache/zz_parachute.pk3 pk3cache/zz_johnbird.pk3 pk3cache/zz_flyvehicles.pk3 pk3cache/zz_quakedesk.pk3 pk3cache/zz_dn3shotgun.pk3 pk3cache/zz_dn3chaingun.pk3 pk3cache/zz_triple_wheeled.pk3 pk3cache/zz_grenade.pk3 pk3cache/zz_dn3fx.pk3 pk3cache/zz_loading.pk3 pk3cache/zz_player_deaths.pk3 pk3cache/zz_robdrone.pk3 pk3cache/zz_jumppads.pk3 pk3cache/zz_hitsound.pk3 pk3cache/zz_flyby.pk3 pk3cache/zz_levelshots.pk3 pk3cache/zz_m4.pk3 pk3cache/zz_netsend_disk.pk3 pk3cache/zz_netsend_sentry.pk3 pk3cache/zz_cyrax.pk3 pk3cache/zz_hats.pk3 pk3cache/zz_gunwheel.pk3 pk3cache/zz_selected_sounds.pk3 pk3cache/zz_console.pk3 pk3cache/zz_menufont.pk3 pk3cache/zz_balloon.pk3 pk3cache/zz_practice.pk3 pk3cache/zz_theme.pk3 pk3cache/zz_babesfolder.pk3 pk3cache/zz_johnbomb.pk3 pk3cache/zz_willdozer.pk3 pk3cache/zz_jessjet.pk3 pk3cache/zz_megaman.pk3 pk3cache/zz_vehfeel.pk3 pk3cache/zz_vehstatic.pk3 out/BAKOQUAKE/BakersfieldQuake/
           sha256sum pk3cache/*.pk3
 
       - name: Cache fteqcc
@@ -1709,6 +1730,8 @@ jobs:
               ("zz_vehfeel.pk3", ("progs/gokart_rack.md3", "progs/gokart_rack.tga", "scripts/gokart_rack.shader",
                                   "sound/vehsnd/van_lo.ogg", "sound/vehsnd/kart6_hi.ogg", "sound/vehsnd/tank_boom.ogg",
                                   "sound/vehsnd/dozer_skid.ogg", "sound/vehsnd/rkt_fire.ogg")),
+              ("zz_vehstatic.pk3", ("progs/st_gokart_1.md3", "progs/st_gokart_6.md3", "progs/st_jess_jet.md3",
+                                    "progs/st_veh_van.md3", "progs/st_veh_schoolbus.md3", "progs/st_veh_tuktuk.md3")),
               ("zz_jessjet.pk3", ("progs/jess_jet.md3", "progs/jess_jet.png", "progs/jj_atlas.png", "progs/jj_ranger.png",
                                   "progs/jj_rig_1.md3", "progs/jj_rig_2.md3", "progs/jj_rig_3.md3",
                                   "progs/jj_fx_1.md3", "progs/jj_fx_2.md3", "progs/jj_fx_3.md3",
@@ -1886,7 +1909,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           gh release create "$tag" "${assets[@]}" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "${flags[@]}" \
             --title "$tag" \
-            --notes "Playable packages, built by the Build release packages workflow from ${BASE} + repo ${GITHUB_SHA::7} (progs.dat, menu.dat, csprogs.dat, configs, zz_bakovan.pk3, zz_karts.pk3, zz_gunnomip.pk3, zz_minimap.pk3, zz_pinklady.pk3, zz_kyle.pk3, zz_wewcannon.pk3, zz_rocketrider.pk3, zz_johnbird.pk3, zz_quakedesk.pk3, zz_player_deaths.pk3, zz_robdrone.pk3, zz_jumppads.pk3, zz_hitsound.pk3, zz_flyby.pk3, zz_levelshots.pk3, zz_m4.pk3, zz_netsend_disk.pk3, zz_netsend_sentry.pk3, zz_cyrax.pk3, zz_hats.pk3, zz_gunwheel.pk3, zz_willdozer.pk3, zz_jessjet.pk3, zz_vehfeel.pk3, bakersfielddowntown.bsp, bklan6.bsp, soicowboy_bkk.bsp, spruce.bsp). Windows/Linux/macOS engine from ${ENGINE_REPO}@${ENGINE}. <!-- mac-inputs: ${MAC_INPUTS} -->
+            --notes "Playable packages, built by the Build release packages workflow from ${BASE} + repo ${GITHUB_SHA::7} (progs.dat, menu.dat, csprogs.dat, configs, zz_bakovan.pk3, zz_karts.pk3, zz_gunnomip.pk3, zz_minimap.pk3, zz_pinklady.pk3, zz_kyle.pk3, zz_wewcannon.pk3, zz_rocketrider.pk3, zz_johnbird.pk3, zz_quakedesk.pk3, zz_player_deaths.pk3, zz_robdrone.pk3, zz_jumppads.pk3, zz_hitsound.pk3, zz_flyby.pk3, zz_levelshots.pk3, zz_m4.pk3, zz_netsend_disk.pk3, zz_netsend_sentry.pk3, zz_cyrax.pk3, zz_hats.pk3, zz_gunwheel.pk3, zz_willdozer.pk3, zz_jessjet.pk3, zz_vehfeel.pk3, zz_vehstatic.pk3, bakersfielddowntown.bsp, bklan6.bsp, soicowboy_bkk.bsp, spruce.bsp). Windows/Linux/macOS engine from ${ENGINE_REPO}@${ENGINE}. <!-- mac-inputs: ${MAC_INPUTS} -->
 
           Already installed? Play and Start Server (Windows, Linux) and the macOS app verify all game assets on launch and prompt to update whenever files changed or are missing (GitHub with VPS fallback).
 

@@ -82,6 +82,7 @@ entity	jj_jet_head;
 .float	jj_prompt_t;
 .entity	jj_prompt_ent;
 .float	jj_bail_safe_t;
+.float	jj_mi_full, jj_mi_stat;	// pickup: modelindex of the animated model and of its one-frame copy
 .float	jj_fx_t;
 .float	jj_motor_snd_t;
 .float	jj_vis_yaw;

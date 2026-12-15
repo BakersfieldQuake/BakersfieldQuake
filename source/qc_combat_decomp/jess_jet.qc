@@ -116,6 +116,8 @@ void() JJ_Precache =
 	jj_precached = TRUE;
 
 	precache_model ("progs/jess_jet.md3");
+	if (Veh_HasStatic ())
+		precache_model ("progs/st_jess_jet.md3");
 	precache_model ("progs/jj_aura.md3");
 	precache_model ("progs/jj_rig_1.md3");
 	precache_model ("progs/jj_rig_2.md3");
@@ -1232,6 +1234,20 @@ void() JJ_PowerupTouch =
 	self.nextthink = time + 0.5;
 };
 
+// 61,000 polygons, worked out again every screen frame while it moves (up to 4 ms on a slow PC, even as a speck down the
+// street): only players close by are sent the animated one
+float() JJ_PowerupCustomize =
+{
+	if (self.jj_mi_stat > 0)
+	{
+		if (vlen (((other.clientcamera != world) ? other.clientcamera.origin : other.origin) - self.origin) < 300)
+			self.modelindex = self.jj_mi_full;
+		else
+			self.modelindex = self.jj_mi_stat;
+	}
+	return TRUE;
+};
+
 void() JJ_PowerupThink =
 {
 	local entity p, near_p, old_other;
@@ -1314,7 +1330,14 @@ entity(vector org, float yaw, float is_temp) JJ_SpawnPowerupAt =
 	w.solid = SOLID_TRIGGER;
 	w.movetype = MOVETYPE_TOSS;
 	w.scale = 1.0;
+	if (Veh_HasStatic ())
+	{
+		setmodel (w, "progs/st_jess_jet.md3");
+		w.jj_mi_stat = w.modelindex;
+	}
 	setmodel (w, "progs/jess_jet.md3");
+	w.jj_mi_full = w.modelindex;
+	w.customizeentityforclient = JJ_PowerupCustomize;
 	setsize (w, '-28 -28 0', '28 28 72');
 	w.angles = '0 0 0';
 	w.angles_y = JJ_NormYaw (yaw);

@@ -59,6 +59,10 @@ float	veh_fx_fire, veh_fx_smoke, veh_fx_explode, veh_fx_explode_sec, veh_fx_wrec
 .float	veh_kind;			// 1..7 on shootable vehicles, 0 on everything else
 .float	veh_state;			// VEH_STATE_IDLE, VEH_STATE_FIRE, VEH_STATE_WRECK
 .float	veh_anim;			// animation frame accumulator
+.float	veh_mi_full, veh_mi_stat;	// modelindex of the animated body and of its one-frame copy (Veh_PickModel)
+float	veh_static_ok;			// 1 zz_vehstatic.pk3 is there, -1 it is not
+float() Veh_HasStatic;
+void() Veh_PickModel;
 .float	veh_flinch_end;		// timestamp until hit-flinch frames 16..21 finish
 .float	veh_snd_t;			// next engine idle / fire loop timestamp
 .entity	veh_prompt_van;	// the van whose "press H" prompt he has been shown
