@@ -161,6 +161,11 @@ float() JBM_ItemCustomize =
 	if (v >= 32)
 		v = 0;
 	self.frame = v;
+	// its glow is a moving light: every surface it touches is drawn again, seen from any distance. Downtown has 25 of
+	// them, up to half the frame time on some streets. Only a player close by gets it.
+	self.effects = self.effects - (self.effects & EF_DIMLIGHT);
+	if (vlen (((other.clientcamera != world) ? other.clientcamera.origin : other.origin) - self.origin) < 480)
+		self.effects = self.effects | EF_DIMLIGHT;
 	return TRUE;
 };
 
@@ -172,7 +177,7 @@ void() JBM_ItemThink =
 		if (time >= self.jbm_next)
 		{
 			self.jbm_next = time + 0.12;
-			if (jbm_fx_wick > 0)
+			if (jbm_fx_wick > 0 && Veh_HumanNear (self, 600))		// every spark is also a light
 				pointparticles (jbm_fx_wick, self.origin + '0 0 24', '0 0 20', 1);
 		}
 	}
@@ -249,8 +254,7 @@ void() item_powerup_johnbomb =
 	setmodel (self, "progs/jbm_bomb.spr32");
 	self.mdl = self.model;
 	self.scale = 0.21;
-	self.customizeentityforclient = JBM_ItemCustomize;
-	self.effects = self.effects | EF_DIMLIGHT;
+	self.customizeentityforclient = JBM_ItemCustomize;		// also its light
 	self.netname = "John Bomb";
 	setsize (self, '-16 -16 -24', '16 16 30');
 	self.think = JBM_ItemDrop;

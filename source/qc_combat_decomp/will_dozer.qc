@@ -1904,7 +1904,8 @@ void() WD_PowerupThink =
 	if (wd_fx_sparkle >= 0 && time >= self.wd_fx_t)
 	{
 		self.wd_fx_t = time + 0.16;
-		pointparticles (wd_fx_sparkle, self.origin + '0 0 42', '0 0 36', 1);
+		if (Veh_HumanNear (self, 900))		// every burst is also a light
+			pointparticles (wd_fx_sparkle, self.origin + '0 0 42', '0 0 36', 1);
 	}
 	self.nextthink = time + 0.10;
 };

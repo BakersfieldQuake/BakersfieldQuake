@@ -1296,7 +1296,8 @@ void() JJ_PowerupThink =
 	if (jj_fx_sparkle >= 0 && time >= self.jj_fx_t)
 	{
 		self.jj_fx_t = time + 0.16;
-		pointparticles (jj_fx_sparkle, self.origin + '0 0 36', '0 0 28', 1);
+		if (Veh_HumanNear (self, 900))		// every burst is also a light
+			pointparticles (jj_fx_sparkle, self.origin + '0 0 36', '0 0 28', 1);
 	}
 	self.nextthink = time + 0.08;
 };
