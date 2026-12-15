@@ -226,7 +226,7 @@ void(entity p) JJ_EnsureCamera =
 		cam.solid = SOLID_NOT;
 		cam.view_ofs = '0 0 0';
 		cam.alpha = 0.01;
-		cam.scale = 0.01;
+		cam.scale = 0.07;		// sent in 16ths: under 1/16 it arrives as 0, and being hurt then blanks the whole view (cam matrix 1/0)
 		setmodel (cam, "progs/spike.mdl");
 		setsize (cam, '0 0 0', '0 0 0');
 		setorigin (cam, p.origin + '0 0 36');

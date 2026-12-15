@@ -700,7 +700,7 @@ void(entity p, entity fv) FV_Enter =
 	cam.movetype = MOVETYPE_NONE;
 	cam.solid = SOLID_NOT;
 	cam.alpha = 0.01;
-	cam.scale = 0.01;
+	cam.scale = 0.07;		// sent in 16ths: under 1/16 it arrives as 0, and being hurt then blanks the whole view (cam matrix 1/0)
 	setmodel (cam, "progs/spike.mdl");
 	setsize (cam, '0 0 0', '0 0 0');
 	setorigin (cam, fv.origin + '0 0 48');

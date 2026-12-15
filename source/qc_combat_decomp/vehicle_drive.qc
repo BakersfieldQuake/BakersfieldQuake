@@ -1946,7 +1946,7 @@ void(entity p, entity v) Veh_Enter =
 	// bubble sprite gave a green haze) nor EF_NODRAW (then the entity is not sent and the client looks out from the map
 	// origin). An alias model honours .scale, so it is the nail, shrunk to a speck.
 	cam.alpha = 0.01;
-	cam.scale = 0.01;
+	cam.scale = 0.07;		// sent in 16ths: under 1/16 it arrives as 0, and being hurt then blanks the whole view (cam matrix 1/0)
 	setmodel (cam, "progs/spike.mdl");
 	setsize (cam, '0 0 0', '0 0 0');
 	setorigin (cam, v.origin + '0 0 63');
