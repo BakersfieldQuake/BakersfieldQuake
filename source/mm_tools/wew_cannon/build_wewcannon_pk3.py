@@ -29,8 +29,11 @@ if str(MM_TOOLS) not in sys.path:
 import md3lib
 
 ENTRY_PATH = "progs/v_wewcannon.md3"
+PROJ_ENTRY_PATH = "progs/wheelman.spr32"
 DANCE_ENTRY_PATH = "progs/wheelman_dance.spr32"
 ASSETS_DIR = HERE / "assets"
+PROJ_ATLAS = ASSETS_DIR / "wheelman_hd_atlas.png"
+PROJ_META = ASSETS_DIR / "wheelman_hd_meta.json"
 DANCE_ATLAS = ASSETS_DIR / "wheelman_dance_160_atlas.png"
 DANCE_META = ASSETS_DIR / "wheelman_dance_160_meta.json"
 SOUND_FILES = (
@@ -111,12 +114,12 @@ def write_pk3(out_path: Path, entries: dict[str, bytes]) -> None:
     tmp.replace(out_path)
 
 
-def build_dance_spr32_bytes() -> bytes:
-    """Reconstruct IDSP v32 progs/wheelman_dance.spr32 deterministically from lossless atlas."""
-    if not DANCE_ATLAS.is_file() or not DANCE_META.is_file():
-        raise FileNotFoundError(f"missing wheelman_dance_160 assets in {ASSETS_DIR}")
-    meta = json.loads(DANCE_META.read_text(encoding="utf-8"))
-    atlas = np.asarray(Image.open(DANCE_ATLAS).convert("RGBA"), dtype=np.uint8)
+def build_spr32_from_atlas(atlas_path: Path, meta_path: Path) -> bytes:
+    """Reconstruct IDSP v32 sprite deterministically from lossless PNG atlas + metadata."""
+    if not atlas_path.is_file() or not meta_path.is_file():
+        raise FileNotFoundError(f"missing atlas/meta assets: {atlas_path} / {meta_path}")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    atlas = np.asarray(Image.open(atlas_path).convert("RGBA"), dtype=np.uint8)
     frames = meta["frames"]
     buf = bytearray(b"IDSP")
     buf += struct.pack(
@@ -136,6 +139,16 @@ def build_dance_spr32_bytes() -> bytes:
     return bytes(buf)
 
 
+def build_dance_spr32_bytes() -> bytes:
+    """Reconstruct IDSP v32 progs/wheelman_dance.spr32 deterministically from lossless atlas."""
+    return build_spr32_from_atlas(DANCE_ATLAS, DANCE_META)
+
+
+def build_proj_spr32_bytes() -> bytes:
+    """Reconstruct 2x HD IDSP v32 progs/wheelman.spr32 deterministically from lossless atlas."""
+    return build_spr32_from_atlas(PROJ_ATLAS, PROJ_META)
+
+
 def build_zz_wewcannon(base_pk3: Path, out_pk3: Path) -> Path:
     if not base_pk3.is_file():
         raise FileNotFoundError(f"base pk3 not found: {base_pk3}")
@@ -143,6 +156,7 @@ def build_zz_wewcannon(base_pk3: Path, out_pk3: Path) -> Path:
         raw = z.read(ENTRY_PATH)
     entries = {
         ENTRY_PATH: transform_md3_bytes(raw),
+        PROJ_ENTRY_PATH: build_proj_spr32_bytes(),
         DANCE_ENTRY_PATH: build_dance_spr32_bytes(),
     }
     for fn in SOUND_FILES:

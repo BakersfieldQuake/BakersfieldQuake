@@ -162,9 +162,9 @@ float(vector from) WC_View =
 	return d;
 };
 
-// the shot: two thirds of the time he just drives (frames 8 + d * 6 + k, or the overhead / underneath views when the viewer is
-// steeply above or below him), the rest of the time one of the weird ones (WC_Think picks): 56 screaming, 136 fire-wheels,
-// 168 weightlifting bar (no jetpack frames: owner's review 2026-11-01). In the air he screams.
+// the shot (2x HD 288x204 progs/wheelman.spr32, 352 frames, NO idle & NO fire-wheels):
+// two thirds of the time he drives fast (d * 12 + k @ 20 FPS), one third screaming (96 + d * 8 + k) or turbo wheelie (256 + d * 6 + k).
+// In the air he screams.
 float() WC_ShotCustomize =
 {
 	local float d, k, a, dz, hd;
@@ -177,16 +177,16 @@ float() WC_ShotCustomize =
 	hd = vlen (delta);
 	if (dz > hd * 1.73)
 	{
-		k = floor (time * 15);
-		k = k - 3 * floor (k / 3);
-		self.frame = 88 + d * 3 + k;
+		k = floor (time * 16);
+		k = k - 6 * floor (k / 6);
+		self.frame = 160 + d * 6 + k;
 		return TRUE;
 	}
 	if (dz > hd * 0.58)
 	{
-		k = floor (time * 15);
-		k = k - 3 * floor (k / 3);
-		self.frame = 200 + d * 3 + k;
+		k = floor (time * 16);
+		k = k - 6 * floor (k / 6);
+		self.frame = 304 + d * 6 + k;
 		return TRUE;
 	}
 	a = self.wc_anim;
@@ -196,24 +196,28 @@ float() WC_ShotCustomize =
 	{
 		if (dz < 0 - hd * 0.55)
 		{
-			k = floor (time * 15);
-			k = k - 3 * floor (k / 3);
-			self.frame = 112 + d * 3 + k;
+			k = floor (time * 16);
+			k = k - 6 * floor (k / 6);
+			self.frame = 208 + d * 6 + k;
 			return TRUE;
 		}
-		k = floor (time * 10 + self.origin_x * 0.025);
-		k = k - 6 * floor (k / 6);
-		self.frame = 8 + d * 6 + k;
+		k = floor (time * 20 + self.origin_x * 0.05);
+		k = k - 12 * floor (k / 12);
+		self.frame = d * 12 + k;
 		return TRUE;
 	}
-	k = floor (time * 12);
-	k = k - 4 * floor (k / 4);
 	if (a == 1)
-		self.frame = 56 + d * 4 + k;
-	else if (a == 2)
-		self.frame = 136 + d * 4 + k;
+	{
+		k = floor (time * 18);
+		k = k - 8 * floor (k / 8);
+		self.frame = 96 + d * 8 + k;
+	}
 	else
-		self.frame = 168 + d * 4 + k;
+	{
+		k = floor (time * 16);
+		k = k - 6 * floor (k / 6);
+		self.frame = 256 + d * 6 + k;
+	}
 	return TRUE;
 };
 
@@ -1011,15 +1015,16 @@ void() WC_Think =
 		if (trace_fraction < 1 && !trace_startsolid && trace_plane_normal_z >= 0.7)
 			setorigin (self, trace_endpos);
 	}
-	// two thirds of the time he just drives, one third one of the weird animations (screaming, fire-wheels, bar)
+	// two thirds of the time he drives fast, one third screaming (1) or turbo wheelie (2) — fire-wheels removed
 	if (time >= self.wc_anim_t)
 	{
 		self.wc_anim_t = time + 1 + random () * 1.2;
 		if (random () < 0.34)
 		{
-			self.wc_anim = 1 + floor (random () * 3);
-			if (self.wc_anim > 3)
-				self.wc_anim = 3;
+			if (random () < 0.65)
+				self.wc_anim = 1;
+			else
+				self.wc_anim = 2;
 		}
 		else
 			self.wc_anim = 0;

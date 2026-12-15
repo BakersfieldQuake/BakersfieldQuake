@@ -6,14 +6,15 @@
 THE WHEELMAN CANNON (fun gun 6, impulse 66, key G). Replaced the old impulse-18 Wheelman monster (2026-11-01).
 
 Hold fire: the cannon charges for WC_CHARGE_TIME seconds (it fires by itself at full charge; let go earlier for a weaker shot).
-It blasts a Wheelman along your aim, screaming (the driving/screaming/fire-wheels frames of progs/wheelman.spr32; no fire effects
-of its own: the trail of fire, the burning floor and the burn were removed 2026-11-01 because they hid the projectile). Where he
-crashes he blows up with a normal rocket explosion (plus flying wheels, bars, gibs and sparks), and immediately bursts out
-running around at crazy speed cycling through all 10 wild 360-degree Wheelman animations (progs/wheelman_dance.spr32).
+It blasts a 2x HD naked Wheelman along your aim (fast driving/screaming/turbo-wheelie frames of progs/wheelman.spr32;
+zero idle look, zero fire-wheels, no fire effects). Where he crashes he blows up with a normal rocket explosion (plus
+flying wheels, bars, gibs and sparks), and immediately bursts out running around at crazy speed cycling through all 10
+wild 360-degree Wheelman animations (progs/wheelman_dance.spr32).
 
-Frames of progs/wheelman.spr32 (224 frames, 144x102 tight-cropped, type 2 SPR_VP_PARALLEL, scale 1.0417):
-  0..7 idle   8 + d*6 + k driving   56 + d*4 + k screaming   88 + d*3 + k above90 (centered)
-  112 + d*3 + k below90   136 + d*4 + k fire-wheels   168 + d*4 + k long bar   200 + d*3 + k above45 (centered)
+Frames of progs/wheelman.spr32 (352 frames, 288x204 2x HD tight-cropped, type 2 SPR_VP_PARALLEL, scale 0.52085):
+  0..95    (0..7) driving fast 12f (d*12 + k)    96..159  (0..7) screaming 8f (96 + d*8 + k)
+  160..207 (0..7) above90 6f (centered)          208..255 (0..7) below90 6f
+  256..303 (0..7) turbo wheelie 6f               304..351 (0..7) above45 6f (centered)
 Frames of progs/wheelman_dance.spr32 (960 frames, 160x160 tight-cropped, type 2 SPR_VP_PARALLEL, scale 0.70):
   0..39    (0..7) sprint          40..79   (0..7) comedy wheelie clean   80..127 disco dance
   128..167 (0..7) wheelie tank    168..215 spin_bar  216..263 weightlift  264..311 throw_rig
@@ -43,7 +44,7 @@ float	WC_DMG_STEP		= 90;		// more per tier (tier 3 = 530 splash, reaching about 
 float	WC_DOWN			= 0.7;		// aim this steeply down (the sine of the pitch) near the floor and he crashes at once under you: a rocket jump
 float	WC_DANCE_LIFE	= 6.5;		// seconds Larry tears around playing crazy animations & shouting lines after exploding (progs/wheelman_dance.spr32)
 float	WC_DANCE_SPEED	= 215;		// comedic slower chase speed (was 540) so he clearly runs at people
-float	WC_SCALE		= 1.0417;	// the projectile sprite's scale (0.5 * 300/144; old 300x212 monster was 0.64 -> 1.3333)
+float	WC_SCALE		= 0.52085;	// 2x HD 288x204 progs/wheelman.spr32 projectile scale (exact half of 1.0417)
 
 float	WC_LINE_VOL		= 0.55;		// Larry's explosion clips and shouted lines
 float	WC_SCREAM_VOL	= 0.5;		// his scream in flight
