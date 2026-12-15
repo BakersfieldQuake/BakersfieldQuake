@@ -16,7 +16,9 @@ from PIL import Image, ImageDraw
 
 ART = Path(__file__).with_name("art")
 MODEL = "progs/paycheck_rider_hd.spr32"
-SCALE = 4
+# External frames are SCALE times the embedded IDSP frame on each axis. The John Bomb precaches the rider on every
+# map, so all 384 frames stay resident: 4 cost ~354 MB of textures, 2 costs ~90 MB and is still twice the old art.
+SCALE = 2
 CLIPS = (("ride", 20), ("wave", 12), ("hit", 6), ("crash", 10))
 # Sheet, safe cell bounds, elbow, raised hand, near and far shoes, wheel hubs.
 # Coordinates are in source pixels. The cut between rows is below the midpoint.
@@ -116,7 +118,7 @@ def posed_sprite(direction, clip, index, count, size):
             for n in range(2):
                 phi = 180*n - 360*index/count * (1 if side > 0 else -1)
                 pen.arc((pad+a-rx*sx, pad+b-ry*sy, pad+a+rx*sx, pad+b+ry*sy),
-                        phi, phi+15, (255, 230, 160, 165), 3)
+                        phi, phi+15, (255, 230, 160, 165), max(1, round(.75*SCALE)))
         lit = Image.alpha_composite(posed, glints)
         lit.putalpha(posed.getchannel("A"))
         return lit
