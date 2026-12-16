@@ -184,7 +184,7 @@ void() SB_BusTouch =
 			d = '1 0 0';
 		other.velocity = d * 260 + normalize (self.velocity) * 200 + '0 0 240';
 		other.flags = other.flags - (other.flags & FL_ONGROUND);
-		sound (self, CHAN_AUTO, "vehicles/horn.wav", 0.9, ATTN_NORM);
+		Veh_HornSound (self, 100);
 		T_Damage (other, self, self, 30);
 	}
 };
@@ -219,8 +219,8 @@ void() SB_BusBlocked =
 
 void() SB_BusThink =
 {
-	local vector goal, d;
-	local float dist, want_yaw, delta, spd, rate, f;
+	local vector goal, d, spot;
+	local float dist, want_yaw, delta, spd, rate, f, hp;
 
 	if (self.veh_state == VEH_STATE_WRECK)
 		return;
@@ -233,11 +233,6 @@ void() SB_BusThink =
 	if (self.veh_state == VEH_STATE_FIRE)
 	{
 		self.frame = 22 + (f - 14 * floor (f / 14));
-		if (time >= self.veh_fx_t)
-		{
-			self.veh_fx_t = time + 0.14;
-			pointparticles (veh_fx_fire, self.origin + '0 0 56', '0 0 0', 1);
-		}
 		if (time >= self.veh_cook_t)
 		{
 			self.veh_cook_t = time + 0.35;
@@ -254,15 +249,17 @@ void() SB_BusThink =
 		self.frame = f - 16 * floor (f / 16);
 	}
 
-	if (time >= self.sb_engine_t)
-	{
-		self.sb_engine_t = time + 1.0;
-		sound7 (self, CHAN_ITEM, "vehicles/idle_van.wav", 0.42, ATTN_STATIC, 88);
-	}
+	// same engine, horn and smoke-then-fire stages as a driven bus (veh_feel.qc)
+	self.veh_rpm = 0.5;
+	Veh_EngineSound (self, 0.6);
+	hp = Veh_HealthFrac (self);
+	spot = self.origin + Veh_Fwd (self.angles_y) * 96 + '0 0 56';
+	Veh_DamageFX (self, hp, self.veh_state == VEH_STATE_FIRE, spot, self.velocity, 1);
+	Veh_CharPaint (self, hp, self.veh_orig_colormod);
 	if (time >= self.sb_horn_t)
 	{
 		self.sb_horn_t = time + 6 + random () * 8;
-		sound (self, CHAN_VOICE, "vehicles/horn.wav", 0.72, ATTN_NORM);
+		Veh_HornSound (self, 94 + random () * 10);
 	}
 	// Big splash wake when plowing through flooded streets!
 	if (spruce_flood_z > 14 && random () < 0.7)
@@ -371,6 +368,8 @@ void() misc_spruce_bus_manager =
 		return;
 	}
 	Vehicles_Precache ();
+	Veh_PrecacheSndKind (VEH_SCHOOLBUS);	// engine, horn and explosion: no parked bus may be on the map
+	Veh_PrecacheSndShared ();
 	precache_model ("progs/veh_schoolbus.md3");	// SB_SpawnBus sets it directly; vehicle bodies are precached per kind now
 	precache_model ("progs/veh_schoolbus_wreck.md3");
 	precache_model ("progs/veh_schoolbus_wheel.md3");
