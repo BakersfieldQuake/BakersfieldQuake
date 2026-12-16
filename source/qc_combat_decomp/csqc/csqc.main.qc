@@ -520,6 +520,7 @@ void(float w, float h) CSQC_UpdateView =
 {
 	local float bm_intro, hud_style, cw, ch, fd_mode, jb_active, char_open;
 
+	WU_BeginFrame();
 	initConvars();
 	if (cvar("bm_ftlog") > 0)
 		BM_FrameTimeLog();
@@ -599,6 +600,7 @@ void(float w, float h) CSQC_UpdateView =
 	if (!kc_on && !inMenu && !bm_intro)
 		WD_CameraView();
 	renderscene();
+	WU_DrawBrushModels();
 	if (char_open > 0)
 	{
 		// the studio's own scene goes in a second pass over the editor's preview rectangle, after the normal one
