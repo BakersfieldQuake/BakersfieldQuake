@@ -20634,21 +20634,34 @@ bounce 0.12
 
 // ---- M4 Gun begin (m4.qc; effects: m4_hole, m4_spark)
 // Crisp zero-drift bullet-hole decal stamped directly at trace_endpos so tap-fire and spray patterns read cleanly
+// Bullet holes: a "type decal" effect fires 32 test rays per mark to find the wall, up to 6 ms per bullet on a slow
+// CPU on the city map. The guns know the wall, so they pass its normal as the velocity and an invisible particle
+// stamps the mark with its spawn stain instead (no rays). stainalpha/stainsize are multiplied by alpha/size.
 effect m4_hole
-countabsolute 0.35
-type decal
-tex 56 60
-size 3.6 4.6
-alpha 175 215 0
-originjitter 0.8 0.8 0.8
+countabsolute 1
+type static
+color 0x000000 0x000000
+size 1 1
+alpha 1 1 256
+time 0.01 0.02
+velocitymultiplier 1
+staincolor 0x000000 0x000000
+staintex 56 60
+stainsize 3.6 4.6
+stainalpha 175 215
 
 effect m4_hole
-countabsolute 0
-type decal
-tex 8 15
-size 2.8 3.6
-alpha 256 256 0
-originjitter 0.6 0.6 0.6
+countabsolute 1
+type static
+color 0x000000 0x000000
+size 1 1
+alpha 1 1 256
+time 0.01 0.02
+velocitymultiplier 1
+staincolor 0x000000 0x000000
+staintex 8 15
+stainsize 2.8 3.6
+stainalpha 256 256
 
 // Bright CS 1.6 directional spark burst + micro-flash + compact wall chips/dust (spawned slightly off the wall)
 effect m4_spark

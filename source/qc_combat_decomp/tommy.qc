@@ -195,7 +195,7 @@ void(vector dir) Tommy_WallImpact =
 		return;
 
 	if (tom_fx_hole >= 0)
-		pointparticles (tom_fx_hole, trace_endpos, VEC_ORIGIN, 1);
+		pointparticles (tom_fx_hole, trace_endpos, trace_plane_normal * 100, 1);
 	else
 		sendParticle ("TE_GUNSHOT", trace_endpos - dir * 1, VEC_ORIGIN, 1);
 

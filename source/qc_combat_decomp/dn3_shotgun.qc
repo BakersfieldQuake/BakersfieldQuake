@@ -96,7 +96,7 @@ void(vector dir) DN3SG_WallImpact =
 		return;
 
 	if (dn3sg_fx_hole >= 0)
-		pointparticles (dn3sg_fx_hole, trace_endpos, VEC_ORIGIN, 1);
+		pointparticles (dn3sg_fx_hole, trace_endpos, trace_plane_normal * 100, 1);
 	if (dn3sg_fx_spark >= 0)
 		pointparticles (dn3sg_fx_spark, trace_endpos + trace_plane_normal * 1.5, trace_plane_normal * 85, 1);
 	else

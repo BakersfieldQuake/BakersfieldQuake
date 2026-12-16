@@ -202,7 +202,7 @@ void(vector dir) M4_WallImpact =
 		return;
 
 	if (m4_fx_hole >= 0)
-		pointparticles (m4_fx_hole, trace_endpos, VEC_ORIGIN, 1);
+		pointparticles (m4_fx_hole, trace_endpos, trace_plane_normal * 100, 1);
 	else
 		sendParticle ("TE_GUNSHOT", trace_endpos - dir * 1, VEC_ORIGIN, 1, 0);
 
