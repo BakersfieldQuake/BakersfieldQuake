@@ -2151,8 +2151,6 @@ void(entity v, float kind) Veh_InitEntity =
 	v.veh_pad_launch_t = 0;
 	v.veh_pad_horn_t = 0;
 	v.veh_spin_yaw = 0;
-	v.veh_spin_pitch = 0;
-	v.veh_spin_roll = 0;
 	v.veh_igniter = world;
 	v.veh_snd_t = time + random () * 0.8;
 

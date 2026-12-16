@@ -6,7 +6,7 @@ VEHICLE FEEL (veh_feel.qc, 2026-12-15): what every drivable vehicle shares
     (zz_vehfeel.pk3, built by source/mm_tools/vehicle_feel)
   - Veh_Slick: Milky Gun puddles take the grip away
   - Veh_WallHit / Veh_WallPeel: bounce off what you hit, then the nose swings along the wall instead of sitting against it
-  - Veh_TumbleStart / Veh_TumbleStep / Veh_Touchdown: launch pads throw vehicles into whole flips that end wheels down
+  - Veh_TumbleStart / Veh_TumbleStep / Veh_Touchdown: launch pads throw vehicles up wheels down, nose following the arc
   - Veh_RoofCarry: players stand on the roof of a moving vehicle and ride along
   - Veh_DamageFX: smoke, then flames, then a real fire, as the health goes
 
@@ -412,7 +412,7 @@ void(entity v, entity hit, vector n, float imp, entity who) Veh_Shove =
 	hit.nextthink = time + 0.03;
 };
 
-// ---------------------------------------------------------------- launch pads, flips and landings
+// ---------------------------------------------------------------- launch pads and landings
 
 void(entity v) Veh_FlightHonk =
 {
@@ -423,12 +423,12 @@ void(entity v) Veh_FlightHonk =
 };
 
 /*
-Thrown up at vz: plan whole turns that fit the flight. Heavy things go slowly end over end, cars barrel-roll,
-carts and karts do what they like. Short hops stay flat.
+Thrown up at vz. Wheels stay down: no rolls or somersaults. A long flight gets the outside camera and the horn,
+and the body rocks a little, karts more than buses.
 */
 void(entity v, float vz) Veh_TumbleStart =
 {
-	local float grav, t, n, s, w;
+	local float grav, t, w;
 
 	Veh_ResetPadStunt (v);
 	grav = cvar ("sv_gravity");
@@ -441,38 +441,9 @@ void(entity v, float vz) Veh_TumbleStart =
 	if (t < 0.85 || v.gk_para_on)
 		return;
 	w = Veh_Weight (v.veh_kind);
-	s = (random () < 0.5) ? 1 : -1;
 	v.veh_pad_spin = TRUE;
 	v.veh_pad_launch_t = time + 0.12;
-	v.veh_tum_f = 0;
-	v.veh_tum_end = time + t * 0.90;
-	v.veh_tum_x0 = Veh_AngDelta (v.angles_x, 0);
-	v.veh_tum_z0 = Veh_AngDelta (v.angles_z, 0);
-	v.veh_spin_yaw = 0;
-	v.veh_spin_pitch = 0;
-	v.veh_spin_roll = 0;
-	if (w == 2)
-	{
-		n = max (1, floor (t / 1.7));
-		v.veh_spin_pitch = 360 * n;						// nose up and over: the pad kicks the front first
-		v.veh_tum_wob = s * 14;
-	}
-	else if (w == 1)
-	{
-		n = max (1, floor (t / 1.05));
-		v.veh_spin_roll = s * 360 * n;
-		v.veh_tum_wob = 16;
-	}
-	else
-	{
-		n = max (1, floor (t / 0.85));
-		if (random () < 0.5)
-			v.veh_spin_pitch = 360 * n;
-		else
-			v.veh_spin_roll = s * 360 * n;
-		v.veh_tum_wob = 24;
-	}
-	v.veh_tum_scan_t = time + t * 0.4;
+	v.veh_tum_wob = (w == 2) ? 3 : ((w == 1) ? 5 : 8);
 };
 
 // the tank and the Will Dozer only turn flat, like a thrown plate: their turret, crew and blade follow the yaw alone
@@ -494,46 +465,18 @@ void(entity v, float vz) Veh_SpinStart =
 	v.veh_spin_yaw = ((random () < 0.5) ? 360 : -360) * n / t;
 };
 
-// each frame of the flight: angles follow the plan, and the plan is hurried if the ground comes early
+// each frame of the flight: the nose follows the arc (up while climbing, down while falling) and the body rocks
 void(entity v, float dt) Veh_TumbleStep =
 {
-	local float rem, grav, d, vz, tt, wob, lvl;
+	local float k, pitch, roll;
 
 	if (!v.veh_pad_spin)
 		return;
-	rem = v.veh_tum_end - time;
-	if (time >= v.veh_tum_scan_t && v.veh_tum_f < 1)
-	{
-		v.veh_tum_scan_t = time + 0.08;
-		traceline (v.origin + '0 0 20', v.origin - '0 0 2400', TRUE, v);
-		if (trace_fraction < 1)
-		{
-			grav = cvar ("sv_gravity");
-			if (grav <= 10)
-				grav = VD_GRAVITY;
-			d = max (0, v.origin_z - trace_endpos_z);
-			vz = v.veh_vz;
-			tt = (vz + sqrt (vz * vz + 2 * grav * d)) / grav;
-			if (v.veh_tum_f > 0.5 && rem < tt * 0.88)
-				rem = min (tt * 0.88, rem + 0.25);			// more air than planned: take the time
-			v.veh_tum_end = time + min (rem, tt * 0.88);
-			rem = v.veh_tum_end - time;
-		}
-	}
-	if (v.veh_tum_f < 1)
-	{
-		v.veh_tum_f = min (1, v.veh_tum_f + dt * (1 - v.veh_tum_f) / max (rem, dt));
-		wob = sin (v.veh_tum_f * 12.566);
-		wob = wob * v.veh_tum_wob;
-		lvl = 1 - v.veh_tum_f;
-		v.angles_x = Veh_AngDelta (v.veh_tum_x0 * lvl + v.veh_spin_pitch * v.veh_tum_f + (v.veh_spin_pitch ? 0 : wob), 0);
-		v.angles_z = Veh_AngDelta (v.veh_tum_z0 * lvl + v.veh_spin_roll * v.veh_tum_f + (v.veh_spin_roll ? 0 : wob), 0);
-	}
-	else
-	{
-		v.angles_x = Veh_AngDelta (v.angles_x, 0) * (1 - min (1, dt * 5));
-		v.angles_z = Veh_AngDelta (v.angles_z, 0) * (1 - min (1, dt * 5));
-	}
+	k = min (1, dt * 4);
+	pitch = bound (-15, v.veh_vz * 0.025, 15);
+	roll = sin ((time - v.veh_pad_launch_t) * 6) * v.veh_tum_wob;		// radians: about one rock a second
+	v.angles_x = v.angles_x + Veh_AngDelta (pitch, v.angles_x) * k;
+	v.angles_z = v.angles_z + Veh_AngDelta (roll, v.angles_z) * k;
 };
 
 /*

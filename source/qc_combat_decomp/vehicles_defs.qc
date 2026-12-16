@@ -119,8 +119,6 @@ void() Veh_PickModel;
 .float	veh_pad_launch_t;	// brief launch grace before touchdown check
 .float	veh_pad_horn_t;		// next comedy horn warble while spinning in mid-air
 .float	veh_spin_yaw;		// deg/s airborne yaw spin
-.float	veh_spin_pitch;		// deg/s airborne pitch flip
-.float	veh_spin_roll;		// deg/s airborne barrel roll
 // Go-kart Mario Kart mechanics (gokart.qc)
 .float	gk_nitro;			// 0..100 rechargeable Shift nitro meter
 .float	gk_spawned;			// a player spawned in this kart (client.qc Spawn_SeatInKart): it goes away once left alone
@@ -275,7 +273,7 @@ float	VEH_BURN_AT		= 0.30;		// share of its health at which a vehicle is past sa
 .float	veh_peel_dir;		// ...this way (+1 left)
 .float	veh_scrape_t, veh_scrape_fx_t;
 .float	veh_padflight;		// thrown up by a pad: the landing does not hurt
-.float	veh_tum_f, veh_tum_end, veh_tum_x0, veh_tum_z0, veh_tum_wob, veh_tum_scan_t;	// the planned flip (Veh_TumbleStart)
+.float	veh_tum_wob;		// degrees of side-to-side rock in a pad flight (Veh_TumbleStart)
 .float	veh_dfx_t, veh_dsnd_t;	// next damage smoke/flame tick, and its sound
 .float	gk_fx_side;		// tyre smoke alternates between the rear wheels (one message a tick)
 .entity	gk_rack;			// kart: the rocket launcher model on its tail (removes itself: GK_RackThink)

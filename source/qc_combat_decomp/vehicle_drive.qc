@@ -203,9 +203,6 @@ void(entity v) Veh_ResetPadStunt =
 	v.veh_pad_launch_t = 0;
 	v.veh_pad_horn_t = 0;
 	v.veh_spin_yaw = 0;
-	v.veh_spin_pitch = 0;
-	v.veh_spin_roll = 0;
-	v.veh_tum_f = 0;
 	v.veh_padflight = FALSE;
 };
 
