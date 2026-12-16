@@ -204,6 +204,8 @@ void() WD_Precache =
 	Veh_PrecacheSndShared ();
 	precache_sound ("vehsnd/crash_heavy.ogg");
 	precache_sound ("vehsnd/dozer_skid.ogg");
+	precache_sound ("vehsnd/boom_heavy1.ogg");
+	precache_sound ("vehsnd/boom_heavy2.ogg");
 	precache_sound ("will_dozer/sfx_mag_chunk.wav");
 	precache_sound ("will_dozer/sfx_mag_start.wav");
 	precache_sound ("will_dozer/sfx_mag_loop.wav");
@@ -1663,6 +1665,9 @@ void(entity dozer, float forced) WD_Wreck =
 	WriteCoord (MSG_BROADCAST, dozer.origin_y);
 	WriteCoord (MSG_BROADCAST, dozer.origin_z + 48);
 	sound (dozer, CHAN_AUTO, "will_dozer/sfx_dozer_wreck.wav", 1.0, 0.30);
+	// the same heavy blast and far rumble as the other big vehicles
+	sound (dozer, CHAN_VOICE, (random () < 0.5) ? "vehsnd/boom_heavy1.ogg" : "vehsnd/boom_heavy2.ogg", 1.0, 0.25);
+	sound (dozer, CHAN_BODY, "vehsnd/boom_far.ogg", 1.0, 0.10);
 	remove (inf);
 
 	dozer.think = WD_DozerThink;
