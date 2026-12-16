@@ -26,6 +26,7 @@ void() JohnBird_Precache =
 	if (jb_precached)
 		return;
 	jb_precached = TRUE;
+	Veh_PrecacheSndShared ();		// damage smoke and fire
 
 	precache_model ("progs/john_bird_head.md3");
 	precache_model ("progs/john_bird_feather.md3");
@@ -509,6 +510,7 @@ void(entity jb) JB_UpdateBirdDebuffs =
 
 	if (jb.health <= 0 || jb.jb_dying)
 		return;
+	Veh_DamageFX (jb, Veh_HealthFrac (jb), FALSE, jb.origin + '0 0 30', jb.velocity, 0.8);
 
 	if (time < jb.jb_slow_t && jb_fx_sticky_foam > 0 && time >= jb.jb_slow_fx_t)
 	{
@@ -2548,6 +2550,7 @@ void() JB_IdleThink =
 		self.skin = 1;
 	else
 		self.skin = 0;
+	Veh_DamageFX (self, Veh_HealthFrac (self), FALSE, self.origin + '0 0 30', '0 0 0', 0.8);	// parked
 	self.jb_fuel = min (JB_MAX_FUEL, self.jb_fuel + 0.1 * JB_FUEL_RECHARGE_RATE);
 
 	if (time < self.jb_hurt_until)

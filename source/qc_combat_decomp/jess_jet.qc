@@ -114,6 +114,7 @@ void() JJ_Precache =
 	if (jj_precached)
 		return;
 	jj_precached = TRUE;
+	Veh_PrecacheSndShared ();		// damage smoke and fire
 
 	precache_model ("progs/jess_jet.md3");
 	if (Veh_HasStatic ())
@@ -1738,6 +1739,7 @@ float() JJ_Frame =
 		spin_t = 1.0 - bound (0, (jet.jj_spin_end - time) / 0.65, 1);
 		wob_z = wob_z + sin (spin_t * 360 * 0.017453) * 35 + spin_t * 360;
 	}
+	Veh_DamageFX (jet, Veh_HealthFrac (jet), FALSE, jet.origin + '0 0 36', jet.velocity, 1);
 	if (jet.health <= JJ_LOW_HP)
 	{
 		dmg_frac = 1.0 - bound (0, jet.health / max (1, JJ_LOW_HP), 1);

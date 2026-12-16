@@ -27,6 +27,7 @@ void() RocketRider_Precache =
 	if (rr_precached)
 		return;
 	rr_precached = TRUE;
+	Veh_PrecacheSndShared ();		// damage smoke and fire
 
 	precache_model ("progs/rocket_rider.md3");
 	precache_model ("progs/rocket_rider_rider.md3");
@@ -818,6 +819,7 @@ void(entity rr, float dt, float up_in) RR_UpdateAnimAndFX =
 		rr.rr_smoke_t = time + 0.09;
 		pointparticles (rr_fx_smoke, rr.origin + '0 0 34', '0 0 28', 1);
 	}
+	Veh_DamageFX (rr, Veh_HealthFrac (rr), FALSE, rr.origin + '0 0 30', rr.velocity, 1);
 };
 
 // ---------------------------------------------------------------- Per-Frame Player Flight Loop
@@ -1221,6 +1223,7 @@ void() RR_IdleThink =
 	idx = idx - 12 * floor (idx / 12);
 	self.frame = 56 + idx;
 	self.rr_fuel = min (RR_MAX_FUEL, self.rr_fuel + 0.1 * RR_FUEL_RECHARGE_RATE);
+	Veh_DamageFX (self, Veh_HealthFrac (self), FALSE, self.origin + '0 0 28', '0 0 0', 1);	// parked
 
 	if (self.health <= RR_LOW_HP && rr_fx_smoke > 0 && time >= self.rr_smoke_t)
 	{

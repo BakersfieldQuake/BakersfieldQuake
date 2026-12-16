@@ -26,6 +26,7 @@ void() FlyVeh_Precache =
 	if (fv_precached)
 		return;
 	fv_precached = TRUE;
+	Veh_PrecacheSndShared ();		// damage smoke and fire
 
 	precache_model ("progs/fv_jankyplane.md3");
 	precache_model ("progs/fv_janky_bolt.md3");
@@ -1061,6 +1062,7 @@ void(entity fv, float dt, float thr_in, float climb_in, float firing) FV_UpdateA
 		fv.fv_smoke_t = time + (fv.fv_crashing ? 0.05 : 0.09);
 		pointparticles (veh_fx_smoke, fv.origin + '0 0 32', '0 0 28', 1);
 	}
+	Veh_DamageFX (fv, Veh_HealthFrac (fv), fv.fv_crashing, fv.origin + '0 0 28', fv.velocity, 1);
 };
 
 // ---------------------------------------------------------------- Per-Frame Player Flight Loop
@@ -1646,6 +1648,7 @@ void() FV_IdleThink =
 		self.skin = 1;
 	else
 		self.skin = 0;
+	Veh_DamageFX (self, Veh_HealthFrac (self), FALSE, self.origin + '0 0 24', '0 0 0', 1);	// parked
 	self.fv_fuel = min (FV_MAX_FUEL, self.fv_fuel + 0.1 * FV_FUEL_RECHARGE_RATE);
 
 	if (time < self.fv_hurt_until)
