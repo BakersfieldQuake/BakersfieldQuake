@@ -219,7 +219,7 @@ void() SB_BusBlocked =
 
 void() SB_BusThink =
 {
-	local vector goal, d, spot;
+	local vector goal, d;
 	local float dist, want_yaw, delta, spd, rate, f, hp;
 
 	if (self.veh_state == VEH_STATE_WRECK)
@@ -253,8 +253,7 @@ void() SB_BusThink =
 	self.veh_rpm = 0.5;
 	Veh_EngineSound (self, 0.6);
 	hp = Veh_HealthFrac (self);
-	spot = self.origin + Veh_Fwd (self.angles_y) * 96 + '0 0 56';
-	Veh_DamageFX (self, hp, self.veh_state == VEH_STATE_FIRE, spot, self.velocity, 1);
+	Veh_DamageFX (self, hp, self.veh_state == VEH_STATE_FIRE, Veh_FireSpot (self) + '0 0 18', self.velocity, 2.4);	// on top of the hood
 	Veh_CharPaint (self, hp, self.veh_orig_colormod);
 	if (time >= self.sb_horn_t)
 	{
