@@ -1966,6 +1966,8 @@ void() JBM_SeqThink =
 	local vector org;
 
 	self.nextthink = time + 0.05;
+	if (self.wd_jbm_paused)
+		return;
 	t = time - self.jbm_t0;
 	head = self.jbm_head;
 	org = self.jbm_center;

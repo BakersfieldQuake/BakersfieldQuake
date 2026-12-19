@@ -29,8 +29,9 @@ float	WD_ORB_BULLET		= 2;
 float	WD_ORB_VEH			= 3;
 float	WD_ORB_ACTOR		= 4;
 float	WD_ORB_ITEM			= 5;
+float	WD_ORB_JBM			= 6;
 
-float	WD_MAX_ORBIT		= 42;
+float	WD_MAX_ORBIT		= 56;
 float	WD_MAX_BULLETS		= 100;
 
 var float	autocvar_wd_hp			= 900;
@@ -46,6 +47,7 @@ float	wd_spawn_scanned;
 float	wd_inflicting;		// 1=yeeted player/proj, 2=launched vehicle, 3=ram/wreck, 4=magnet bullet
 float	wd_fx_vortex, wd_fx_suck, wd_fx_launch, wd_fx_exhaust, wd_fx_sparkle;
 float	wd_fx_kirby_wind, wd_fx_wall_smash;
+float	wd_fx_jbm_tornado, wd_fx_jbm_sparks, wd_fx_jbm_levitate;
 
 // Linked list of active Will Dozers & Will power-ups
 entity	wd_dozer_head;
@@ -149,6 +151,9 @@ entity	wd_yeet_head;
 .float	wd_dmg;				// damage this fired object still has to deal (0 = spent)
 .vector	wd_prev;			// centre last frame, for the swept hit test
 .float	wd_saved_gravity;
+.float	wd_jbm_paused;		// TRUE on jbm_seq while its show is held/flying from a Will Dozer
+.float	wd_jbm_hold_t;		// timestamp when jbm_seq was paused
+.entity	wd_jbm_seq;			// owning jbm_seq for captured/flying John Bomb show pieces
 
 void() WD_Precache;
 void() WD_MapInit;
@@ -167,6 +172,14 @@ void() misc_will_powerup;
 void() misc_will_dozer;
 void() JBM_ItemRespawn;
 void(entity p, vector org, vector vel, float fuse_left) JBM_SpawnBomb;
+void(entity p, float fling) JBM_TornadoRelease;
+void(entity p) JBM_Spray;
+void(entity p, vector from, float power) JBM_Knock;
+void() JBM_BombTouch;
+void() JBM_BombThink;
+void() JBM_HeadGrenPop;
+string() JBM_VoiceLine;
+void(entity jet, float f80) JJ_SyncChildren;
 void(entity pad, entity dozer) SkyPad_LaunchWillDozer;
 void(entity dozer, entity hit, float spd) BakoCity_OnRam;
 void() BakoCity_Init;

@@ -226,6 +226,9 @@ void() WD_Precache =
 	wd_fx_exhaust = particleeffectnum ("wd_dozer_exhaust");
 	wd_fx_sparkle = particleeffectnum ("wd_will_sparkle");
 	wd_fx_wall_smash = particleeffectnum ("wd_wall_smash");
+	wd_fx_jbm_tornado = particleeffectnum ("jbm_tornado_deep");
+	wd_fx_jbm_sparks = particleeffectnum ("jbm_fuse_sparks");
+	wd_fx_jbm_levitate = particleeffectnum ("jbm_levitate");
 };
 
 // ---------------------------------------------------------------- State Helpers
@@ -380,6 +383,276 @@ void(entity v, float allow_solid) WD_RestoreVehicleClips =
 	}
 };
 
+void(entity jet, float allow_draw) WD_RestoreJessJetChildren =
+{
+	if (allow_draw)
+	{
+		if (jet.jj_fx_ent && !bm_wasfreed (jet.jj_fx_ent))
+			jet.jj_fx_ent.effects = jet.jj_fx_ent.effects - (jet.jj_fx_ent.effects & EF_NODRAW);
+		if (jet.jj_pod0 && !bm_wasfreed (jet.jj_pod0))
+			jet.jj_pod0.effects = jet.jj_pod0.effects - (jet.jj_pod0.effects & EF_NODRAW);
+		if (jet.jj_pod1 && !bm_wasfreed (jet.jj_pod1))
+			jet.jj_pod1.effects = jet.jj_pod1.effects - (jet.jj_pod1.effects & EF_NODRAW);
+		if (jet.jj_pod2 && !bm_wasfreed (jet.jj_pod2))
+			jet.jj_pod2.effects = jet.jj_pod2.effects - (jet.jj_pod2.effects & EF_NODRAW);
+		if (jet.jj_pod3 && !bm_wasfreed (jet.jj_pod3))
+			jet.jj_pod3.effects = jet.jj_pod3.effects - (jet.jj_pod3.effects & EF_NODRAW);
+		JJ_SyncChildren (jet, jet.frame);
+	}
+	else
+	{
+		if (jet.jj_fx_ent && !bm_wasfreed (jet.jj_fx_ent))
+			jet.jj_fx_ent.effects = jet.jj_fx_ent.effects | EF_NODRAW;
+		if (jet.jj_pod0 && !bm_wasfreed (jet.jj_pod0))
+			jet.jj_pod0.effects = jet.jj_pod0.effects | EF_NODRAW;
+		if (jet.jj_pod1 && !bm_wasfreed (jet.jj_pod1))
+			jet.jj_pod1.effects = jet.jj_pod1.effects | EF_NODRAW;
+		if (jet.jj_pod2 && !bm_wasfreed (jet.jj_pod2))
+			jet.jj_pod2.effects = jet.jj_pod2.effects | EF_NODRAW;
+		if (jet.jj_pod3 && !bm_wasfreed (jet.jj_pod3))
+			jet.jj_pod3.effects = jet.jj_pod3.effects | EF_NODRAW;
+	}
+};
+
+// ---------------------------------------------------------------- John Bomb Capture, Flight & Resume Helpers
+
+float(entity e) WD_IsJbmClass =
+{
+	local string cn;
+
+	cn = e.classname;
+	return (cn == "jbm_bomb" || cn == "jbm_head" || cn == "jbm_float" || cn == "jbm_tornado"
+		|| cn == "jbm_cycle" || cn == "jbm_folder" || cn == "jbm_headgren"
+		|| cn == "jbm_spiral" || cn == "jbm_can" || cn == "jbm_bill");
+};
+
+entity(entity e) WD_FindJbmSeq =
+{
+	local string cn;
+	local entity seq;
+
+	cn = e.classname;
+	if (cn == "jbm_head" || cn == "jbm_float")
+	{
+		seq = find (world, classname, "jbm_seq");
+		while (seq != world)
+		{
+			if (seq.jbm_head == e)
+				return seq;
+			seq = find (seq, classname, "jbm_seq");
+		}
+		return world;
+	}
+	if (cn == "jbm_tornado" || cn == "jbm_cycle" || cn == "jbm_folder" || cn == "jbm_headgren")
+	{
+		if (e.owner != world && !bm_wasfreed (e.owner) && e.owner.classname == "jbm_seq")
+			return e.owner;
+	}
+	return world;
+};
+
+void(entity seq, vector anchor_org) WD_ResumeJbmSeq =
+{
+	local float dt;
+	local vector floor_org;
+
+	if (!seq || bm_wasfreed (seq) || seq.classname != "jbm_seq")
+		return;
+	traceline (anchor_org + '0 0 24', anchor_org - '0 0 260', TRUE, seq);
+	floor_org = (trace_fraction < 1 && !trace_startsolid) ? trace_endpos : anchor_org;
+	seq.jbm_center = floor_org;
+	setorigin (seq, floor_org + '0 0 24');
+	if (!seq.wd_jbm_paused)
+		return;
+	dt = max (0, time - seq.wd_jbm_hold_t);
+	seq.wd_jbm_paused = FALSE;
+	seq.wd_jbm_hold_t = 0;
+	seq.jbm_t0 = seq.jbm_t0 + dt;
+	if (seq.jbm_cres_t) seq.jbm_cres_t = seq.jbm_cres_t + dt;
+	if (seq.jbm_end_t) seq.jbm_end_t = seq.jbm_end_t + dt;
+	if (seq.jbm_swell_t) seq.jbm_swell_t = seq.jbm_swell_t + dt;
+	if (seq.jbm_army_t) seq.jbm_army_t = seq.jbm_army_t + dt;
+	if (seq.jbm_next) seq.jbm_next = seq.jbm_next + dt;
+	if (seq.jbm_think_t) seq.jbm_think_t = seq.jbm_think_t + dt;
+	if (seq.jbm_crazy_t) seq.jbm_crazy_t = seq.jbm_crazy_t + dt;
+	seq.nextthink = time + 0.05;
+};
+
+void(entity e, float is_drop) WD_RestoreJbmEntity =
+{
+	local entity seq;
+	local string cn;
+	local float dt;
+
+	if (!e || bm_wasfreed (e))
+		return;
+	cn = e.classname;
+	dt = max (0, time - e.wd_pull_time);
+	e.wd_dmg = 0;
+
+	if (cn == "jbm_bomb")
+	{
+		e.jbm_t0 = e.jbm_t0 + dt;
+		e.jbm_rise_t = e.jbm_rise_t + dt;
+		e.attack_finished = e.attack_finished + dt;
+		if (e.jbm_swell_t) e.jbm_swell_t = e.jbm_swell_t + dt;
+		if (e.jbm_act_t) e.jbm_act_t = e.jbm_act_t + dt;
+		// Guarantee a readable post-launch arc before blowing up at its new spot
+		if (!is_drop)
+		{
+			if (e.attack_finished < time + 1.8)
+				e.attack_finished = time + 1.8;
+			if (e.jbm_rise_t < time + 0.85)
+				e.jbm_rise_t = time + 0.85;
+			e.jbm_swell_t = e.attack_finished - JBM_SWELL;
+			if (e.jbm_swell_t < time)
+				e.jbm_swell_t = 0;
+		}
+		e.owner = e.wd_saved_owner;
+		e.gravity = e.wd_saved_gravity;
+		e.scale = (e.wd_saved_scale > 0) ? e.wd_saved_scale : 0.32;
+		e.avelocity = e.wd_saved_spin;
+		if (is_drop)
+			e.velocity = '0 0 0';
+		else
+			e.velocity = e.velocity * 0.45;
+		e.movetype = MOVETYPE_BOUNCE;
+		e.solid = SOLID_BBOX;
+		e.touch = JBM_BombTouch;
+		e.think = JBM_BombThink;
+		e.nextthink = time + 0.05;
+		e.wd_jbm_seq = world;
+		e.wd_yeeted_by = world;
+		e.wd_launch_dozer = world;
+		e.wd_launch_atk = world;
+		setorigin (e, e.origin);
+		return;
+	}
+
+	seq = e.wd_jbm_seq;
+	if (seq != world && !bm_wasfreed (seq) && seq.classname == "jbm_seq")
+	{
+		if (seq.wd_jbm_paused)
+		{
+			if (cn == "jbm_tornado" || (seq.jbm_tor == world && (cn == "jbm_head" || cn == "jbm_float"))
+				|| is_drop || time >= e.wd_yeet_t)
+				WD_ResumeJbmSeq (seq, e.origin);
+		}
+		else if (cn == "jbm_tornado" && !is_drop && seq.jbm_tor == e)
+		{
+			traceline (e.origin + '0 0 24', e.origin - '0 0 260', TRUE, e);
+			seq.jbm_center = (trace_fraction < 1 && !trace_startsolid) ? trace_endpos : e.origin;
+			setorigin (seq, seq.jbm_center + '0 0 24');
+		}
+
+		e.owner = e.wd_saved_owner;
+		e.gravity = e.wd_saved_gravity;
+		e.scale = (e.wd_saved_scale > 0) ? e.wd_saved_scale : 1;
+		e.velocity = '0 0 0';
+		e.avelocity = e.wd_saved_spin;
+		e.movetype = e.wd_saved_move;
+		e.solid = e.wd_saved_solid;
+		e.takedamage = e.wd_saved_takedmg;
+		e.touch = e.wd_saved_touch;
+		e.think = e.wd_saved_think;
+		if (e.jbm_t0) e.jbm_t0 = e.jbm_t0 + dt;
+		if (e.jbm_cres_t) e.jbm_cres_t = e.jbm_cres_t + dt;
+		if (e.jbm_next) e.jbm_next = e.jbm_next + dt;
+		if (e.jbm_think_t) e.jbm_think_t = e.jbm_think_t + dt;
+		if (e.jbm_dive_t) e.jbm_dive_t = e.jbm_dive_t + dt;
+		if (e.jbm_dive_next) e.jbm_dive_next = e.jbm_dive_next + dt;
+		if (e.jbm_chase_t) e.jbm_chase_t = e.jbm_chase_t + dt;
+		if (e.jbm_hit_t) e.jbm_hit_t = e.jbm_hit_t + dt;
+		e.jbm_last = time;
+
+		if (cn == "jbm_head")
+			setorigin (e, seq.jbm_center + '0 0 13');
+		else if (cn == "jbm_float")
+		{
+			e.jbm_center = seq.jbm_center;
+			traceline (seq.jbm_center + '0 0 16', seq.jbm_center + '0 0 600', TRUE, e);
+			e.jbm_top = max (24, trace_endpos_z - seq.jbm_center_z - 40);
+			e.jbm_rise = bound (16, e.jbm_top - 10, JBM_FLOAT_H);
+			setorigin (e, seq.jbm_center + '0 0 40');
+		}
+		else if (cn == "jbm_tornado")
+			setorigin (e, seq.jbm_center - '0 0 4');
+		else if (cn == "jbm_cycle")
+		{
+			e.jbm_fly_t = 0;
+			e.jbm_dive_t = 0;
+			setorigin (e, e.origin);
+		}
+		else
+			setorigin (e, e.origin);
+
+		e.wd_jbm_seq = world;
+		e.wd_yeeted_by = world;
+		e.wd_launch_dozer = world;
+		e.wd_launch_atk = world;
+		if (e.think && e.think != SUB_Null)
+			e.nextthink = time + 0.05;
+		else
+			e.nextthink = 0;
+		return;
+	}
+
+	// Standalone / orphaned John Bomb pieces
+	if (cn == "jbm_cycle" && e.jbm_chase_t > 0)
+	{
+		e.jbm_chase_t = e.jbm_chase_t + dt;
+		e.jbm_last = time;
+		e.owner = e.wd_saved_owner;
+		e.gravity = e.wd_saved_gravity;
+		e.scale = (e.wd_saved_scale > 0) ? e.wd_saved_scale : JBM_RIDER_SCALE;
+		e.velocity = '0 0 0';
+		e.avelocity = e.wd_saved_spin;
+		e.movetype = e.wd_saved_move;
+		e.solid = e.wd_saved_solid;
+		e.takedamage = e.wd_saved_takedmg;
+		e.touch = e.wd_saved_touch;
+		e.think = e.wd_saved_think;
+		e.nextthink = time + 0.05;
+		e.wd_jbm_seq = world;
+		e.wd_yeeted_by = world;
+		e.wd_launch_dozer = world;
+		e.wd_launch_atk = world;
+		setorigin (e, e.origin);
+		return;
+	}
+	if (cn == "jbm_headgren" && !is_drop)
+	{
+		e.wd_jbm_seq = world;
+		e.wd_yeeted_by = world;
+		e.wd_launch_dozer = world;
+		e.wd_launch_atk = world;
+		e.think = JBM_HeadGrenPop;
+		e.nextthink = time + 0.01;
+		return;
+	}
+	if (cn == "jbm_bill")
+	{
+		e.jbm_t0 = e.jbm_t0 + dt;
+		e.owner = e.wd_saved_owner;
+		e.gravity = e.wd_saved_gravity;
+		e.scale = (e.wd_saved_scale > 0) ? e.wd_saved_scale : 0.24;
+		e.movetype = e.wd_saved_move;
+		e.solid = e.wd_saved_solid;
+		e.touch = e.wd_saved_touch;
+		e.think = e.wd_saved_think;
+		e.nextthink = time + 0.05;
+		e.wd_jbm_seq = world;
+		e.wd_yeeted_by = world;
+		e.wd_launch_dozer = world;
+		e.wd_launch_atk = world;
+		return;
+	}
+	remove (e);
+};
+
+void() WD_JbmFlyThink;
+void(entity dozer, entity seq) WD_CaptureJbmShow;
+
 // ---------------------------------------------------------------- Fired cargo: a weapon, never an explosive
 
 vector(entity e) WD_Centre =
@@ -518,8 +791,90 @@ void() WD_CargoLand =
 	setorigin (self, self.origin);
 	if (self.classname == "misc_mm_tank")
 		MMT_SyncAttachments (self);
+	if (self.classname == "misc_jess_jet")
+		WD_RestoreJessJetChildren (self, TRUE);
 	if (self.veh_kind > 0)
 		WD_RestoreVehicleClips (self, TRUE);
+	if (self.movetype == MOVETYPE_PUSH && self.think && self.think != SUB_Null)
+		self.nextthink = self.ltime + 0.1;
+};
+
+// Flying John Bomb troupe (tornado, head, BMX Johns, folders, head grenades, cans, bills, lit bomb)
+void() WD_JbmFlyThink =
+{
+	local string cn;
+	local float min_air;
+	local entity t, atk, dz;
+
+	cn = self.classname;
+	WD_CargoStrike (self);
+
+	// Comedic midair animation, particles & flying-tornado vortex sweep!
+	if (cn == "jbm_tornado")
+	{
+		self.frame = floor (time * 20) - 16 * floor (floor (time * 20) / 16);
+		self.angles_y = anglemod (self.angles_y + 28);
+		if (wd_fx_jbm_tornado >= 0)
+			pointparticles (wd_fx_jbm_tornado, self.origin + '0 0 12', self.velocity * 0.18 + '0 0 90', 1);
+		if (time >= self.wd_fx_t)
+		{
+			self.wd_fx_t = time + 0.10;
+			dz = self.wd_launch_dozer;
+			atk = self.wd_launch_atk;
+			if (!atk || bm_wasfreed (atk))
+				atk = self;
+			t = findradius (self.origin + '0 0 36', 195);
+			while (t != world)
+			{
+				if (t != self && t != dz && t != atk && t.takedamage && t.health > 0 && !t.deadflag && !t.bm_obs
+					&& t.wd_orb_owner == world && t.wd_dozer != dz && WD_IsEnemyBody (t))
+				{
+					if (t.classname == "player")
+					{
+						JBM_Knock (t, self.origin, 440);
+						JBM_Spray (t);
+					}
+					else if (t.movetype == MOVETYPE_WALK || t.movetype == MOVETYPE_STEP)
+					{
+						t.flags = t.flags - (t.flags & FL_ONGROUND);
+						t.velocity = normalize (t.origin - self.origin + '0 0 64') * 460 + '0 0 280';
+					}
+					fg_inflicting = FG_JOHNBOMB;
+					T_Damage (t, self, atk, 6);
+					fg_inflicting = 0;
+				}
+				t = t.chain;
+			}
+		}
+		min_air = 0.45;
+	}
+	else if (cn == "jbm_head" || cn == "jbm_float")
+	{
+		self.jbm_spin = self.jbm_spin + 34;
+		if (cn == "jbm_float" && wd_fx_jbm_levitate >= 0 && random () < 0.5)
+			pointparticles (wd_fx_jbm_levitate, self.origin - '0 0 8', '0 0 30', 1);
+		min_air = 0.35;
+	}
+	else if (cn == "jbm_bomb")
+	{
+		self.jbm_spin = self.jbm_spin + 38;
+		if (wd_fx_jbm_sparks >= 0)
+			pointparticles (wd_fx_jbm_sparks, self.origin + '0 0 22', '0 0 0', 1);
+		min_air = 0.35;
+	}
+	else
+	{
+		if (cn == "jbm_cycle" && random () < 0.04)
+			sound7 (self, CHAN_AUTO, "bikes/bell_ring.wav", 0.85, ATTN_NORM * 0.6, 85 + random () * 35);
+		min_air = 0.30;
+	}
+
+	if (time >= self.wd_yeet_t || (time > self.wd_yeet_born + min_air && (self.flags & FL_ONGROUND)))
+	{
+		WD_RestoreJbmEntity (self, FALSE);
+		return;
+	}
+	self.nextthink = time + 0.04;
 };
 
 // Pickups and spent rounds only bounce and vanish.
@@ -538,7 +893,8 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 {
 	local entity e, nxt, atk;
 	local vector forward, side, dir, vel, pos;
-	local float lane, speed, dmg;
+	local float lane, speed, dmg, fired_jbm, fired_tor;
+	local string cn;
 
 	atk = dozer.wd_driver;
 	if (!atk || bm_wasfreed (atk))
@@ -547,6 +903,8 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 	forward = v_forward;
 	side = v_right;
 	speed = autocvar_wd_launch + max (0, dozer.wd_fwd_spd);
+	fired_jbm = FALSE;
+	fired_tor = FALSE;
 	e = dozer.wd_orb_head;
 	dozer.wd_orb_head = world;
 	dozer.wd_orb_count = 0;
@@ -564,23 +922,44 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 			e = nxt;
 			continue;
 		}
+		cn = e.classname;
 		e.scale = e.wd_saved_scale;
+		if (e.wd_orb_kind == WD_ORB_JBM && cn == "jbm_tornado")
+			e.scale = max (0.75, (e.wd_saved_scale > 0) ? e.wd_saved_scale : 1);
 		e.flags = e.flags - (e.flags & FL_ONGROUND);
 		// Stagger columns on successive rows so restored full-size props separate.
 		lane = (e.origin - dozer.origin) * side / 64;
 		lane = bound (-1.25, lane + 0.19 * floor (e.wd_orb_idx / 5), 1.25);
-		dir = normalize (forward + side * (lane * 0.08) + '0 0 1' * bound (-0.08, dozer.wd_aim_dir_z, 0.72));
+		dir = normalize (forward + side * (lane * ((e.wd_orb_kind == WD_ORB_JBM) ? 0.18 : 0.08))
+			+ '0 0 1' * bound (-0.08, dozer.wd_aim_dir_z, 0.72));
 		// Flat and hard, rows converging on the aim line. Uneven speeds keep restored props apart.
 		vel = dir * (speed + random () * 250)
 			+ '0 0 1' * (50 + random () * 40 - 3 * (e.origin_z - dozer.origin_z - 34));
 		dmg = (e.wd_orb_kind == WD_ORB_VEH) ? 150 : ((e.wd_orb_kind == WD_ORB_BULLET) ? 35 : 75);
 		if (e.wd_orb_kind == WD_ORB_ACTOR)
 			dmg = 60;
+		if (e.wd_orb_kind == WD_ORB_JBM)
+		{
+			if (cn == "jbm_head" || cn == "jbm_float") dmg = 60;
+			else if (cn == "jbm_tornado") dmg = 45;
+			else if (cn == "jbm_cycle" || cn == "jbm_headgren") dmg = 35;
+			else if (cn == "jbm_bomb") dmg = 25;
+			else if (cn == "jbm_bill") dmg = 0;
+			else dmg = 15;
+		}
 		e.wd_saved_gravity = e.gravity;
 		if (drop_only)
 		{
 			vel = forward * 95 + '0 0 90';
 			dmg = 0;
+		}
+		else if (e.wd_orb_kind == WD_ORB_JBM)
+		{
+			if (cn == "jbm_tornado") e.gravity = 0.22;
+			else if (cn == "jbm_head" || cn == "jbm_float") e.gravity = 0.28;
+			else if (cn == "jbm_folder") e.gravity = 0.26;
+			else if (cn == "jbm_bill") e.gravity = 0.14;
+			else e.gravity = 0.34;
 		}
 		else
 			e.gravity = 0.35;
@@ -595,7 +974,35 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 		setorigin (e, pos);
 		e.velocity = vel;
 		e.wd_prev = WD_Centre (e);
-		if (e.wd_orb_kind == WD_ORB_ACTOR)
+		if (e.wd_orb_kind == WD_ORB_JBM)
+		{
+			if (drop_only)
+				WD_RestoreJbmEntity (e, TRUE);
+			else
+			{
+				fired_jbm = TRUE;
+				if (cn == "jbm_tornado")
+					fired_tor = TRUE;
+				e.owner = dozer;
+				e.movetype = MOVETYPE_BOUNCE;
+				e.solid = SOLID_TRIGGER;
+				e.touch = SUB_Null;
+				e.takedamage = DAMAGE_NO;
+				if (cn == "jbm_tornado")
+					e.avelocity = '0 540 0';
+				else if (cn == "jbm_headgren" || cn == "jbm_can" || cn == "jbm_spiral")
+					e.avelocity = '200 440 160';
+				else if (cn == "jbm_folder")
+					e.avelocity = '160 360 120';
+				e.wd_yeeted_by = atk;
+				e.wd_yeet_born = time;
+				e.wd_yeet_t = time + ((cn == "jbm_bill") ? 2.6 : ((cn == "jbm_tornado" || cn == "jbm_head" || cn == "jbm_float") ? 2.3 : 2.0));
+				e.wd_fx_t = time + 0.05;
+				e.think = WD_JbmFlyThink;
+				e.nextthink = time + 0.04;
+			}
+		}
+		else if (e.wd_orb_kind == WD_ORB_ACTOR)
 		{
 			e.wd_st_flags = e.wd_st_flags - (e.wd_st_flags & 1);
 			e.movetype = e.wd_saved_move;
@@ -643,6 +1050,13 @@ void(entity dozer, float drop_only) WD_ReleaseOrbitAll =
 			e.nextthink = time + 0.01;
 		}
 		e = nxt;
+	}
+	if (!drop_only && fired_jbm)
+	{
+		if (fired_tor)
+			sound7 (dozer, CHAN_AUTO, "johnbomb/wave.wav", 1.0, 0.35, SNDSPD * 1.1);
+		else
+			sound7 (dozer, CHAN_AUTO, JBM_VoiceLine (), 1.0, 0.40, SNDSPD * (0.95 + random () * 0.15));
 	}
 };
 
@@ -727,17 +1141,50 @@ void(entity dozer, entity target, float kind) WD_CaptureIntoOrbit =
 			JB_Leave (target, JB_FindExitPos (target, target.jb_pilot), '0 0 260', TRUE);
 		if (target.classname == "misc_vehicle_rocketrider" && target.rr_pilot != world && !bm_wasfreed (target.rr_pilot))
 			RR_Leave (target, RR_FindExitPos (target, target.rr_pilot), '0 0 260', TRUE);
-		// No orphaned tank accessories while the body is being carried.
+		if (target.classname == "misc_jess_jet" && target.jj_pilot != world && !bm_wasfreed (target.jj_pilot))
+			JJ_LeaveJet (target, target.jj_pilot, FALSE);
+		// No orphaned tank / jet accessories while the body is being carried.
 		if (target.classname == "misc_mm_tank")
 		{
 			if (target.mmt_turret) target.mmt_turret.effects = target.mmt_turret.effects | EF_NODRAW;
 			if (target.mmt_bar_prop) target.mmt_bar_prop.effects = target.mmt_bar_prop.effects | EF_NODRAW;
 			if (target.mmt_wheelman) target.mmt_wheelman.effects = target.mmt_wheelman.effects | EF_NODRAW;
 		}
+		if (target.classname == "misc_jess_jet")
+			WD_RestoreJessJetChildren (target, FALSE);
 		if (target.veh_kind > 0)
 			WD_RestoreVehicleClips (target, FALSE);
 		// Scale wide vehicles down enough to read individual objects on the plate.
 		target.scale = min (target.wd_saved_scale > 0 ? target.wd_saved_scale : 1, 44 / max (44, vlen (target.size)));
+	}
+	else if (kind == WD_ORB_JBM)
+	{
+		local entity jseq, pl;
+		local string jcn;
+
+		jcn = target.classname;
+		jseq = WD_FindJbmSeq (target);
+		target.wd_jbm_seq = jseq;
+		if (jcn == "jbm_tornado")
+		{
+			target.scale = min (target.wd_saved_scale > 0 ? target.wd_saved_scale : 0.85, 0.20);
+			pl = find (world, classname, "player");
+			while (pl != world)
+			{
+				if (pl.jbm_tor_ent == target)
+					JBM_TornadoRelease (pl, FALSE);
+				pl = find (pl, classname, "player");
+			}
+		}
+		else if (jcn == "jbm_head" || jcn == "jbm_float")
+			target.scale = min (target.wd_saved_scale > 0 ? target.wd_saved_scale : 0.24, 0.26);
+		else if (jcn == "jbm_cycle")
+			target.scale = min (target.wd_saved_scale > 0 ? target.wd_saved_scale : 0.55, 0.44);
+		else if (jcn == "jbm_bomb")
+			target.scale = min (target.wd_saved_scale > 0 ? target.wd_saved_scale : 0.32, 0.32);
+
+		if (jseq != world && !jseq.wd_jbm_paused)
+			WD_CaptureJbmShow (dozer, jseq);
 	}
 	else if (kind == WD_ORB_ACTOR)
 	{
@@ -752,6 +1199,99 @@ void(entity dozer, entity target, float kind) WD_CaptureIntoOrbit =
 		sound7 (dozer, CHAN_AUTO, "will_dozer/sfx_mag_suck2.wav", 0.9, 0.5, 96 + random () * 14);
 	else
 		sound7 (dozer, CHAN_AUTO, "will_dozer/sfx_mag_suck3.wav", 0.9, 0.5, 96 + random () * 14);
+};
+
+// Cascade-capture an entire activated John Bomb show (head, tornado, BMX Johns, folders, head grenades, cans)!
+void(entity dozer, entity seq) WD_CaptureJbmShow =
+{
+	local entity e, pl;
+	local float grabbed_cans;
+
+	if (!dozer || bm_wasfreed (dozer) || !seq || bm_wasfreed (seq) || seq.classname != "jbm_seq")
+		return;
+	if (seq.wd_jbm_paused)
+		return;
+
+	seq.wd_jbm_paused = TRUE;
+	seq.wd_jbm_hold_t = time;
+
+	// Release any players caught in the tornado or dragged toward the head
+	pl = find (world, classname, "player");
+	while (pl != world)
+	{
+		if (seq.jbm_tor != world && pl.jbm_tor_ent == seq.jbm_tor)
+			JBM_TornadoRelease (pl, FALSE);
+		if (pl.jbm_suck_ent == seq)
+		{
+			pl.jbm_suck_t = 0;
+			pl.jbm_suck_ent = world;
+		}
+		pl = find (pl, classname, "player");
+	}
+
+	// Priority 1: the big John head
+	if (seq.jbm_head != world && !bm_wasfreed (seq.jbm_head) && seq.jbm_head.wd_orb_owner == world)
+		WD_CaptureIntoOrbit (dozer, seq.jbm_head, WD_ORB_JBM);
+	// Priority 2: the water tornado
+	if (seq.jbm_tor != world && !bm_wasfreed (seq.jbm_tor) && seq.jbm_tor.wd_orb_owner == world)
+		WD_CaptureIntoOrbit (dozer, seq.jbm_tor, WD_ORB_JBM);
+	// Priority 3: all BMX John characters
+	e = find (world, classname, "jbm_cycle");
+	while (e != world)
+	{
+		if (e.owner == seq && !e.jbm_die_t && e.wd_orb_owner == world)
+			WD_CaptureIntoOrbit (dozer, e, WD_ORB_JBM);
+		e = find (e, classname, "jbm_cycle");
+	}
+	// Priority 4: floating Win98 BABES FOLDERs
+	e = find (world, classname, "jbm_folder");
+	while (e != world)
+	{
+		if (e.owner == seq && e.wd_orb_owner == world)
+			WD_CaptureIntoOrbit (dozer, e, WD_ORB_JBM);
+		e = find (e, classname, "jbm_folder");
+	}
+	// Priority 5: floating 3D John head grenades
+	e = find (world, classname, "jbm_headgren");
+	while (e != world)
+	{
+		if (e.owner == seq && !e.jbm_die_t && e.wd_orb_owner == world)
+			WD_CaptureIntoOrbit (dozer, e, WD_ORB_JBM);
+		e = find (e, classname, "jbm_headgren");
+	}
+	// Priority 6: nearby spiral / ricocheting hairspray cans (up to 8 each while room)
+	grabbed_cans = 0;
+	e = find (world, classname, "jbm_spiral");
+	while (e != world && grabbed_cans < 8 && dozer.wd_orb_count < WD_MAX_ORBIT)
+	{
+		if (e.wd_orb_owner == world && vlen (e.origin - seq.jbm_center) < 420)
+		{
+			WD_CaptureIntoOrbit (dozer, e, WD_ORB_JBM);
+			grabbed_cans = grabbed_cans + 1;
+		}
+		e = find (e, classname, "jbm_spiral");
+	}
+	grabbed_cans = 0;
+	e = find (world, classname, "jbm_can");
+	while (e != world && grabbed_cans < 8 && dozer.wd_orb_count < WD_MAX_ORBIT)
+	{
+		if (e.wd_orb_owner == world && vlen (e.origin - seq.jbm_center) < 320)
+		{
+			WD_CaptureIntoOrbit (dozer, e, WD_ORB_JBM);
+			grabbed_cans = grabbed_cans + 1;
+		}
+		e = find (e, classname, "jbm_can");
+	}
+
+	sound7 (dozer, CHAN_AUTO, "johnbomb/floating.wav", 1.0, 0.40, SNDSPD * 1.15);
+	WD_Say (dozer, 1, TRUE);
+	if (dozer.wd_driver != world && dozer.wd_driver.ishuman == 1)
+	{
+		if (seq.jbm_tor != world && !bm_wasfreed (seq.jbm_tor))
+			centerprint (dozer.wd_driver, "JOHN BOMB TORNADO CAPTURED!\nRelease FIRE (M1) to LAUNCH THE TORNADO & WHOLE GANG!");
+		else
+			centerprint (dozer.wd_driver, "JOHN BOMB CAPTURED!\nRelease FIRE (M1) to LAUNCH THE WHOLE GANG!");
+	}
 };
 
 float(entity dozer, entity attacker, entity inflictor, float damage) WD_CheckMagnetAbsorb =
@@ -796,34 +1336,64 @@ float(entity e) WD_ClassifyTarget =
 	local string cn, p4, p5, p7;
 
 	cn = e.classname;
-	if (cn == "" || cn == string_null || cn == "worldspawn" || cn == "misc_will_powerup" || cn == "will_vis"
-		|| cn == "will_aura" || cn == "wd_cam" || cn == "wd_orb_item" || cn == "wd_orb_bullet_vis")
+	if (cn == "" || cn == string_null || cn == "worldspawn" || cn == "misc_will_powerup" || cn == "misc_will_dozer"
+		|| cn == "will_vis" || cn == "will_aura" || cn == "wd_cam" || cn == "wd_orb_item" || cn == "wd_orb_bullet_vis"
+		|| cn == "jbm_seq" || cn == "jbm_vis")
 		return WD_ORB_NONE;
 
+	// John Bomb: lit bomb, head, floating head, water tornado, BMX John riders, folders, head grenades, cans & money!
+	if (WD_IsJbmClass (e))
+	{
+		if ((cn == "jbm_cycle" || cn == "jbm_headgren") && e.jbm_die_t > 0)
+			return WD_ORB_NONE;
+		return WD_ORB_JBM;
+	}
+
 	if (cn == "missile" || cn == "grenade" || cn == "spike" || cn == "laser" || cn == "hiplaser" || cn == "playershot"
-		|| cn == "wizspike" || cn == "knightspike" || cn == "knight2spike" || cn == "gruntspike" || cn == "afritspike"
+		|| cn == "wizspike" || cn == "knightspike" || cn == "knight2spike" || cn == "gruntspike" || cn == "gruntshot"
+		|| cn == "spit" || cn == "lavaman_ball" || cn == "fireball" || cn == "afritspike"
 		|| cn == "furyspike" || cn == "jimrocket" || cn == "carniv_projectile" || cn == "slimeball" || cn == "ShalrathMissile"
 		|| cn == "Reiver_fireball" || cn == "ghost_follower" || cn == "shamblerbeam" || cn == "MiniGrenade"
 		|| cn == "hknight2_homing" || cn == "yakman_projectile" || cn == "skull" || cn == "skull_fly"
-		|| cn == "mm_tank_bar" || cn == "proximity_grenade" || cn == "netsend_disk"
+		|| cn == "mm_tank_bar" || cn == "proximity_grenade" || cn == "netsend_disk" || cn == "netsend_laser"
 		|| cn == "dookie_shot" || cn == "dookie_glob" || cn == "robdob" || cn == "wc_shot" || cn == "kyle_proj"
 		|| cn == "megaman" || cn == "milky" || cn == "greenjar_proj" || cn == "greenguy_mini" || cn == "pickle"
 		|| cn == "bigbanana" || cn == "minibanana" || cn == "fv_projectile" || cn == "jb_bottle_proj"
 		|| cn == "jb_aerosol_bomb" || cn == "jb_whip_proj" || cn == "jb_spray_glob" || cn == "cyrax_net_proj"
-		|| cn == "jbm_bomb" || cn == "jbm_can" || cn == "jbm_headgren")
+		|| cn == "cyrax_crumb" || cn == "milk_crumb" || cn == "goo" || cn == "gooshot"
+		|| cn == "jj_milky_rocket" || cn == "eric_cannon_nuke")
 		return WD_ORB_PROJ;
+
+	// Loose debris, gibs, wheels, money, feathers & clutter (bounce and vanish after launch)
+	if (cn == "bako_chunk" || cn == "bako_glass_shard" || cn == "debris" || cn == "bike_debris" || cn == "bike_wheel"
+		|| cn == "lan_debris" || cn == "veh_debris" || cn == "veh_wheel" || cn == "mmdebris" || cn == "mmt_debris"
+		|| cn == "ec_debris" || cn == "wc_debris" || cn == "mud_chunk" || cn == "rubble" || cn == "rubble1"
+		|| cn == "rubble2" || cn == "rubble3" || cn == "pkgib" || cn == "gib" || cn == "kyle_scissor_gib"
+		|| cn == "kyle_cash" || cn == "fh_dead" || cn == "fh_death_part" || cn == "fh_mini" || cn == "jb_feather"
+		|| cn == "netsend_floppy_debris" || cn == "netsend_pc" || cn == "mmtire" || cn == "mmrubber" || cn == "mmbar"
+		|| cn == "goo_chunk" || cn == "milk_glob")
+	{
+		if (e.model != "" && e.model != string_null)
+			return WD_ORB_PROJ;
+	}
 
 	if (e.veh_kind > 0 && e.veh_state != VEH_STATE_WRECK)
 		return WD_ORB_VEH;
 	if (cn == "misc_mm_tank" && e.mmt_state != MMT_STATE_WRECK)
 		return WD_ORB_VEH;
+	if (cn == "misc_jess_jet" && e.jj_state != JJ_STATE_WRECK)
+		return WD_ORB_VEH;
 	if (cn == "misc_vehicle_rocketrider" || cn == "misc_vehicle_johnbird" || (e.fv_kind > 0 && e.health > 0))
 		return WD_ORB_VEH;
-	if (cn == "misc_traffic_car" || cn == "spruce_schoolbus" || e.bike_kind > 0)
+	if (cn == "misc_traffic_car" || cn == "spruce_schoolbus" || cn == "bk_cruiser" || e.bike_kind > 0)
 		return WD_ORB_VEH;
 	if (cn == "lan_prop" || cn == "lol_prop" || cn == "wd_prop" || cn == "jb_prop"
 		|| cn == "bako_boulder" || cn == "bako_boulder_piece" || cn == "bako_wall_chunk"
-		|| cn == "misc_explobox" || cn == "misc_explobox2")
+		|| cn == "misc_explobox" || cn == "misc_explobox2" || cn == "explo_box"
+		|| cn == "daniel_prop" || cn == "daniel_ccc" || cn == "prop_daniel_poster"
+		|| cn == "misc_babes_folder" || cn == "babes_folder_showcase"
+		|| cn == "ud_pinata" || cn == "ud_balloon"
+		|| (cn == "bk_trashcan" && e.model != "" && e.model != string_null))
 		return WD_ORB_VEH;
 
 	if (cn == "player" && !e.bm_obs && e.health > 0 && !e.deadflag)
@@ -951,7 +1521,8 @@ void(entity dozer, float dt) WD_MagnetTick =
 						dot_f = normalize (to_t) * fwd_flat;
 
 					// Only pull through open space, never through a wall.
-					traceline (vcent, e.origin + (e.mins + e.maxs) * 0.5, TRUE, dozer);
+					// Lift trace target slightly for floor-hugging John Bomb heads/tornadoes.
+					traceline (vcent, e.origin + (e.mins + e.maxs) * 0.5 + ((k == WD_ORB_JBM) ? '0 0 18' : '0 0 0'), TRUE, dozer);
 					if (dot_f >= 0.10 && trace_fraction == 1 && !trace_startsolid)
 					{
 						e.wd_orb_next = cand;
@@ -1008,6 +1579,10 @@ void(entity dozer, float dt) WD_MagnetTick =
 			{
 				opos = opos - (cur.mins + cur.maxs) * (0.5 * cur.scale);
 			}
+			else if (cur.wd_orb_kind == WD_ORB_JBM && cur.classname == "jbm_tornado")
+			{
+				opos = opos + '0 0 8';
+			}
 			u = bound (0, (time - cur.wd_pull_time) / cur.wd_pull_duration, 1);
 			sway = 0;
 			if (u < 1)
@@ -1029,7 +1604,33 @@ void(entity dozer, float dt) WD_MagnetTick =
 				if (wd_fx_suck >= 0)
 					pointparticles (wd_fx_suck, opos, -fwd_flat * 105, 1);
 			}
-			if (cur.wd_orb_kind != WD_ORB_ACTOR)
+			if (cur.wd_orb_kind == WD_ORB_JBM)
+			{
+				if (cur.classname == "jbm_tornado")
+				{
+					cur.frame = floor (time * 20) - 16 * floor (floor (time * 20) / 16);
+					cur.angles_y = anglemod (cur.angles_y + 420 * dt);
+					if (wd_fx_jbm_tornado >= 0 && random () < 0.35)
+						pointparticles (wd_fx_jbm_tornado, opos + '0 0 6', -fwd_flat * 60 + '0 0 50', 1);
+				}
+				else if (cur.classname == "jbm_head" || cur.classname == "jbm_float")
+				{
+					cur.jbm_spin = cur.jbm_spin + 420 * dt;
+					if (cur.classname == "jbm_float" && wd_fx_jbm_levitate >= 0 && random () < 0.25)
+						pointparticles (wd_fx_jbm_levitate, opos - '0 0 6', '0 0 25', 1);
+				}
+				else if (cur.classname == "jbm_bomb")
+				{
+					cur.jbm_spin = cur.jbm_spin + 480 * dt;
+					if (wd_fx_jbm_sparks >= 0)
+						pointparticles (wd_fx_jbm_sparks, opos + '0 0 20', '0 0 0', 1);
+				}
+				else if (cur.classname == "jbm_cycle")
+					cur.angles_y = dozer.angles_y + 180 + 45 * sin (time * 8 + cur.wd_orb_idx);
+				else
+					cur.angles_y = anglemod (cur.angles_y + 360 * dt);
+			}
+			else if (cur.wd_orb_kind != WD_ORB_ACTOR)
 				cur.angles_y = cur.wd_rest_angles_y + dozer.angles_y - cur.wd_attach_yaw
 					+ 84 * sway;
 			cur.velocity = '0 0 0';
